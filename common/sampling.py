@@ -95,8 +95,8 @@ def _blend_noise(base_noise, variation_noise, weight: float):
 # KSAMPLER.sample() unpacks extra_options as ``**kwargs`` into it, so a name
 # listed here whose function has no ``eta`` parameter crashes every generation
 # with TypeError. Two traps already hit while building this list:
-#   - ``er_sde`` / ``sa_solver`` / ``sa_solver_pece`` ARE stochastic but take
-#     ``s_noise``/``tau_func`` instead of ``eta`` — they must stay OUT.
+#   - ``er_sde`` takes ``s_noise``. ``sa_solver`` / ``sa_solver_pece`` take
+#     ``tau_func`` and use the adapter below for the node's Eta setting.
 #   - ``dpm_fast``: its k_diffusion function has ``eta``, but the wrapper
 #     closure comfy.samplers registers for it drops extra_options entirely
 #     (no ``**kwargs``) — it must stay OUT too.
@@ -123,6 +123,8 @@ _ETA_SAMPLERS: frozenset[str] = frozenset({
     "seeds_2",
     "seeds_3",
 })
+
+_SA_SOLVER_SAMPLERS = frozenset({"sa_solver", "sa_solver_pece"})
 
 
 # Cache for unknown/custom sampler names checked via inspect.signature.
@@ -209,9 +211,7 @@ def _sampler_accepts_bongmath(sampler_name: str) -> bool:
 
 
 def sampler_option_support() -> dict[str, list[str]]:
-    """Installed sampler names that read ``eta`` / ``BONGMATH`` from
-    ``extra_options``, for the frontend to gray out widgets the currently
-    selected sampler would ignore (see server_routes.py).
+    """Installed samplers for which the node can apply Eta or Bongmath.
 
     Computed lazily at request time — by then every sampler pack (RES4LYF
     etc.) has finished registering, so the lists reflect the real install.
@@ -220,7 +220,7 @@ def sampler_option_support() -> dict[str, list[str]]:
 
     names = list(comfy.samplers.KSampler.SAMPLERS)
     return {
-        "eta": [n for n in names if _sampler_accepts_eta(n)],
+        "eta": [n for n in names if n in _SA_SOLVER_SAMPLERS or _sampler_accepts_eta(n)],
         "bongmath": [n for n in names if _sampler_accepts_bongmath(n)],
     }
 
@@ -286,10 +286,19 @@ def _sample_core(
     )
     sigmas = k_sampler.sigmas
 
-    # Create a KSAMPLER with optional eta/bongmath in extra_options.
     extra_opts: dict[str, Any] = {}
-    if eta is not None and _sampler_accepts_eta(sampler_name):
-        extra_opts["eta"] = eta
+    if eta is not None:
+        if _sampler_accepts_eta(sampler_name):
+            extra_opts["eta"] = eta
+        elif sampler_name in _SA_SOLVER_SAMPLERS and eta != 1.0:
+            from comfy.k_diffusion.sa_solver import get_tau_interval_func
+
+            # Reuse SA-Solver's stock SDE interval. At Eta 1, let ComfyUI
+            # build its own default so existing workflows keep that path.
+            model_sampling = model.get_model_object("model_sampling")
+            start_sigma = model_sampling.percent_to_sigma(0.2)
+            end_sigma = model_sampling.percent_to_sigma(0.8)
+            extra_opts["tau_func"] = get_tau_interval_func(start_sigma, end_sigma, eta=eta)
     if bongmath is not None and _sampler_accepts_bongmath(sampler_name):
         extra_opts["BONGMATH"] = bongmath
     sampler_instance = _build_sampler_instance(sampler_name, extra_opts)

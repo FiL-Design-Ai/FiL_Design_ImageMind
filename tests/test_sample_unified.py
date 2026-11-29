@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 import types
 
+import pytest
+
 from FiL_Design_ImageMind.common import sampling
 
 
@@ -316,6 +318,30 @@ def test_eta_reaches_extra_options_for_eta_sampler(monkeypatch):
     assert captured["extra_options"] == {"eta": 0.42}
 
 
+@pytest.mark.parametrize("sampler_name", ["sa_solver", "sa_solver_pece"])
+@pytest.mark.parametrize("eta", [0.0, 0.42, 1.0])
+def test_sa_solver_eta_uses_stock_sde_interval(monkeypatch, sampler_name, eta):
+    captured: dict = {}
+    model = _patch_sample_core_comfy(monkeypatch, captured)
+    model_sampling = types.SimpleNamespace(percent_to_sigma=lambda percent: 100 * (1 - percent))
+    model.get_model_object = {"model_sampling": model_sampling}.__getitem__
+
+    sampling._sample_core(
+        model, seed=1, steps=5, cfg=1.0, sampler_name=sampler_name, scheduler="normal",
+        positive=None, negative=None, latent={"samples": "L"}, denoise=1.0, eta=eta,
+    )
+
+    assert captured["sampler_name"] == sampler_name
+    options = captured["extra_options"]
+    if eta == 1.0:
+        assert options == {}
+    else:
+        assert set(options) == {"tau_func"}
+        assert options["tau_func"](50.0) == eta
+        assert options["tau_func"](90.0) == 0.0
+        assert options["tau_func"](10.0) == 0.0
+
+
 def test_eta_is_not_sent_to_deterministic_samplers(monkeypatch):
     """Deterministic samplers have no eta parameter — sending it would raise
     TypeError when KSAMPLER.sample() unpacks extra_options."""
@@ -382,8 +408,6 @@ def test_special_samplers_dispatch_like_the_stock_ksampler():
     them through sampler_object() instead. FiLKSampler always samples through
     _sample_core (eta defaults to 1.0), so the raw lookup crashed every ddim
     run live (comfyui.log, 2026-08-10). Regression for that dispatch."""
-    import pytest
-
     import comfy.samplers
 
     # The trap the old code fell into: the raw table has no entry for them.
@@ -472,6 +496,9 @@ def test_sampler_option_support_reflects_installed_samplers():
     assert "dpmpp_2m_sde" in support["eta"]
     assert "euler" not in support["eta"]
     assert "dpmpp_2m" not in support["eta"]
+    installed_sa_solvers = {"sa_solver", "sa_solver_pece"} & installed
+    assert installed_sa_solvers <= set(support["eta"])
+    assert installed_sa_solvers.isdisjoint(support["bongmath"])
     # Without RES4LYF imported (the test process never loads it) no stock
     # sampler reads BONGMATH.
     if "rk_beta" not in installed:
