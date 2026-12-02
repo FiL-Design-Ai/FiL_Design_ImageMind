@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
+from . import google_catalogue_snapshot
 from .config import (
     LOCAL_PROVIDERS,
     PROVIDERS,
@@ -254,8 +255,18 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         elif provider_key not in LOCAL_PROVIDERS:
             headers[definition.header_name] = f"{definition.header_prefix}{api_key}".strip()
         response = client.get(url, headers=headers, quiet=True)
+        payload = response.json()
+        entries = _entries_from_payload(provider_key, payload)
+        if provider_key == "google":
+            seen_tokens: set[str] = set()
+            while token := payload.get("nextPageToken"):
+                if token in seen_tokens:
+                    raise ValueError("Google returned a repeated catalogue page token")
+                seen_tokens.add(token)
+                payload = client.get(url, headers=headers, params={"pageToken": token}, quiet=True).json()
+                entries.extend(_entries_from_payload(provider_key, payload))
         forget_declared(provider_key)
-        clean, vision_models, nsfw_models = _classify(provider_key, _entries_from_payload(provider_key, response.json()))
+        clean, vision_models, nsfw_models = _classify(provider_key, entries)
         # Only what the answer proves: the key was accepted by `/models` and the
         # catalogue is readable. It says nothing about generation — OpenAI and
         # Google both list this key happily and answer 429 on the first
@@ -264,6 +275,8 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         message = "Список моделей получен."
         verified_models = [m for m in clean if is_model_verified(provider_key, m)]
         result = _result("available", message, clean, vision_models, nsfw_models, verified_models)
+        if provider_key == "google":
+            google_catalogue_snapshot.save(base_url, api_key, result)
         _model_cache[provider_key] = (time.time(), clean, "available", message, vision_models, nsfw_models, verified_models)
         return result
     except Exception as exc:
@@ -278,6 +291,11 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         # pulled is not a choice.
         if provider_key in LOCAL_PROVIDERS:
             return _result(status, message)
+        if provider_key == "google" and status in {"offline", "rate_limited"}:
+            snapshot = google_catalogue_snapshot.load(base_url, api_key)
+            if snapshot is not None:
+                catalogue, updated = snapshot
+                return _result(status, f"{message} Показан сохранённый каталог Google от {updated}.", **catalogue)
         models, vision_models, nsfw_models = _curated_fallback(provider_key)
         if not models:
             return _result(status, message)

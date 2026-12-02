@@ -5,6 +5,7 @@ from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from .brand import BRAND
 
@@ -545,12 +546,14 @@ class Config:
         if not url:
             return self.get("network.proxy.https") or self.get("network.proxy.http")
         no_proxy = self.get("network.proxy.no_proxy", "")
-        import urllib.parse
-        parsed = urllib.parse.urlparse(url)
+        hostname = urlparse(url).hostname
         if no_proxy:
             no_proxy_list = [x.strip() for x in no_proxy.split(",")]
-            if parsed.hostname in no_proxy_list:
+            if hostname in no_proxy_list:
                 return None
+        host_proxies = self.get("network.proxy.by_host", {})
+        if isinstance(host_proxies, dict) and host_proxies.get(hostname):
+            return host_proxies[hostname]
         return self.get("network.proxy.https") or self.get("network.proxy.http")
 
     def get_image_config(self) -> Dict[str, Any]:

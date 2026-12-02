@@ -59,6 +59,7 @@ const unloadLlm = computed<"ON" | "OFF">({
 
 const loading = computed(() => store.isLoading(provider.value));
 const probe = computed(() => store.probeState[provider.value]);
+const modelListError = computed(() => store.modelsByProvider[provider.value]?.error);
 const ageLabel = computed(() => store.cachedAgeLabel(provider.value, t));
 
 // Restore from a loaded workflow (setValue replaces nodeState).
@@ -143,6 +144,7 @@ onMounted(async () => {
     </button>
 
     <FilInfo v-if="loading" :text="t('prov_loading_models', 'Loading models…')" />
+    <FilInfo v-else-if="modelListError" :err="true" :text="modelListError" />
     <FilInfo v-else-if="probe && probe.status && probe.status !== 'available'" :err="true" :text="probe.message || probe.status" />
     <FilInfo v-else-if="ageLabel" :text="`${t('prov_models_updated', 'Models updated')}: ${ageLabel}`" />
 

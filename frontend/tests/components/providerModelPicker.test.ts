@@ -89,6 +89,16 @@ afterEach(() => {
 });
 
 describe("ProviderModelPicker visibility", () => {
+  it("shows a catalogue failure alongside the last known models", async () => {
+    await openWith("google", ["gemini-last-known"]);
+    const message = "Offline. Saved catalogue from 2026-12-02 04:00 UTC.";
+    useProviderStore().modelsByProvider.google!.error = message;
+    await nextTick();
+    expect(document.querySelector(".pmp-badge.error")?.getAttribute("title")).toBe(message);
+    expect(document.querySelector(".pmp-badge.online")).toBeNull();
+    expect(modelCard("gemini-last-known")).toBeTruthy();
+  });
+
   it("renders nothing when closed", () => {
     wrapper = mount(ProviderModelPickerVue, { props: { open: false, provider: "ollama", model: "" } });
     expect(document.querySelector(".fb-win")).toBeNull();

@@ -164,7 +164,7 @@ export const useProviderStore = defineStore("fil/providers", () => {
    */
   function cachedAgeLabel(provider: string, t?: (key: string, fallback: string) => string): string | null {
     const entry = modelsByProvider.value[provider];
-    if (!entry?.cachedAt) return null;
+    if (!entry?.cachedAt || entry.error) return null;
     const tr = t ?? ((_key: string, fallback: string) => fallback);
     const age = Date.now() - entry.cachedAt;
     const seconds = Math.floor(age / 1000);

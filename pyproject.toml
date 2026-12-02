@@ -13,7 +13,7 @@ authors = [{ name = "FiL-Design-Ai" }]
 # Keep in step with requirements.txt — the registry reads this list, and a
 # `[tool.setuptools.dynamic]` file reference would leave it empty there.
 dependencies = [
-  "requests>=2.31.0",
+  "requests[socks]>=2.31.0",
   "aiohttp>=3.9.0",
   "PyYAML>=6.0.1",
   "Pillow>=10.0.0",

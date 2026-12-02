@@ -154,6 +154,89 @@ def test_a_listed_declaration_reaches_the_name_only_callers(monkeypatch):
     assert is_model_vision_capable("groq", "qwen/qwen3.6-27b") is False
 
 
+def test_catalogue_uses_proxy_for_configured_host(monkeypatch):
+    from FiL_Design_ImageMind.common.config import get_config
+
+    config = get_config()
+    host = "generativelanguage.googleapis.com"
+    proxy = {
+        "https": "http://default.invalid",
+        "by_host": {host: "socks5h://google.invalid", "localhost": "http://unused.invalid"},
+        "no_proxy": "localhost",
+    }
+    monkeypatch.setattr(config, "_config_data", {"network": {"proxy": proxy}})
+    monkeypatch.setattr(config, "_env_data", {})
+    assert config.get_proxy(f"https://{host}/v1beta/models") == "socks5h://google.invalid"
+    assert config.get_proxy(f"https://{host}.example/models") == "http://default.invalid"
+    assert config.get_proxy("http://localhost/models") is None
+
+
+def test_google_catalogue_reads_following_page_before_caching(monkeypatch):
+    from FiL_Design_ImageMind.common import provider_runtime
+
+    pages = {
+        None: {"models": [{"name": "models/gemini-first"}], "nextPageToken": "more"},
+        "more": {"models": [{"name": "models/gemini-second"}]},
+    }
+
+    def get(self, url, *, headers, quiet, params=None):
+        assert headers["x-goog-api-key"] == "configured"
+        payload = pages.pop((params or {}).get("pageToken"))
+        response = requests.Response()
+        response._content = json.dumps(payload).encode()
+        return response
+
+    monkeypatch.setattr(provider_runtime.HTTPClient, "get", get)
+    monkeypatch.setattr(provider_runtime, "get_api_key", lambda provider: "configured")
+    result = provider_runtime.fetch_models_with_status("google", force=True)
+    assert result["models"] == ["gemini-first", "gemini-second"]
+    assert provider_runtime.fetch_models_with_status("google") == result
+    assert not pages
+
+
+def test_google_keeps_the_complete_catalogue_through_an_outage(monkeypatch):
+    from FiL_Design_ImageMind.common import google_catalogue_snapshot, provider_runtime
+    from FiL_Design_ImageMind.server_routes import build_models_response
+
+    url = "https://example.invalid/v1beta"
+    key = "test-google-catalogue-secret"
+    monkeypatch.setattr(provider_runtime, "get_api_key", lambda provider: key)
+    monkeypatch.setattr(provider_runtime, "get_provider_base_url", lambda provider: url)
+    pages = [{"models": [{"name": "models/gemini-before-outage"}]}]
+
+    def get(self, *args, **kwargs):
+        if not pages:
+            raise requests.Timeout()
+        response = requests.Response()
+        response._content = json.dumps(pages.pop(0)).encode()
+        return response
+
+    monkeypatch.setattr(provider_runtime.HTTPClient, "get", get)
+    online, _ = build_models_response("google", force=True)
+    assert online["status"] == "available"
+    path = google_catalogue_snapshot._path()
+    assert key not in path.read_text()
+    provider_runtime.invalidate_model_cache()
+    # Even if the first page changes, failure on page two must preserve the
+    # previous complete listing across a restart and an explicit Refresh.
+    pages.append({"models": [{"name": "models/gemini-partial"}], "nextPageToken": "more"})
+    offline, _ = build_models_response("google", force=True)
+    assert offline["status"] == "offline"
+    assert "UTC" in offline["message"]
+    for field in ("models", "vision_models", "nsfw_models", "verified_models"):
+        assert offline[field] == online[field]
+    assert google_catalogue_snapshot.load(url, "another-account") is None
+    assert google_catalogue_snapshot.load("https://different.invalid", key) is None
+    pages.append({"models": [{"name": "models/gemini-after-outage"}]})
+    recovered, _ = build_models_response("google")
+    assert recovered["status"] == "available"
+    assert recovered["models"] == ["gemini-after-outage"]
+    path.write_text("{", encoding="utf-8")
+    fallback, _ = build_models_response("google", force=True)
+    assert fallback["status"] == "offline"
+    assert fallback["models"] == sorted(provider_runtime.get_recommended_models("google"))
+
+
 def test_google_media_models_are_not_offered_as_chat(monkeypatch):
     from FiL_Design_ImageMind.common import provider_runtime
 

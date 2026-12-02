@@ -121,6 +121,7 @@ const nsfwModels = computed(() => store.nsfwModelsFor(selectedProvider.value));
 const verifiedModels = computed(() => store.verifiedModelsFor(selectedProvider.value));
 const isLoading = computed(() => store.isLoading(selectedProvider.value));
 const probe = computed(() => store.probeState[selectedProvider.value]);
+const catalogueError = computed(() => store.modelsByProvider[selectedProvider.value]?.error);
 const ageLabel = computed(() => store.cachedAgeLabel(selectedProvider.value, t));
 
 const isLocalProvider = computed(
@@ -514,6 +515,9 @@ function confirmSelection(id?: string) {
 
       <span class="pmp-status">
         <span v-if="isLoading" class="pmp-badge loading">⏳ {{ t('pmp_loading', 'Loading…') }}</span>
+        <span v-else-if="catalogueError" class="pmp-badge error" :title="catalogueError">
+          ⚠️ {{ catalogueError }}
+        </span>
         <span v-else-if="probe && probe.status && probe.status !== 'available'" class="pmp-badge error">
           ⚠️ {{ probe.message || probe.status }}
         </span>

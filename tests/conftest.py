@@ -40,10 +40,13 @@ _comfy_args.cpu = True
 
 
 @pytest.fixture(autouse=True)
-def _clear_model_cache():
+def _clear_model_cache(monkeypatch, request):
     """Clear the TTL model cache between tests to avoid stale state."""
     from FiL_Design_ImageMind.common.provider_runtime import invalidate_model_cache
     from FiL_Design_ImageMind.common.provider_resilience import invalidate_openrouter_catalog_cache
+    from FiL_Design_ImageMind.common import google_catalogue_snapshot
+    # Allocate a temporary directory only for tests that actually touch the catalogue.
+    monkeypatch.setattr(google_catalogue_snapshot, "_path", lambda: request.getfixturevalue("tmp_path") / "google.json")
     invalidate_model_cache()
     invalidate_openrouter_catalog_cache()
 
