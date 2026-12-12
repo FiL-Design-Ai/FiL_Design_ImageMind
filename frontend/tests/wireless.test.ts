@@ -94,6 +94,30 @@ function wire(from: FakeNode, to: FakeNode, targetSlot = 0): void {
 }
 
 describe("collectChannels", () => {
+  it("keeps a subscription after a rename and autogrow compaction without inheriting another source", () => {
+    const first = source(1);
+    const second = source(2);
+    const sender = channel(3, ["MODEL", "MODEL"], ["FIRST", "SECOND"]);
+    const target = receiver(4, [["model", "MODEL"]], { model: "SECOND" });
+    const graph = createGraph([first, second, sender, target]);
+    wire(first, sender);
+    wire(second, sender, 1);
+    expect(planWireless(graph).resolution.links).toMatchObject([{ origin_id: 2, channelName: "SECOND" }]);
+    const survivingLink = sender.inputs[1].link!;
+    sender.disconnectInput!(0);
+    // LiteGraph compacts by moving the physical link to the earlier socket.
+    sender.inputs[0].link = survivingLink;
+    sender.inputs[0].label = "RENAMED";
+    sender.inputs.pop();
+    graph.links[survivingLink]!.target_slot = 0;
+    expect(planWireless(graph).resolution.links).toMatchObject([{ origin_id: 2, channelName: "RENAMED" }]);
+    sender.disconnectInput!(0);
+    wire(first, sender);
+    const missing = planWireless(graph).resolution;
+    expect(missing.links).toEqual([]);
+    expect(missing.unknownChannel).toMatchObject([{ node_id: 4, input: "model" }]);
+  });
+
   it("ignores a transmitter with nothing plugged in", () => {
     const graph = createGraph([channel(1)]);
     expect(collectChannels(graph)).toEqual([]);
@@ -892,6 +916,7 @@ describe("channelTargets", () => {
         state: "on",
         checked: true,
         disabled: false,
+        assignment: "automatic",
       },
     ]);
   });
@@ -1011,7 +1036,7 @@ describe("setChannelTarget", () => {
     const after = planWireless(graph);
     expect(after.resolution.ambiguous).toEqual([]);
     expect(after.resolution.links.map((l) => l.channelName)).toEqual(["MODEL 2"]);
-    expect(ks.properties.fil_wireless).toEqual({ subs: { model: "MODEL 2" } });
+    expect(ks.properties.fil_wireless).toEqual({ subs: { model: "MODEL 2" }, sources: { model: plan.channels[1].sourceKey } });
   });
 
   it("ticking a rule-7 sibling collision writes a subscription, and does not cascade to the sibling", () => {
@@ -1035,7 +1060,9 @@ describe("setChannelTarget", () => {
 
     const after = planWireless(graph);
     expect(after.resolution.links).toMatchObject([{ target_id: 3, target_slot: 0 }]);
-    expect(ks.properties.fil_wireless).toEqual({ subs: { positive: "CONDITIONING" } });
+    expect(ks.properties.fil_wireless).toEqual({
+      subs: { positive: "CONDITIONING" }, sources: { positive: plan.channels[0].sourceKey },
+    });
     // `negative` does not silently inherit the same channel just because it
     // is now the only slot left undecided — it stays exactly what it was.
     expect(after.resolution.ambiguous.map((a) => a.input)).toEqual(["negative"]);
@@ -1406,6 +1433,49 @@ describe("overlay", () => {
     const { record } = drawn();
     expect(record.dashes).toContainEqual([6, 5]);
     expect(record.texts).toContain("MODEL");
+  });
+
+  it("only scans receiver inputs once across the two draw passes", () => {
+    const { app, ks } = drawn();
+    const inputs = ks.inputs;
+    const readInputs = vi.fn(() => inputs);
+    Object.defineProperty(ks, "inputs", { get: readInputs });
+
+    expect(renderCanvas(app).texts).toContain("MODEL");
+    expect(readInputs).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips reading the plan when only foreground draws below label zoom", () => {
+    const { app, ks } = drawn();
+    const inputs = ks.inputs;
+    const readInputs = vi.fn(() => inputs);
+    Object.defineProperty(ks, "inputs", { get: readInputs });
+    app.canvas.ds.scale = 0.5;
+
+    const { ctx, record } = createDrawContext();
+    app.canvas.onDrawForeground?.(ctx, null);
+    expect(record.texts).toEqual([]);
+    expect(readInputs).not.toHaveBeenCalled();
+  });
+
+  it("honors explicit invalidation between the passes", () => {
+    const { app, ch } = drawn();
+    const { ctx, record } = createDrawContext();
+    app.canvas.onDrawBackground?.(ctx, null);
+    ch.inputs[0].label = "Updated Model";
+    invalidateWirelessPlan();
+    app.canvas.onDrawForeground?.(ctx, null);
+    expect(record.texts).toEqual(["Updated Model"]);
+  });
+
+  it("refreshes labels after a source rename on a foreground-only repaint", async () => {
+    const { app } = drawn();
+    const { ctx, record } = createDrawContext();
+    app.canvas.onDrawBackground?.(ctx, null);
+    await Promise.resolve();
+    app.canvas.graph!._nodes[0].outputs[0].label = "Upstream Model";
+    app.canvas.onDrawForeground?.(ctx, null);
+    expect(record.texts).toEqual(["Upstream Model"]);
   });
 
   it("draws nothing when the feature is switched off", () => {

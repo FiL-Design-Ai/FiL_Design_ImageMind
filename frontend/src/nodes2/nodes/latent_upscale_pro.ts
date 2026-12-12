@@ -12,9 +12,6 @@ const LatentUpscaleProVue = defineAsyncComponent(() => import("@/components/node
 
 export const LATENT_UPSCALE_PRO_SOCKET_INPUTS = [
   "scale_by",
-  "target_width",
-  "target_height",
-  "longest_edge",
 ];
 
 const numericDefaults: Record<string, number> = {

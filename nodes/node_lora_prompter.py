@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from comfy_api.latest import io
 
-from ..common.brand import CATEGORY_TOOLS
+from ..common.brand import CATEGORY_MODELS
 from ..common.localization import t
 
 
@@ -21,7 +21,8 @@ class FiLLoraPrompter(io.ComfyNode):
         return io.Schema(
             node_id="FiLLoraPrompter",
             display_name="🧬 LoRA Prompter",
-            category=CATEGORY_TOOLS,
+            category=CATEGORY_MODELS,
+            has_intermediate_output=True,
             description=(
                 "🧬 FiL LoRA Prompter — dynamic prompt composer with interactive LoRA trigger chips. "
                 "Connect `triggers` from 🧬 LoRA Loader to display available trigger words, "
@@ -63,4 +64,4 @@ class FiLLoraPrompter(io.ComfyNode):
 
     @classmethod
     def execute(cls, prompt: str = "", triggers: str = "") -> io.NodeOutput:
-        return io.NodeOutput(prompt)
+        return io.NodeOutput(prompt, ui={"fil_lora_prompter": [{"triggers": triggers}]})

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Node colour registration against ComfyUI frontend 1.4.161.** `registerStyledNode()`
+  (`frontend/src/nodes2/nodeStyle.ts`) no longer assigns `color`/`bgcolor`/`boxcolor` to the node
+  **type**. The new frontend routes those fields through the tracked node-style store, whose setter
+  needs a created node as `this`; a prototype is not one, so the write threw
+  `TypeError: Cannot read properties of undefined (reading 'color')` and aborted the whole per-node
+  `register()` — the node type lost its styling (and everything after that call) while core still
+  loaded the node. Live 27.09.2026: 26 nodes logged `failed to register`, `FiLSeed` … `FiLLoraPrompter`.
+  The prototype value was dead weight anyway (LGraphNode's constructor shadows it per instance); the
+  colour is applied per instance in `onNodeCreated`, which is unchanged. Regression test:
+  `frontend/tests/nodeStyleMenu.test.ts` — reproduces the tracked store and fails on the old line with
+  the same TypeError.
+
 ## 1.1.4 (2026-09-07)
 
 ### Added

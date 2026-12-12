@@ -9,9 +9,48 @@
  * merges a loaded workflow's values into that same reactive object, and
  * replacing it would leave the body watching a detached copy.
  */
-import type { Component } from "vue";
+import { provide, type Component } from "vue";
+import type { LGraphNode } from "@/types/comfy";
 
-defineProps<{ root: Component; state: Record<string, unknown> }>();
+const props = defineProps<{ root: Component; state: Record<string, unknown> }>();
+
+export interface FilNodeContext {
+  node?: LGraphNode;
+  state: Record<string, unknown>;
+  resizeNodeHeight: (deltaY: number) => void;
+}
+
+function resizeNodeHeight(deltaY: number): void {
+  const node = (props.state as Record<string, unknown>)?.node as (LGraphNode & {
+    computeSize?: () => [number, number];
+    setSize?: (s: [number, number]) => void;
+    minSize?: [number, number];
+    graph?: { setDirtyCanvas?: (a: boolean, b: boolean) => void };
+  }) | undefined;
+
+  if (!node) return;
+  const currentSize = node.size ? [node.size[0], node.size[1]] : null;
+  if (!currentSize) return;
+
+  const minH = node.minSize ? node.minSize[1] : 60;
+  const newH = Math.max(minH, Math.round(currentSize[1] + deltaY));
+  if (Math.abs(newH - currentSize[1]) < 0.5) return;
+
+  if (typeof node.setSize === "function") {
+    node.setSize([currentSize[0], newH]);
+  } else {
+    node.size = [currentSize[0], newH];
+  }
+  node.graph?.setDirtyCanvas?.(true, true);
+}
+
+provide("filNodeContext", {
+  get node() {
+    return (props.state as Record<string, unknown>)?.node as LGraphNode | undefined;
+  },
+  state: props.state,
+  resizeNodeHeight,
+});
 </script>
 
 <template>

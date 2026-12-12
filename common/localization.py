@@ -13,6 +13,13 @@ _DEFAULT_LANG = "en"
 _SETTING_KEY = f"{SETTINGS_PREFIX}Language"
 
 
+def _language_code(value: object) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    label = value.strip().casefold()
+    return "ru" if label == "русский" else label[:2] or None
+
+
 def _settings_file_path() -> Optional[Path]:
     try:
         import folder_paths
@@ -43,8 +50,7 @@ def _read_comfy_language_setting(cache: Dict[str, object]) -> Optional[str]:
             return cache.get("lang")  # type: ignore[return-value]
         with open(settings_path, "r", encoding="utf-8") as fh:
             settings = json.load(fh)
-        raw_lang = settings.get(_SETTING_KEY)
-        lang = str(raw_lang).strip().lower()[:2] if raw_lang else None
+        lang = _language_code(settings.get(_SETTING_KEY))
         cache["mtime"] = mtime
         cache["lang"] = lang
         return lang
@@ -71,9 +77,9 @@ class LocalizationManager:
         self._load_all()
 
     def set_language(self, lang: str) -> None:
-        lang = lang.strip().lower()[:2]
-        if lang in self._translations:
-            self.current_lang = lang
+        code = _language_code(lang)
+        if code and code in self._translations:
+            self.current_lang = code
         else:
             logger.warning("Language '%s' not loaded, keeping '%s'", lang, self.current_lang)
 
@@ -117,8 +123,7 @@ class LocalizationManager:
 
     def get_all(self, lang: str) -> Dict[str, str]:
         """Return the full translation dict for *lang*, falling back to English."""
-        lang = (lang or "").strip().lower()[:2]
-        return self._translations.get(lang) or self._translations.get("en", {})
+        return self._translations.get(_language_code(lang) or _DEFAULT_LANG) or self._translations.get(_DEFAULT_LANG, {})
 
 
 _manager = LocalizationManager()

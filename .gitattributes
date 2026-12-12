@@ -29,3 +29,6 @@
 *.webp binary
 *.ico binary
 *.svg text eol=lf
+
+# Compared byte-for-byte by frontend/scripts/gen_contracts.mjs.
+frontend/src/api/contracts.ts text eol=lf

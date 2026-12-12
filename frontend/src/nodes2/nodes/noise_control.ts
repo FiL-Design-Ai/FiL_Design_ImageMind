@@ -14,7 +14,7 @@ const NoiseControlVue = defineAsyncComponent(() => import("@/components/nodes/No
  * native widget, which hides its input slot with it — `exposeWidgetInputSockets`
  * gives the slot a row and a visible dot back.
  */
-export const NOISE_CONTROL_SOCKET_INPUTS = ["seed", "weight"];
+export const NOISE_CONTROL_SOCKET_INPUTS = ["add_seed_noise", "seed", "weight"];
 
 const numericDefaults: Record<string, number> = { seed: 0, weight: 0.5 };
 const stringDefaults: Record<string, string> = {

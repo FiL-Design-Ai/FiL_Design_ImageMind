@@ -1,11 +1,14 @@
 import type { IconName } from "@/composables/icons";
 
+export const COMFY_LOCAL_PROVIDER = "comfy_local";
+
 /** Display name + logo icon per provider id — shared between
  * `ProviderManager.vue` (settings panel) and `ProviderLoader.vue`'s
  * provider combo box, so both stay in sync. */
 export const PROVIDER_LABEL: Record<string, string> = {
   ollama: "Ollama",
   lmstudio: "LM Studio",
+  [COMFY_LOCAL_PROVIDER]: "ComfyUI Local",
   openai: "OpenAI",
   groq: "Groq",
   google: "Google AI",
@@ -43,15 +46,13 @@ export const PROVIDER_ACCOUNT_LINK: Record<string, { url: string; label: string 
  * has a custom URL saved, so an existing proxy setup stays editable. */
 export const PROVIDER_EDITS_BASE_URL = new Set(["ollama", "lmstudio"]);
 
-/** Local inference servers — the only providers that hold models in the
- * user's own memory, so the only ones the Provider Loader's "unload LLM
- * after prompt" switch applies to. Mirrors the backend's `LOCAL_PROVIDERS`
- * (common/config.py). */
-export const LOCAL_PROVIDERS = new Set(["ollama", "lmstudio"]);
+/** Local runtimes that support the Provider Loader's unload switch. */
+export const LOCAL_PROVIDERS = new Set(["ollama", "lmstudio", COMFY_LOCAL_PROVIDER]);
 
 export const PROVIDER_ICON: Record<string, IconName> = {
   ollama: "provider-ollama",
   lmstudio: "provider-lmstudio",
+  [COMFY_LOCAL_PROVIDER]: "saveToFolder",
   openai: "provider-openai",
   groq: "provider-groq",
   google: "provider-google",

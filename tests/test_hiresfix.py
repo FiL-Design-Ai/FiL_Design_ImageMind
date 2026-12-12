@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from FiL_Design_ImageMind.common import sampling
 from FiL_Design_ImageMind.common.sampling import apply_hiresfix
 from FiL_Design_ImageMind.nodes.node_hiresfix import FiLHighResFix
@@ -334,9 +336,10 @@ def test_apply_hiresfix_iteration_two_receives_iteration_one_output_not_original
     assert upscale_inputs[1] != "S0"
 
 
-def test_apply_hiresfix_own_seed_mode_uses_hires_seed_plus_iteration_index(monkeypatch):
-    """use_same_seed=False must feed seed=hires_seed + i to each iteration's
-    resample — the exact formula in apply_hiresfix (common/sampling.py)."""
+@pytest.mark.parametrize(
+    ("seed", "expected"), [(500, [500, 501, 502]), ((1 << 64) - 1, [(1 << 64) - 1, 0, 1])],
+)
+def test_apply_hiresfix_own_seed_mode_uses_hires_seed_plus_iteration_index(monkeypatch, seed, expected):
     seeds: list = []
     _patch_pipeline(monkeypatch)
     monkeypatch.setattr(
@@ -346,11 +349,44 @@ def test_apply_hiresfix_own_seed_mode_uses_hires_seed_plus_iteration_index(monke
 
     apply_hiresfix(
         {"iterations": 3, "upscale_by": 2.0, "upscale_type": "both", "pixel_upscaler": "x.pth",
-         "use_same_seed": False, "seed": 500},
+         "use_same_seed": False, "seed": seed},
         model="BASE", positive=None, negative=None, vae="VAE",
         latent={"samples": "S"}, base_seed=999, cfg=7.0, sampler_name="euler", scheduler="normal",
     )
-    assert seeds == [500, 501, 502]
+    assert seeds == expected
+
+
+@pytest.mark.parametrize("mode", ["pixel", "both"])
+def test_pixel_hires_preserves_noise_mask_for_the_result_and_resampler(monkeypatch, mode):
+    import torch
+
+    mask = torch.tensor([[[0.0, 1.0], [0.0, 1.0]]])
+    original = {"samples": torch.zeros((1, 4, 2, 2)), "noise_mask": mask}
+    monkeypatch.setattr(sampling, "_decode", lambda *args, **kwargs: None)
+    monkeypatch.setattr(sampling, "_pixel_upscale", lambda *args: None)
+    monkeypatch.setattr(sampling, "_encode", lambda *args, **kwargs: {"samples": torch.zeros((1, 4, 4, 4))})
+    resample_masks = []
+
+    def sample(model, **kwargs):
+        latent = kwargs["latent"]
+        resample_masks.append(latent["noise_mask"])
+        return latent
+
+    monkeypatch.setattr(sampling, "sample_unified", sample)
+    result, warnings = apply_hiresfix(
+        {"upscale_type": mode, "pixel_upscaler": "model.pth", "upscale_by": 2.0},
+        model=None, positive=None, negative=None, vae=object(), latent=original,
+        base_seed=0, cfg=7.0, sampler_name="euler", scheduler="normal",
+    )
+    assert not warnings
+    expected_mask = torch.tensor([0.0, 0.25, 0.75, 1.0]).repeat(1, 4, 1)
+    torch.testing.assert_close(result["noise_mask"], expected_mask)
+    if mode == "both":
+        assert len(resample_masks) == 1
+        torch.testing.assert_close(resample_masks[0], expected_mask)
+    else:
+        assert not resample_masks
+    assert original["noise_mask"] is mask
 
 
 def test_apply_hiresfix_same_seed_mode_uses_base_seed_not_hires_widget(monkeypatch):

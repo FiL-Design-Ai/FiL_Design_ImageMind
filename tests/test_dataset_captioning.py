@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from FiL_Design_ImageMind.common.base import FiLError
 from FiL_Design_ImageMind.common.dataset import captioning
 
 
@@ -80,6 +83,8 @@ def test_split_manual_captions_handles_scanner_output_and_short_blocks():
     assert captioning.split_manual_captions("only one", 3) == ["only one"] * 3
     # ...but a partial block must pad, never shift captions onto wrong frames.
     assert captioning.split_manual_captions("a\n---\nb", 3) == ["a", "b", ""]
+    assert captioning.split_manual_captions("a\r\n --- \r\n\r\n---\r\nc", 3) == ["a", "", "c"]
+    assert captioning.split_manual_captions("---\nb", 2) == ["", "b"]
     assert captioning.split_manual_captions("", 2) == ["", ""]
     assert captioning.split_manual_captions("a\n---\nb\n---\nc", 2) == ["a", "b"]
 
@@ -111,6 +116,21 @@ def test_caption_batch_bumps_the_seed_so_frames_do_not_share_a_cache_entry():
     assert captions == ["one", "two", "three"]
     assert [call["seed"] for call in client.calls] == [100, 101, 102]
     assert progress == [(0, 3), (1, 3), (2, 3)]
+
+
+def test_russian_caption_gets_explicit_language_and_keeps_unicode():
+    client = _RecordingClient(["Красный круг — на фоне с надписью «雪»."])
+    result = captioning.caption_image(client, provider="ollama", model="qwen3-vl", image_b64="BASE64", language="ru")
+    assert result == "Красный круг — на фоне с надписью «雪»."
+    assert "Russian (русский)" in client.calls[0]["system_prompt"]
+    assert "по-русски" in client.calls[0]["user_prompt"]
+
+
+def test_automatic_caption_in_wrong_alphabet_is_rejected():
+    client = _RecordingClient(["Red circle on a pale background."])
+    with pytest.raises(FiLError) as exc:
+        captioning.caption_image(client, provider="ollama", model="qwen3-vl", image_b64="BASE64", language="ru")
+    assert exc.value.code == "CAPTION_LANGUAGE_MISMATCH"
 
 
 def test_caption_batch_keeps_random_seed_random_for_every_frame():

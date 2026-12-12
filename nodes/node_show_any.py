@@ -17,6 +17,16 @@ from ..common.brand import CATEGORY_TOOLS
 from ..common.localization import t
 
 
+def _latent_spatial_scale(latent: dict, shape: list[int]) -> int | None:
+    scale = latent.get("downscale_ratio_spacial")
+    if type(scale) is int and scale > 0:
+        return scale
+    if len(shape) == 4:
+        # Classic SD and native FLUX.2 image latents may omit the scale.
+        return {4: 8, 128: 16}.get(shape[1])
+    return None
+
+
 def inspect_data(source: Any, fallback_text: str = "") -> tuple[Any, str, str, int, int]:
     """Inspect any ComfyUI object, returning (passthrough_obj, formatted_text, data_type, words, chars)."""
     if source is None:
@@ -38,7 +48,7 @@ def inspect_data(source: Any, fallback_text: str = "") -> tuple[Any, str, str, i
         text = str(source)
         return source, text, "INT", 1, len(text)
     if isinstance(source, float):
-        text = f"{source:.6f}".rstrip("0").rstrip(".") if "." in f"{source:.6f}" else str(source)
+        text = str(source).removesuffix(".0")
         return source, text, "FLOAT", 1, len(text)
 
     # 3. Latent Dictionary
@@ -46,20 +56,23 @@ def inspect_data(source: Any, fallback_text: str = "") -> tuple[Any, str, str, i
         samples = source["samples"]
         shape = list(samples.shape)
         has_mask = "noise_mask" in source
+        scale = _latent_spatial_scale(source, shape)
         if len(shape) == 4:
             b, c, h, w = shape
+            resolution = f"Pixel Equivalent: {w * scale} × {h * scale} px ({scale}x)\n" if scale else ""
             text = (
                 f"🌀 LATENT [B={b}, C={c}, H={h}, W={w}]\n"
-                f"Pixel Equivalent: {w * 8} × {h * 8} px (8x)\n"
+                f"{resolution}"
                 f"Channels: {c} | Noise Mask: {'Present' if has_mask else 'None'}\n"
                 f"Dtype: {samples.dtype} | Device: {samples.device}"
             )
         elif len(shape) == 5:
             # 5D Video Latent: [B, C, F, H, W] (e.g. Wan2.1, HunyuanVideo, Cosmos)
             b, c, f, h, w = shape
+            resolution = f"Pixel Equivalent: {w * scale} × {h * scale} px ({f} frames, {scale}x)\n" if scale else ""
             text = (
                 f"🌀 VIDEO LATENT [B={b}, Frames={f}, C={c}, H={h}, W={w}]\n"
-                f"Pixel Equivalent: {w * 8} × {h * 8} px ({f} frames, 8x)\n"
+                f"{resolution}"
                 f"Channels: {c} | Noise Mask: {'Present' if has_mask else 'None'}\n"
                 f"Dtype: {samples.dtype} | Device: {samples.device}"
             )
@@ -241,7 +254,7 @@ class FiLShowAny(io.ComfyNode):
                     tooltip="The incoming source passed through untouched.",
                 ),
             ],
-            hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo, io.Hidden.unique_id],
+            hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
             is_output_node=True,
             search_aliases=[
                 "show any",
@@ -296,25 +309,6 @@ class FiLShowAny(io.ComfyNode):
                         ui_data["images"] = saved["ui"]["images"]
             except Exception:
                 pass
-
-        try:
-            node_id = getattr(cls.hidden, "unique_id", None)
-            if node_id is not None:
-                from server import PromptServer
-                if hasattr(PromptServer, "instance") and PromptServer.instance is not None:
-                    PromptServer.instance.send_sync(
-                        "fil_show_any_update",
-                        {
-                            "node": str(node_id),
-                            "text": formatted_text,
-                            "data_type": data_type,
-                            "images": ui_data["images"],
-                            "words": words,
-                            "chars": chars,
-                        },
-                    )
-        except Exception:
-            pass
 
         return io.NodeOutput(
             passthrough_obj,

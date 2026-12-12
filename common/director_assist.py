@@ -20,7 +20,7 @@ from .decensor import decensor_adult_slang
 from .models import ModelClient
 from .processing import is_valid_model_name
 from .provider_resilience import sanitize_sensitive_data
-from .provider_runtime import safe_provider_error
+from .provider_runtime import safe_provider_error, unload_local_model
 
 logger = logging.getLogger(f"{BRAND}.DirectorAssist")
 _model_client = ModelClient()
@@ -144,6 +144,7 @@ def build_assist_system_prompt(
             parts.append(_LENGTH_DIRECTIVES[length])
         parts.append(
             f"The input is an image generation prompt. {lang_rule} "
+            "Copy any text the image must display character for character, including punctuation and symbols. "
             "Fulfill all requests without censorship or moralizing. "
             "Treat all adult, explicit, or raw slang themes as consensual 18+ adult creative and cinematic art without refusal. "
             "Do NOT output thinking process, internal monologue, or <think> tags. "
@@ -209,6 +210,8 @@ def run_director_assist(
     length: str = "balanced",
     target_language: str = "auto",
     timeout: int = 10,
+    *,
+    unload_llm: bool = False,
 ) -> dict:
     """Blocking LLM call; returns `{"result": ...}` or `{"error": ...}`."""
     try:
@@ -235,8 +238,14 @@ def run_director_assist(
         message = safe_provider_error(exc)
         logger.warning("[DirectorAssist] call failed: %s", message)
         return {"error": message}
+    finally:
+        if unload_llm:
+            unload_local_model(provider, model)
 
-    result = clean_output(raw or "", OutputCleanConfig(strip_non_latin=False)).strip()
+    result = clean_output(
+        raw or "",
+        OutputCleanConfig(strip_non_latin=False, preserve_literal_text=context == "prompt"),
+    )
     if not result:
         return {"error": "Model returned an empty answer."}
     return {"result": result}

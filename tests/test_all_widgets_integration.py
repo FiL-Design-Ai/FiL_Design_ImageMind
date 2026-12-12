@@ -6,7 +6,6 @@ import pytest
 
 from FiL_Design_ImageMind.nodes.node_provider import FiLProviderLoader
 from FiL_Design_ImageMind.nodes.node_scanner import FiLOpticScanner
-from FiL_Design_ImageMind.common import models
 
 from executor_harness import as_the_executor_calls_it
 
@@ -22,10 +21,10 @@ def mock_generate(*args, **kwargs):
     global_payloads.append(kwargs)
     return "MOCK_RESPONSE"
 
-def setup_mock(monkeypatch):
+def setup_mock(stub_scanner_generate):
     global global_payloads
     global_payloads = []
-    monkeypatch.setattr(models.ModelClient, "generate", mock_generate)
+    stub_scanner_generate(mock_generate)
 
 @pytest.fixture
 def base_config():
@@ -35,30 +34,30 @@ def base_config():
     )
     return result[0] # Returns config dict
 
-def test_widget_agent(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_agent(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(config=base_config, prompt="test", agent="🍽 Food")
     payload = global_payloads[-1]
     assert "Food Agent" in payload["system_prompt"]
 
 
-def test_widget_agent_focus_composes_with_the_agent(monkeypatch, base_config):
+def test_widget_agent_focus_composes_with_the_agent(stub_scanner_generate, base_config):
     """The focus is an overlay on top of the agent, not a replacement for it."""
-    setup_mock(monkeypatch)
+    setup_mock(stub_scanner_generate)
     _execute(config=base_config, prompt="test", agent="🍽 Food", agent_focus="💡 Lighting & Color")
     payload = global_payloads[-1]
     assert "Food Agent" in payload["system_prompt"]
     assert "FOCUS OVERLAY — Lighting & Color" in payload["system_prompt"]
 
-def test_widget_prompt_and_negative_prompt(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_prompt_and_negative_prompt(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(config=base_config, prompt="red car", negative_prompt="blue car")
     payload = global_payloads[-1]
     assert "red car" in payload["user_prompt"]
     assert "blue car" in payload["system_prompt"] or "blue car" in payload["user_prompt"]
 
-def test_widget_detail_level(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_detail_level(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(config=base_config, prompt="cat", detail_level="tiny")
     payload_low = global_payloads[-1]
 
@@ -68,8 +67,8 @@ def test_widget_detail_level(monkeypatch, base_config):
     # Just verify they are different or handled correctly
     assert payload_low["system_prompt"] != payload_extreme["system_prompt"] or payload_low["user_prompt"] != payload_extreme["user_prompt"]
 
-def test_widget_language(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_language(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(config=base_config, prompt="test", language="en")
     payload_en = global_payloads[-1]
 
@@ -81,29 +80,29 @@ def test_widget_language(monkeypatch, base_config):
     assert "english" in sys_en or "en" in sys_en
     assert "russian" in sys_ru or "ru" in sys_ru or "русск" in sys_ru
 
-def test_widget_model_type(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_model_type(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(config=base_config, prompt="test", model_type="SDXL")
     payload = global_payloads[-1]
     assert "SDXL" in payload["user_prompt"] or "SDXL" in payload["system_prompt"]
 
-def test_widget_photo_style_and_mode(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_photo_style_and_mode(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(
         config=base_config, prompt="test", prompt_mode="Two-Stage", photo_style="analog_film"
     )
     assert len(global_payloads) > 0
 
-def test_widget_custom_style(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_custom_style(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(
         config=base_config, prompt="test", custom_style="make it neon"
     )
     payload = global_payloads[-1]
     assert "make it neon" in payload["system_prompt"] or "make it neon" in payload["user_prompt"]
 
-def test_widget_seed_and_response_format(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_seed_and_response_format(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     _execute(
         config=base_config, prompt="test", seed=777, response_format="json"
     )
@@ -111,8 +110,8 @@ def test_widget_seed_and_response_format(monkeypatch, base_config):
     assert payload["seed"] == 777
     assert payload["response_format"] == "json"
 
-def test_widget_image_pass(monkeypatch, base_config):
-    setup_mock(monkeypatch)
+def test_widget_image_pass(stub_scanner_generate, base_config):
+    setup_mock(stub_scanner_generate)
     import torch
     fake_image = torch.zeros((1, 512, 512, 3))
     base_config_vision = dict(base_config)

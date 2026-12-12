@@ -4,8 +4,8 @@
  * Displays live visual preview (images/masks) or formatted text/JSON/latents
  * with built-in toolbars and dynamic type badge.
  */
-import { computed, ref } from "vue";
-import { FilTextArea } from "@/components/widgets";
+import { computed, ref, watch } from "vue";
+import { FilIcon, FilTextArea } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
 import { SHOW_ANY_SOCKET_INPUTS } from "@/nodes2/nodes/show_any";
@@ -17,40 +17,51 @@ const { t } = useI18n();
 
 const { setFieldEl, isLinked } = useWidgetSockets(props.state, SHOW_ANY_SOCKET_INPUTS);
 
+const linked = computed(() => isLinked("source") || isLinked("text"));
 const text = computed({
-  get: () => String(props.state.nodeState.text ?? props.state.initialValues.text ?? ""),
+  get: () => linked.value
+    ? String(props.state.ui?.text ?? "")
+    : String(props.state.nodeState.text ?? props.state.initialValues.text ?? ""),
   set: (v: string) => {
-    props.state.nodeState.text = v;
+    if (!linked.value) props.state.nodeState.text = v;
   },
 });
 
-const isSourceLinked = computed(() => isLinked("source"));
-const isTextLinked = computed(() => isLinked("text"));
-
 const images = computed<ImageDescriptor[]>(() => {
   const raw = props.state.ui?.images;
-  return Array.isArray(raw) ? (raw as ImageDescriptor[]) : [];
+  return linked.value && Array.isArray(raw) ? (raw as ImageDescriptor[]) : [];
 });
 
 const hasImage = computed(() => images.value.length > 0);
-
+const frameIndex = ref(0);
 const activeImageUrl = computed(() => {
-  if (images.value.length > 0) {
-    return imageUrl(images.value[0]);
-  }
-  return "";
+  const image = images.value[frameIndex.value];
+  return image ? imageUrl(image) : "";
 });
 
 const showInfo = ref(false);
-
 const isCopied = ref(false);
+const imgDimensions = ref<{ width: number; height: number } | null>(null);
+
+watch(images, (frames) => {
+  frameIndex.value = 0;
+  if (!frames.length) showInfo.value = false;
+}, { flush: "sync" });
+
+watch(activeImageUrl, () => {
+  imgDimensions.value = null;
+  isCopied.value = false;
+}, { flush: "sync" });
+
 const copyImageToClipboard = async () => {
-  if (!activeImageUrl.value) return;
+  const url = activeImageUrl.value;
+  if (!url) return;
   try {
-    const res = await fetch(activeImageUrl.value);
+    const res = await fetch(url);
     const blob = await res.blob();
     if (typeof ClipboardItem !== "undefined") {
       await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+      if (activeImageUrl.value !== url) return;
       isCopied.value = true;
       setTimeout(() => {
         isCopied.value = false;
@@ -68,8 +79,6 @@ const openImageInTab = () => {
   }
 };
 
-const imgDimensions = ref<{ width: number; height: number } | null>(null);
-
 const onImgLoad = (e: Event) => {
   const el = e.target as HTMLImageElement;
   if (el.naturalWidth && el.naturalHeight) {
@@ -79,23 +88,14 @@ const onImgLoad = (e: Event) => {
 
 const parsedDimensions = computed<{ width: number; height: number } | null>(() => {
   if (imgDimensions.value) return imgDimensions.value;
-  const match =
-    text.value.match(/Resolution:\s*(\d+)\s*×\s*(\d+)/i) ||
-    text.value.match(/\[.*H=(\d+),\s*W=(\d+)/i);
-  if (match) {
-    const isHW = text.value.includes("H=");
-    const width = Number(isHW ? match[2] : match[1]);
-    const height = Number(isHW ? match[1] : match[2]);
-    if (width && height) return { width, height };
-  }
+  const resolution = text.value.match(/Resolution:\s*(\d+)\s*×\s*(\d+)/i);
+  if (resolution) return { width: Number(resolution[1]), height: Number(resolution[2]) };
   return null;
 });
 
 const displayDimensions = computed(() => {
   const dims = parsedDimensions.value;
-  if (!dims) return "";
-  const count = images.value.length;
-  return count > 1 ? `${dims.width} × ${dims.height} (${count})` : `${dims.width} × ${dims.height}`;
+  return dims ? `${dims.width} × ${dims.height}` : "";
 });
 </script>
 
@@ -106,6 +106,7 @@ const displayDimensions = computed(() => {
       <div v-if="hasImage && !showInfo" class="fil-sa-img-container">
         <div class="fil-sa-img-box">
           <img
+            :key="activeImageUrl"
             :src="activeImageUrl"
             class="fil-sa-img"
             alt="Show Any Preview"
@@ -147,8 +148,31 @@ const displayDimensions = computed(() => {
             </button>
           </div>
         </div>
-        <div v-if="displayDimensions" class="fil-sa-img-footer">
-          {{ displayDimensions }}
+        <div v-if="displayDimensions || images.length > 1" class="fil-sa-img-footer">
+          <span>{{ displayDimensions }}</span>
+          <div v-if="images.length > 1" class="fil-sa-frame-controls">
+            <button
+              type="button"
+              class="fil-sa-tool-btn fil-sa-previous-frame"
+              :aria-label="t('sa_previous_frame', 'Previous frame')"
+              :title="t('sa_previous_frame', 'Previous frame')"
+              :disabled="frameIndex === 0"
+              @click="frameIndex--"
+            >
+              <FilIcon name="chevronRight" :size="12" />
+            </button>
+            <span class="fil-sa-frame-position" aria-live="polite">{{ frameIndex + 1 }} / {{ images.length }}</span>
+            <button
+              type="button"
+              class="fil-sa-tool-btn"
+              :aria-label="t('sa_next_frame', 'Next frame')"
+              :title="t('sa_next_frame', 'Next frame')"
+              :disabled="frameIndex >= images.length - 1"
+              @click="frameIndex++"
+            >
+              <FilIcon name="chevronRight" :size="12" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -171,7 +195,7 @@ const displayDimensions = computed(() => {
           v-model="text"
           :rows="4"
           toolbar
-          :linked="isSourceLinked || isTextLinked"
+          :linked="linked"
           :placeholder="t('sa_placeholder', 'Connect any signal to `source` or type text here…')"
           :title="t('sa_tooltip', 'Displays formatted data or text. 1-click copy with live word/char counters.')"
         />
@@ -316,12 +340,30 @@ const displayDimensions = computed(() => {
   font-size: 11px;
   font-family: ui-sans-serif, system-ui, sans-serif;
   color: var(--fil-muted);
-  text-align: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
   user-select: text;
   letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.fil-sa-frame-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.fil-sa-frame-position {
+  font-variant-numeric: tabular-nums;
+}
+.fil-sa-previous-frame {
+  transform: rotate(180deg);
+}
+.fil-sa-frame-controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .fil-sa-img-toolbar {
   position: absolute;

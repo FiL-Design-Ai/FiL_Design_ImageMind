@@ -113,18 +113,21 @@ class ImageProcessor:
         resized.save(buf, format="JPEG", quality=self.quality)
         return base64.b64encode(buf.getvalue()).decode("utf-8")
 
-    def process_batch(self, image_tensor: Any) -> Tuple[List[str], int, int]:
+    def process_batch(self, image_tensor: Any, *, preserve_detail: bool = False) -> Tuple[List[str], int, int]:
         b, h, w, c = image_tensor.shape
+        # Leave moderate downscaling to the Lanczos resize instead of discarding
+        # alternating pixels as soon as the source exceeds the requested limit.
+        pre_limit = 2 * self.max_side if preserve_detail else self.max_side
         results = []
         for i in range(b):
             single = image_tensor[i : i + 1]
-            pil = comfy_image_to_pil(single, max_side=self.max_side)
+            pil = comfy_image_to_pil(single, max_side=pre_limit)
             b64 = self.to_base64(pil)
             results.append(b64)
         return results, w, h
 
-    def process_single(self, image_tensor: Any) -> Tuple[str, int, int]:
-        batch, w, h = self.process_batch(image_tensor)
+    def process_single(self, image_tensor: Any, *, preserve_detail: bool = False) -> Tuple[str, int, int]:
+        batch, w, h = self.process_batch(image_tensor, preserve_detail=preserve_detail)
         return (batch[0], w, h) if batch else ("", 0, 0)
 
     def tensor_to_base64(self, image_tensor: Any) -> str:

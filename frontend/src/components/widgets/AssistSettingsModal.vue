@@ -32,7 +32,7 @@ const { t } = useI18n();
 const modalTitle = computed(() =>
   props.context === "prompt"
     ? t("pda_title_prompter", "Prompter Settings")
-    : t("pda_title_director", "Director Instruction Settings"),
+    : t("pda_title_director", "Instruction Editing Settings"),
 );
 
 // Style / Tone options
@@ -84,6 +84,9 @@ function onResetDefaults() {
 <template>
   <FilModal v-model:open="open" :title="modalTitle" width="480px">
     <div class="fil-asm-body">
+      <p v-if="context === 'instruction'" class="fil-asm-help">
+        {{ t('pda_director_settings_help', 'Applies to the Rephrase, Densify, and Expand buttons.') }}
+      </p>
       <!-- Section 1: Style & Atmosphere (Prompter) OR Instruction Tone (Director) -->
       <div class="fil-asm-section">
         <div class="fil-asm-label-row">
@@ -125,7 +128,7 @@ function onResetDefaults() {
             v-model.number="settings.creativity"
           />
           <div class="fil-asm-slider-hints">
-            <span>0.1 ({{ t('pda_cr_exact', 'Exact') }})</span>
+            <span>0.1 ({{ context === 'instruction' ? t('pda_cr_low_variation', 'Low variation') : t('pda_cr_exact', 'Exact') }})</span>
             <span>0.7 ({{ t('pda_cr_balanced', 'Balanced') }})</span>
             <span>1.0 ({{ t('pda_cr_creative', 'Creative') }})</span>
           </div>
@@ -155,6 +158,9 @@ function onResetDefaults() {
           :title="t('pda_sec_scope', 'Editing Scope')"
           class="fil-asm-segmented-full"
         />
+        <p v-if="context === 'instruction'" class="fil-asm-help">
+          {{ t('pda_director_scope_help', 'Targeted edits the specified details. Comprehensive may also develop the lighting, atmosphere, materials, and composition.') }}
+        </p>
       </div>
 
       <!-- Target Language section -->
@@ -212,6 +218,13 @@ function onResetDefaults() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.fil-asm-help {
+  margin: 0;
+  color: var(--fil-muted, #94a3b8);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .fil-asm-label-row {

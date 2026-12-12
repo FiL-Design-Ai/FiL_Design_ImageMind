@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from ..widgets import _bool, _float, _string
 from ..schema import NodeContract, NodeInputs, NodeOutput
-from ...brand import CATEGORY_TOOLS
+from ...brand import CATEGORY_MODELS
 
 CONTRACT = NodeContract(
     id="FiLLoraLoader",
     title="🧬 LoRA Loader",
-    category=CATEGORY_TOOLS,
+    category=CATEGORY_MODELS,
     description="Dynamic stack loader for combining multiple LoRA adapters with per-item sliders.",
     min_size=(460, 120),
     family="tool",

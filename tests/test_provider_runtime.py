@@ -68,6 +68,7 @@ def test_missing_cloud_key_does_not_make_network_request(monkeypatch):
         "vision_models": [],
         "nsfw_models": [],
         "verified_models": [],
+        "audio_models": [],
     }
 
 
@@ -223,7 +224,7 @@ def test_google_keeps_the_complete_catalogue_through_an_outage(monkeypatch):
     offline, _ = build_models_response("google", force=True)
     assert offline["status"] == "offline"
     assert "UTC" in offline["message"]
-    for field in ("models", "vision_models", "nsfw_models", "verified_models"):
+    for field in ("models", "vision_models", "audio_models", "nsfw_models", "verified_models"):
         assert offline[field] == online[field]
     assert google_catalogue_snapshot.load(url, "another-account") is None
     assert google_catalogue_snapshot.load("https://different.invalid", key) is None
@@ -589,7 +590,7 @@ def test_offline_local_provider(monkeypatch):
 
 
 def test_all_providers_schema_and_fetching(monkeypatch):
-    from FiL_Design_ImageMind.common.config import PROVIDERS, is_model_vision_capable
+    from FiL_Design_ImageMind.common.config import COMFY_LOCAL_PROVIDER, PROVIDERS, is_model_vision_capable
     from FiL_Design_ImageMind.common.provider_runtime import fetch_models_with_status
     from FiL_Design_ImageMind.common.processing import is_valid_model_name
 
@@ -597,7 +598,8 @@ def test_all_providers_schema_and_fetching(monkeypatch):
         "ollama", "lmstudio", "openai", "google", "groq", "openrouter",
         "cloudflare", "huggingface", "deepinfra", "vllm", "llamacpp"
     }
-    assert set(PROVIDERS.keys()) == expected_providers
+    # The file-based provider has its own discovery test with real safetensors headers.
+    assert set(PROVIDERS) == expected_providers | {COMFY_LOCAL_PROVIDER}
 
     # Mock API key so cloud providers get beyond auth missing check
     monkeypatch.setattr("FiL_Design_ImageMind.common.provider_runtime.get_api_key", lambda p: "fake_key")
@@ -1011,5 +1013,40 @@ def test_verified_models_configuration_and_runtime(monkeypatch):
     assert "verified_models" in res
     assert isinstance(res["verified_models"], list)
     assert "qwen/qwen3.8-27b" in res["verified_models"]
+
+
+def test_audio_models_configuration_and_runtime(monkeypatch):
+    import requests
+    from FiL_Design_ImageMind.common import provider_runtime
+    from FiL_Design_ImageMind.common.config import get_recommended_audio_models
+    from FiL_Design_ImageMind.common.model_capabilities import is_model_audio_capable
+
+    openai_audio = get_recommended_audio_models("openai")
+    assert "gpt-4o-audio-preview" in openai_audio
+    assert is_model_audio_capable("openai", "gpt-4o-audio-preview") is True
+    assert is_model_audio_capable("openai", "gpt-4o-mini") is False
+
+    google_audio = get_recommended_audio_models("google")
+    assert "gemini-2.5-flash" in google_audio
+    assert is_model_audio_capable("google", "gemini-2.5-flash") is True
+
+    openrouter_audio = get_recommended_audio_models("openrouter")
+    assert "openai/gpt-4o-audio-preview" in openrouter_audio
+    assert is_model_audio_capable("openrouter", "openai/gpt-4o-audio-preview") is True
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def get(self, *args, **kwargs):
+            raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(provider_runtime, "HTTPClient", Client)
+    monkeypatch.setattr(provider_runtime, "get_api_key", lambda provider: "configured")
+
+    res = provider_runtime.fetch_models_with_status("openai", force=True)
+    assert "audio_models" in res
+    assert isinstance(res["audio_models"], list)
+    assert "gpt-4o-audio-preview" in res["audio_models"]
 
 

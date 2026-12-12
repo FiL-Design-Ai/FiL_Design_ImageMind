@@ -10,12 +10,13 @@ import fnmatch
 import gc
 import logging
 import time
+import weakref
 from dataclasses import dataclass
 from typing import Any
 
 from comfy_api.latest import io
 
-from ..common.brand import BRAND, CATEGORY_TOOLS
+from ..common.brand import BRAND, CATEGORY_MODELS
 from ..common.localization import t
 from ..common.model_folders import ensure_extra_model_paths
 
@@ -92,14 +93,13 @@ def _clean_model_name(name: str) -> str:
     return base
 
 
-def _unload_all_models() -> None:
+def _unload_previous_model(model: Any) -> None:
     try:
         import comfy.model_management as mm
 
-        if hasattr(mm, "unload_all_models"):
-            mm.unload_all_models()
-        elif hasattr(mm, "free_memory"):
-            mm.free_memory(1e30, mm.get_torch_device(), keep_loaded=[])
+        unload = getattr(mm, "unload_model_and_clones", None)
+        if callable(unload):
+            unload(model, unload_additional_models=False, all_devices=True)
     except (ImportError, RuntimeError, AttributeError) as err:
         logger.warning("Model unloading failed: %s", err)
 
@@ -171,18 +171,14 @@ class _CycleState:
     start_index: int
     """The `index` widget as it read when the cycle began — changing it restarts."""
 
+    mode: tuple[str, str] = ("Checkpoints", "Sequential (Stop)")
+    reset_token: str = ""
 
-_CYCLE_STATE: dict[str, _CycleState] = {}
-_LAST_LOADED_MODEL: dict[str, str] = {}
-"""Cycle position per node, keyed by the node's own id.
+_CycleKey = tuple[str, str] | str
+_ModelKey = tuple[str, str, str]
+_CYCLE_STATE: dict[_CycleKey, _CycleState] = {}
+_LAST_LOADED_MODEL: dict[_CycleKey, tuple[_ModelKey, weakref.ReferenceType]] = {}
 
-Nothing in a prompt carries the position, so it lives in the process between
-runs. It was keyed by `f"{source_mode}_{len(candidates)}"` before, which is not
-an identity: two cyclers over checkpoint lists of the same length — the ordinary
-shape of an A/B comparison — advanced one shared counter and each saw every
-other model. The id comes from `cls.hidden.unique_id`, so a second cycler, a
-second workflow tab and a copy-pasted node all count separately.
-"""
 
 _UNKEYED = "-"
 """Stands in when no node id is available (a direct call, no executor)."""
@@ -195,7 +191,7 @@ class FiLModelCycler(io.ComfyNode):
         return io.Schema(
             node_id="FiLModelCycler",
             display_name="🔄 Model Cycler",
-            category=CATEGORY_TOOLS,
+            category=CATEGORY_MODELS,
             description=(
                 "🔄 FiL Model Cycler — automatically cycles through diffusion models or checkpoints on each generation. "
                 "Supports Checkpoints or Diffusion Models (UNet) with auto-advance, "
@@ -314,6 +310,8 @@ class FiLModelCycler(io.ComfyNode):
                         "Optional fallback VAE for UNet models or signal passthrough.",
                     ),
                 ),
+                io.String.Input("reset_token", default="", optional=True, advanced=True),
+                io.Int.Input("batch_index", default=-1, min=-1, max=99999, optional=True, advanced=True),
             ],
             # Inputs and outputs share one lowercase vocabulary: what comes in
             # as `clip` leaves as `clip`, so a chain of cyclers reads as one pipe.
@@ -342,7 +340,7 @@ class FiLModelCycler(io.ComfyNode):
             # The cycle position is kept per node, and this is the only thing
             # that says which node is asking. A hidden value reaches a V3 node
             # through `cls.hidden` alone — as a parameter it would stay None.
-            hidden=[io.Hidden.unique_id],
+            hidden=[io.Hidden.unique_id, io.Hidden.extra_pnginfo, io.Hidden.prompt],
             search_aliases=[
                 "model cycler",
                 "checkpoint cycler",
@@ -360,26 +358,32 @@ class FiLModelCycler(io.ComfyNode):
         source_mode: str = "Checkpoints",
         index: int = 0,
         auto_advance: bool = True,
+        unload_previous: bool = True,
+        batch_index: int = -1,
         **_kwargs: Any,
     ) -> float | str:
-        if auto_advance:
-            # Force ComfyUI re-evaluation on every prompt queue submission
+        if auto_advance or unload_previous or batch_index >= 0:
+            # A cached result would bypass the cycle or its targeted offload.
             return f"{source_mode}_{index}_{time.time()}"
         return f"{source_mode}_{index}"
 
     @classmethod
-    def _state_key(cls) -> str:
-        """This node's id, as the executor handed it over.
-
-        `cls.hidden` exists only on the clone the executor prepares; a test or
-        a caller that reaches for `execute` directly has no such attribute, and
-        every one of them shares `_UNKEYED`.
-        """
-        try:
-            node_id = cls.hidden.unique_id
-        except AttributeError:
+    def _state_key(cls) -> _CycleKey | None:
+        hidden = getattr(cls, "hidden", None)
+        node_id = getattr(hidden, "unique_id", None)
+        if node_id is None:
             return _UNKEYED
-        return str(node_id) if node_id is not None else _UNKEYED
+        metadata = getattr(hidden, "extra_pnginfo", None)
+        workflow = metadata.get("workflow") if isinstance(metadata, dict) else None
+        if isinstance(workflow, dict):
+            extra = workflow.get("extra")
+            scope = extra.get("fil_cycler_scope") if isinstance(extra, dict) else None
+            scope = scope or workflow.get("id")
+            if isinstance(scope, str) and scope:
+                return scope, str(node_id)
+        # A raw anonymous API prompt cannot identify a workflow across runs.
+        # Direct Python callers without an executor retain the node-id fallback.
+        return str(node_id) if getattr(hidden, "prompt", None) is None else None
 
     @classmethod
     def _blocked(cls, message: str) -> io.NodeOutput:
@@ -398,7 +402,8 @@ class FiLModelCycler(io.ComfyNode):
 
     @classmethod
     def _cycle_state(
-        cls, node_key: str, signature: tuple[str, ...], index: int
+        cls, node_key: _CycleKey | None, signature: tuple[str, ...], index: int,
+        mode: tuple[str, str], reset_token: str,
     ) -> _CycleState:
         """This node's place in the cycle, restarted when the cycle changed.
 
@@ -406,19 +411,24 @@ class FiLModelCycler(io.ComfyNode):
         asking for a different walk; carrying the old position into it lands on
         an unrelated model and looks like the node ignoring the change.
         """
-        state = _CYCLE_STATE.get(node_key)
+        state = _CYCLE_STATE.get(node_key) if node_key is not None else None
         if (
             state is None
             or state.signature != signature
             or state.start_index != index
+            or state.mode != mode
+            or state.reset_token != reset_token
         ):
             state = _CycleState(
                 position=index,
                 direction=1,
                 signature=signature,
                 start_index=index,
+                mode=mode,
+                reset_token=reset_token,
             )
-            _CYCLE_STATE[node_key] = state
+            if node_key is not None:
+                _CYCLE_STATE[node_key] = state
         return state
 
     @staticmethod
@@ -456,16 +466,15 @@ class FiLModelCycler(io.ComfyNode):
         weight_dtype: str = "default",
         clip: Any = None,
         vae: Any = None,
+        reset_token: str = "",
+        batch_index: int = -1,
         **_kwargs: Any,
     ) -> io.NodeOutput:
         # Check multiline user list first
-        raw_lines = [
-            line.strip()
-            for line in (model_list or "").splitlines()
-            if line.strip() and not line.strip().startswith("#")
-        ]
+        lines = (model_list or "").strip().splitlines()
+        raw_lines = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
-        if raw_lines:
+        if lines or batch_index >= 0:
             candidates = raw_lines
         else:
             # Auto-scan folder if list is empty
@@ -475,7 +484,7 @@ class FiLModelCycler(io.ComfyNode):
                 candidates = _get_diffusion_model_names()
 
         # Apply wildcard filter if pattern is provided
-        if filter_pattern and filter_pattern.strip():
+        if batch_index < 0 and filter_pattern and filter_pattern.strip():
             candidates = _filter_models(candidates, filter_pattern)
 
         total_models = len(candidates)
@@ -487,54 +496,60 @@ class FiLModelCycler(io.ComfyNode):
                 )
             )
 
-        # Resolve model index from this node's own place in the cycle
         node_key = cls._state_key()
-        state = cls._cycle_state(node_key, tuple(candidates), index)
-
-        if cycle_mode == "Fixed Index":
+        if batch_index >= 0:
+            if batch_index >= total_models:
+                return cls._blocked(t("err_cycler_no_models", "No models found for this run."))
+            state = None
+            current_idx = batch_index
+        else:
+            state = cls._cycle_state(node_key, tuple(candidates), index, (source_mode, cycle_mode), reset_token)
+            current_idx = state.position
+        if state is not None and cycle_mode == "Fixed Index":
             current_idx = index % total_models
-        elif cycle_mode == "Random":
+        elif state is not None and cycle_mode == "Random":
             import random
 
             current_idx = random.randint(0, total_models - 1)
-        elif cycle_mode == "Sequential (Stop)":
-            if state.position >= total_models:
+        elif state is not None and cycle_mode == "Sequential (Stop)":
+            if current_idx >= total_models:
                 return cls._blocked(
                     t(
                         "err_cycler_finished",
                         f"🔄 Model Cycler: Reached end of model list ({total_models}/{total_models}). Cycle stopped.",
                     )
                 )
-            current_idx = state.position
         else:
-            current_idx = state.position % total_models
-
-        # Advance state for next execution run if auto_advance is True
-        if auto_advance:
-            cls._advance(state, cycle_mode, current_idx, total_models)
-
-        # Free VRAM / Unload previous models only when the target model actually changes
-        target_name = candidates[current_idx]
-        last_model = _LAST_LOADED_MODEL.get(node_key)
-        model_changed = (last_model is not None and last_model != target_name)
-
-        if unload_previous and model_changed:
-            _unload_all_models()
-        if free_vram and (model_changed or last_model is None):
-            _clear_vram_cache()
-
-        # Load selected model with retry on error if skip_on_error is True
-        attempts = 0
-        max_attempts = total_models if skip_on_error else 1
+            current_idx %= total_models
 
         selected_model: Any = None
         selected_clip: Any = clip
         selected_vae: Any = vae
         selected_name = ""
 
-        while attempts < max_attempts:
+        previous = _LAST_LOADED_MODEL.get(node_key) if node_key is not None else None
+        attempted: set[int] = set()
+        # For Ping-Pong, skip in the current travel direction, including across
+        # the end of the list. A position already tried need not be reloaded.
+        cursor = _CycleState(current_idx, state.direction if state else 1, (), index)
+        while current_idx < total_models and len(attempted) < total_models:
+            if current_idx in attempted:
+                cls._advance(cursor, cycle_mode, current_idx, total_models)
+                current_idx = cursor.position
+                continue
+            attempted.add(current_idx)
             target_name = candidates[current_idx]
             selected_name = target_name
+            model_key = (source_mode, target_name, weight_dtype)
+            model_changed = previous is not None and previous[0] != model_key
+            if model_changed and unload_previous:
+                previous_model = previous[1]()
+                if previous_model is not None:
+                    _unload_previous_model(previous_model)
+            if free_vram and (model_changed or previous is None):
+                _clear_vram_cache()
+            if model_changed:
+                previous = None
 
             try:
                 if source_mode == "Checkpoints":
@@ -544,24 +559,38 @@ class FiLModelCycler(io.ComfyNode):
                 else:  # Diffusion Models
                     selected_model = _load_unet(target_name, weight_dtype)
 
-                _LAST_LOADED_MODEL[node_key] = target_name
-                break  # Successfully loaded!
+                if selected_model is None:
+                    raise ValueError(f"No model returned by loader for {target_name!r}")
             except (RuntimeError, ValueError, OSError, AttributeError) as err:
                 logger.warning(
                     "Model Cycler failed to load '%s': %s", target_name, err
                 )
                 if not skip_on_error:
                     raise
-                attempts += 1
-                current_idx = (current_idx + 1) % total_models
-                if auto_advance:
-                    state.position = (current_idx + 1) % total_models
+                if batch_index >= 0:
+                    break
+                retry_mode = "Sequential (Loop)" if cycle_mode == "Fixed Index" else cycle_mode
+                cls._advance(cursor, retry_mode, current_idx, total_models)
+                current_idx = cursor.position
+                continue
+
+            if node_key is not None:
+                try:
+                    _LAST_LOADED_MODEL[node_key] = (model_key, weakref.ref(selected_model))
+                except TypeError:
+                    _LAST_LOADED_MODEL.pop(node_key, None)
+            if state is not None and auto_advance:
+                state.direction = cursor.direction
+                cls._advance(state, cycle_mode, current_idx, total_models)
+            break
 
         if selected_model is None:
+            if state is not None and auto_advance and cycle_mode == "Sequential (Stop)":
+                state.position = total_models
             return cls._blocked(
                 t(
                     "err_cycler_load_failed",
-                    f"🔄 Model Cycler: Failed to load any model from list (attempts: {attempts}).",
+                    f"🔄 Model Cycler: Failed to load any model from list (attempts: {len(attempted)}).",
                 )
             )
 

@@ -16,6 +16,9 @@ from __future__ import annotations
 from typing import Any
 
 
+LINEAR_EULER = "linear/euler"
+
+
 def _prepare_noise(latent_image, seed: int, rng_source: str = "cpu", batch_inds=None):
     """Generate a noise tensor for ``latent_image``/``seed``.
 
@@ -95,8 +98,8 @@ def _blend_noise(base_noise, variation_noise, weight: float):
 # KSAMPLER.sample() unpacks extra_options as ``**kwargs`` into it, so a name
 # listed here whose function has no ``eta`` parameter crashes every generation
 # with TypeError. Two traps already hit while building this list:
-#   - ``er_sde`` / ``sa_solver`` / ``sa_solver_pece`` ARE stochastic but take
-#     ``s_noise``/``tau_func`` instead of ``eta`` — they must stay OUT.
+#   - ``er_sde`` takes ``s_noise``. ``sa_solver`` / ``sa_solver_pece`` take
+#     ``tau_func`` and use the adapter below for the node's Eta setting.
 #   - ``dpm_fast``: its k_diffusion function has ``eta``, but the wrapper
 #     closure comfy.samplers registers for it drops extra_options entirely
 #     (no ``**kwargs``) — it must stay OUT too.
@@ -123,6 +126,8 @@ _ETA_SAMPLERS: frozenset[str] = frozenset({
     "seeds_2",
     "seeds_3",
 })
+
+_SA_SOLVER_SAMPLERS = frozenset({"sa_solver", "sa_solver_pece"})
 
 
 # Cache for unknown/custom sampler names checked via inspect.signature.
@@ -209,9 +214,7 @@ def _sampler_accepts_bongmath(sampler_name: str) -> bool:
 
 
 def sampler_option_support() -> dict[str, list[str]]:
-    """Installed sampler names that read ``eta`` / ``BONGMATH`` from
-    ``extra_options``, for the frontend to gray out widgets the currently
-    selected sampler would ignore (see server_routes.py).
+    """Installed samplers for which the node can apply Eta or Bongmath.
 
     Computed lazily at request time — by then every sampler pack (RES4LYF
     etc.) has finished registering, so the lists reflect the real install.
@@ -220,7 +223,7 @@ def sampler_option_support() -> dict[str, list[str]]:
 
     names = list(comfy.samplers.KSampler.SAMPLERS)
     return {
-        "eta": [n for n in names if _sampler_accepts_eta(n)],
+        "eta": [n for n in names if n in _SA_SOLVER_SAMPLERS or _sampler_accepts_eta(n)] + [LINEAR_EULER],
         "bongmath": [n for n in names if _sampler_accepts_bongmath(n)],
     }
 
@@ -247,6 +250,7 @@ def _sample_core(
     model, *, seed, steps, cfg, sampler_name, scheduler, positive, negative,
     latent, denoise, noise_control: dict[str, Any] | None = None,
     eta: float | None = None, bongmath: bool | None = None,
+    noise_source=None, guider=None, sampler=None, sigmas=None, x0_output=None,
 ):
     """``common_ksampler`` re-assembled from public ``comfy.sample`` calls so a
     custom-generated noise tensor (RNG source / seed variation) can be
@@ -257,51 +261,75 @@ def _sample_core(
     import comfy.utils
     import latent_preview
 
-    rng_source = "cpu"
-    add_seed_noise = False
-    variation_seed = 0
-    weight = 0.0
-    if noise_control is not None:
-        rng_source = noise_control.get("rng_source", "cpu")
-        add_seed_noise = bool(noise_control.get("add_seed_noise", False))
-        variation_seed = int(noise_control.get("seed", 0))
-        weight = float(noise_control.get("weight", 0.0))
-
     latent_image = latent["samples"]
     latent_image = comfy.sample.fix_empty_latent_channels(
         model, latent_image, latent.get("downscale_ratio_spacial"), latent.get("downscale_ratio_temporal"),
     )
 
-    batch_inds = latent.get("batch_index")
-    noise = _prepare_noise(latent_image, seed, rng_source, batch_inds)
-    if add_seed_noise and weight > 0:
-        variation = _prepare_noise(latent_image, variation_seed, rng_source, batch_inds)
-        noise = _blend_noise(noise, variation, weight)
+    local_euler = sampler is None and sampler_name == LINEAR_EULER
+    if noise_source is not None:
+        seed = noise_source.seed
+        noise = noise_source.generate_noise({**latent, "samples": latent_image})
+    elif local_euler and noise_control is None and latent.get("batch_index") is None:
+        from .linear_euler import initial_noise
 
-    # Build a KSampler to reuse its sigma calculation (same as common_ksampler).
-    k_sampler = comfy.samplers.KSampler(
-        model, steps=steps, device=model.load_device,
-        sampler=sampler_name, scheduler=scheduler,
-        denoise=denoise, model_options=model.model_options,
-    )
-    sigmas = k_sampler.sigmas
+        noise = initial_noise(latent_image, seed)
+    else:
+        control = noise_control or {}
+        rng_source = control.get("rng_source", "cpu")
+        batch_inds = latent.get("batch_index")
+        noise = _prepare_noise(latent_image, seed, rng_source, batch_inds)
+        weight = float(control.get("weight", 0.0))
+        if control.get("add_seed_noise") and weight > 0:
+            variation = _prepare_noise(latent_image, int(control.get("seed", 0)), rng_source, batch_inds)
+            noise = _blend_noise(noise, variation, weight)
 
-    # Create a KSAMPLER with optional eta/bongmath in extra_options.
-    extra_opts: dict[str, Any] = {}
-    if eta is not None and _sampler_accepts_eta(sampler_name):
-        extra_opts["eta"] = eta
-    if bongmath is not None and _sampler_accepts_bongmath(sampler_name):
-        extra_opts["BONGMATH"] = bongmath
-    sampler_instance = _build_sampler_instance(sampler_name, extra_opts)
+    if sigmas is None:
+        # A connected solver has no sampler-name widget to adjust its schedule.
+        sigmas = comfy.samplers.KSampler(
+            model, steps=steps, device=model.load_device,
+            sampler=sampler_name if sampler is None and not local_euler else "euler", scheduler=scheduler,
+            denoise=denoise, model_options=model.model_options,
+        ).sigmas
+    else:
+        # UniPC rewrites the final sigma in-place. The upstream schedule may
+        # also feed other nodes or be reused from ComfyUI's execution cache.
+        sigmas = sigmas.clone()
+        steps = max(0, sigmas.shape[-1] - 1)
 
-    callback = latent_preview.prepare_callback(model, steps)
-    samples = comfy.samplers.sample(
-        model, noise, positive, negative, cfg, model.load_device,
-        sampler_instance, sigmas, model_options=model.model_options,
-        latent_image=latent_image, denoise_mask=latent.get("noise_mask"),
-        callback=callback, disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED,
-        seed=seed,
-    )
+    if local_euler:
+        from .linear_euler import sample_linear_euler
+
+        sampler = comfy.samplers.KSAMPLER(sample_linear_euler, {"eta": 1.0 if eta is None else eta})
+    elif sampler is None:
+        extra_opts: dict[str, Any] = {}
+        if eta is not None:
+            if _sampler_accepts_eta(sampler_name):
+                extra_opts["eta"] = eta
+            elif sampler_name in _SA_SOLVER_SAMPLERS and eta != 1.0:
+                from comfy.k_diffusion.sa_solver import get_tau_interval_func
+
+                # Use the stock interval and let ComfyUI handle Eta 1 itself.
+                model_sampling = model.get_model_object("model_sampling")
+                start_sigma = model_sampling.percent_to_sigma(0.2)
+                end_sigma = model_sampling.percent_to_sigma(0.8)
+                extra_opts["tau_func"] = get_tau_interval_func(start_sigma, end_sigma, eta=eta)
+        if bongmath is not None and _sampler_accepts_bongmath(sampler_name):
+            extra_opts["BONGMATH"] = bongmath
+        sampler = _build_sampler_instance(sampler_name, extra_opts)
+
+    callback = (latent_preview.prepare_callback(model, steps) if x0_output is None
+                else latent_preview.prepare_callback(model, steps, x0_output))
+    sample_kwargs = dict(denoise_mask=latent.get("noise_mask"), callback=callback,
+                         disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED, seed=seed)
+    if guider is None:
+        samples = comfy.samplers.sample(
+            model, noise, positive, negative, cfg, model.load_device,
+            sampler, sigmas, model_options=model.model_options, latent_image=latent_image,
+            **sample_kwargs,
+        )
+    else:
+        samples = guider.sample(noise, latent_image, sampler, sigmas, **sample_kwargs)
     # Stock common_ksampler goes through comfy.sample.sample, which moves the
     # result to the intermediate device/dtype after sampling; the direct
     # comfy.samplers.sample call above skips that. Keep parity or the output
@@ -312,13 +340,26 @@ def _sample_core(
 
     samples = samples.to(
         device=comfy.model_management.intermediate_device(),
-        dtype=comfy.model_management.intermediate_dtype(),
+        dtype=comfy.model_management.intermediate_dtype() if guider is None else None,
     )
     out = latent.copy()
     out.pop("downscale_ratio_spacial", None)
     out.pop("downscale_ratio_temporal", None)
     out["samples"] = samples
     return out
+
+
+def denoised_latent(model, source, sampled, prediction):
+    """Convert the last x0 prediction to the model's output latent format."""
+    if prediction is None:
+        return sampled
+    if sampled["samples"].is_nested and not prediction.is_nested:
+        from comfy.nested_tensor import NestedTensor
+        from comfy.utils import unpack_latents
+
+        shapes = [sample.shape for sample in sampled["samples"].unbind()]
+        prediction = NestedTensor(unpack_latents(prediction, shapes))
+    return {**source, "samples": model.model.process_latent_out(prediction.cpu())}
 
 
 def sample_unified(
@@ -336,6 +377,7 @@ def sample_unified(
     noise_control: dict[str, Any] | None = None,
     eta: float | None = None,
     bongmath: bool | None = None,
+    noise_source=None, guider=None, sampler=None, sigmas=None, x0_output=None,
 ):
     """Sample a latent via ComfyUI's stock ``common_ksampler`` — or, when
     ``noise_control``, ``eta``, or ``bongmath`` is provided, an equivalent that
@@ -344,12 +386,15 @@ def sample_unified(
 
     Returns a latent dict (``{"samples": ...}``).
     """
-    if noise_control is not None or eta is not None or bongmath is not None:
+    if sampler_name == LINEAR_EULER or any(value is not None for value in (
+        noise_control, eta, bongmath, noise_source, guider, sampler, sigmas, x0_output,
+    )):
         return _sample_core(
             model, seed=seed, steps=steps, cfg=cfg, sampler_name=sampler_name,
             scheduler=scheduler, positive=positive, negative=negative,
             latent=latent, denoise=denoise, noise_control=noise_control,
             eta=eta, bongmath=bongmath,
+            noise_source=noise_source, guider=guider, sampler=sampler, sigmas=sigmas, x0_output=x0_output,
         )
 
     from nodes import common_ksampler
@@ -450,24 +495,24 @@ def _upscale_latent(latent: dict[str, Any], method: str, scale_by: float) -> dic
 
     out = latent.copy()
     out["samples"] = rescaled
+    return _preserve_noise_mask(latent, out)
 
-    if "noise_mask" in latent and isinstance(latent["noise_mask"], torch.Tensor):
-        mask = latent["noise_mask"]
-        if is_5d and mask.ndim == 5:
-            mb, mc, mf, mh, mw = mask.shape
-            m_reshaped = mask.permute(0, 2, 1, 3, 4).reshape(mb * mf, mc, mh, mw)
-            res_m = comfy.utils.common_upscale(m_reshaped, target_w, target_h, "bilinear", "disabled")
-            out["noise_mask"] = res_m.view(mb, mf, mc, target_h, target_w).permute(0, 2, 1, 3, 4).contiguous()
-        elif mask.ndim == 4:
-            out["noise_mask"] = comfy.utils.common_upscale(mask, target_w, target_h, "bilinear", "disabled")
-        elif mask.ndim == 3:
-            res_m = comfy.utils.common_upscale(mask.unsqueeze(1), target_w, target_h, "bilinear", "disabled")
-            out["noise_mask"] = res_m.squeeze(1)
-        elif mask.ndim == 2:
-            res_m = comfy.utils.common_upscale(mask.unsqueeze(0).unsqueeze(0), target_w, target_h, "bilinear", "disabled")
-            out["noise_mask"] = res_m.squeeze(0).squeeze(0)
 
-    return out
+def _preserve_noise_mask(source: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
+    """Keep the mask in latent coordinates across both upscale paths."""
+    import torch
+    from comfy.utils import common_upscale
+
+    mask = source.get("noise_mask")
+    if not torch.is_tensor(mask) or mask.ndim not in (2, 3, 4, 5):
+        return output
+    height, width = output["samples"].shape[-2:]
+    if mask.shape[-2:] != (height, width):
+        leading_dims = mask.shape[:-2]
+        planes = mask.reshape(-1, 1, *mask.shape[-2:])
+        mask = common_upscale(planes, width, height, "bilinear", "disabled")
+        mask = mask.reshape(*leading_dims, height, width)
+    return {**output, "noise_mask": mask}
 
 
 def _pixel_upscale(image, pixel_upscaler: str, target_scale: float):
@@ -547,7 +592,8 @@ def apply_hiresfix(
         except Exception as exc:  # pragma: no cover - depends on installed models
             warnings.append(f"HighRes-fix: pixel upscale failed ({exc}).")
             return latent, warnings
-        return _encode(vae, image, tiled=tiled), warnings
+        encoded = _encode(vae, image, tiled=tiled)
+        return _preserve_noise_mask(latent, encoded), warnings
 
     # Resample paths ("latent"/"both") honour the hires checkpoint choice.
     pass_model = model
@@ -560,7 +606,7 @@ def apply_hiresfix(
             )
 
     for i in range(iterations):
-        seed = base_seed if use_same_seed else hires_seed + i
+        seed = base_seed if use_same_seed else (hires_seed + i) % (1 << 64)
 
         # 1) Upscale.
         if upscale_type == "latent":
@@ -573,7 +619,7 @@ def apply_hiresfix(
             except Exception as exc:  # pragma: no cover - depends on installed models
                 warnings.append(f"HighRes-fix: pixel upscale failed ({exc}).")
                 return latent, warnings
-            latent = _encode(vae, image, tiled=tiled)
+            latent = _preserve_noise_mask(latent, _encode(vae, image, tiled=tiled))
 
         # 2) Optional ControlNet conditioning off the upscaled image.
         pass_positive = positive
@@ -598,3 +644,44 @@ def apply_hiresfix(
         )
 
     return latent, warnings
+
+
+def _sampler_list():
+    try:
+        import comfy.samplers as _samplers
+        return list(_samplers.KSampler.SAMPLERS), list(_samplers.KSampler.SCHEDULERS)
+    except Exception:
+        return ["euler"], ["normal"]
+
+
+def _reject_unknown_choices(sampler_name, scheduler, *, check_sampler=True, check_scheduler=True):
+    """Fail loudly when a linked sampler/scheduler name is not installed.
+
+    Both widgets expose an input socket (KSAMPLER_SOCKET_INPUTS in
+    nodes2/nodes/ksampler.ts), so these two can arrive as an arbitrary
+    string from upstream instead of being picked from the combo. ComfyUI
+    validates combo *widget* values against the schema, but a linked input
+    is only type-checked — the string goes straight through to
+    comfy.samplers, which indexes its tables by it and raises a bare
+    KeyError several frames deep. Say what was wrong and what is available.
+
+    Deliberately re-reads the lists here rather than calling
+    `_sampler_list()`: that helper answers `["euler"], ["normal"]` when the
+    import fails, and validating against a two-item fallback would reject
+    every real name. No lists means no check.
+    """
+    try:
+        import comfy.samplers as _samplers
+
+        allowed = {
+            "sampler_name": list(_samplers.KSampler.SAMPLERS),
+            "scheduler": list(_samplers.KSampler.SCHEDULERS),
+        }
+    except Exception:  # pragma: no cover — sampling will fail on its own terms
+        return
+    for name, value, used in (("sampler_name", sampler_name, check_sampler), ("scheduler", scheduler, check_scheduler)):
+        if used and value not in allowed[name]:
+            raise ValueError(
+                f"⚡ KSampler: {name} = {value!r} is not installed. "
+                f"Available: {', '.join(allowed[name])}"
+            )

@@ -12,6 +12,7 @@ from comfy_api.latest import io
 from ..common.brand import BRAND, CATEGORY_SAMPLING
 from ..common.io_types import FilHiresScript
 from ..common.localization import t
+from ..common.sampling import LINEAR_EULER, _reject_unknown_choices, _sampler_list
 
 logger = logging.getLogger(f"{BRAND}.KSampler")
 
@@ -31,23 +32,16 @@ except Exception:  # pragma: no cover
 
 class FiLKSampler(io.ComfyNode):
     @classmethod
-    def _sampler_list(cls):
-        try:
-            import comfy.samplers as _samplers
-            return list(_samplers.KSampler.SAMPLERS), list(_samplers.KSampler.SCHEDULERS)
-        except Exception:
-            return ["euler"], ["normal"]
-
-    @classmethod
     def define_schema(cls):
-        samplers, schedulers = cls._sampler_list()
+        samplers, schedulers = _sampler_list()
+        samplers.insert(samplers.index("euler") + 1 if "euler" in samplers else len(samplers), LINEAR_EULER)
         return io.Schema(
             node_id="FiLKSampler",
             display_name="⚡ KSampler",
             category=CATEGORY_SAMPLING,
             description="⚡ FiL KSampler — full-featured sampler with every ComfyUI sampler and scheduler, passthrough outputs, built-in preview, and optional HighRes-fix script.",
             inputs=[
-                io.Model.Input("model", tooltip=t("ks_model", "Diffusion model to sample with.")),
+                io.Model.Input("model", optional=True, tooltip=t("ks_model", "Diffusion model to sample with.")),
                 io.Int.Input("seed", default=0, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True,
                              tooltip=t("ks_seed", "Noise seed.")),
                 io.Int.Input("steps", default=20, min=1, max=10000,
@@ -58,15 +52,15 @@ class FiLKSampler(io.ComfyNode):
                                tooltip=t("ks_sampler", "Sampling algorithm.")),
                 io.Combo.Input("scheduler", options=schedulers, default=schedulers[0],
                                tooltip=t("ks_scheduler", "Noise schedule.")),
-                io.Conditioning.Input("positive", tooltip=t("ks_positive", "Positive conditioning.")),
-                io.Conditioning.Input("negative", tooltip=t("ks_negative", "Negative conditioning.")),
-                io.Latent.Input("latent", tooltip=t("ks_latent", "Latent to denoise.")),
+                io.Conditioning.Input("positive", optional=True, tooltip=t("ks_positive", "Positive conditioning.")),
+                io.Conditioning.Input("negative", optional=True, tooltip=t("ks_negative", "Negative conditioning.")),
+                io.Latent.Input("latent", optional=True, tooltip=t("ks_latent", "Latent to denoise.")),
                 io.Float.Input("denoise", default=1.0, min=0.0, max=1.0, step=0.01,
                                tooltip=t("ks_denoise", "Denoise strength (1.0 = full).")),
                 io.Float.Input("eta", default=1.0, min=0.0, max=100.0, step=0.01,
                                tooltip=t("ks_eta", "Noise multiplier for ancestral/SDE samplers (1.0 = standard, 0.0 = deterministic).")),
                 io.Boolean.Input("bongmath", default=True, label_on="ON", label_off="OFF", advanced=True,
-                                 tooltip=t("ks_bongmath", "Enable bongmath implicit correction for RES4LYF samplers (ignored by standard samplers).")),
+                                 tooltip=t("ks_bongmath", "Enable the correction on samplers that implement Bongmath.")),
                 io.Combo.Input("preview_method", options=_PREVIEW_METHODS, default="auto",
                                tooltip=t("ks_preview", "How the live sampling preview is rendered.")),
                 io.Combo.Input("vae_decode", options=_VAE_DECODE, default="true",
@@ -75,6 +69,14 @@ class FiLKSampler(io.ComfyNode):
                              tooltip=t("ks_vae", "VAE for decoding the preview/output image.")),
                 FilHiresScript.Input("script", optional=True,
                                      tooltip=t("ks_script", "Optional FiL HighRes-fix script to run after sampling.")),
+                io.Sigmas.Input("sigmas", optional=True,
+                                tooltip=t("ks_sigmas", "External base schedule. DPM fast and DPM adaptive choose their own intermediate steps.")),
+                io.Sampler.Input("sampler", optional=True,
+                                 tooltip=t("ks_external_sampler", "External sampler and its options for the base pass.")),
+                io.Noise.Input("noise", optional=True,
+                               tooltip=t("ks_external_noise", "Initial noise and seed supplied by a NOISE node.")),
+                io.Guider.Input("guider", optional=True,
+                                tooltip=t("ks_external_guider", "External model and guidance for the base pass.")),
             ],
             outputs=[
                 io.Model.Output("model", display_name="model", tooltip="Passthrough model."),
@@ -83,6 +85,8 @@ class FiLKSampler(io.ComfyNode):
                 io.Latent.Output("latent", display_name="latent", tooltip="Sampled latent."),
                 io.Vae.Output("vae", display_name="vae", tooltip="Passthrough VAE."),
                 io.Image.Output("image", display_name="image", tooltip="Decoded image (empty if VAE decode is off)."),
+                io.Latent.Output("denoised_output", display_name="denoised_output",
+                                 tooltip=t("ks_denoised_output", "Last denoised prediction from the base pass, before HighRes Fix.")),
             ],
             search_aliases=["ksampler", "sampler", "efficient", "sample", "generate", "denoise"],
             hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo, io.Hidden.unique_id],
@@ -90,39 +94,6 @@ class FiLKSampler(io.ComfyNode):
             # IMAGE output is left unconnected so execute() still runs.
             is_output_node=True,
         )
-
-    @classmethod
-    def _reject_unknown_choices(cls, sampler_name, scheduler):
-        """Fail loudly when a linked sampler/scheduler name is not installed.
-
-        Both widgets expose an input socket (KSAMPLER_SOCKET_INPUTS in
-        nodes2/nodes/ksampler.ts), so these two can arrive as an arbitrary
-        string from upstream instead of being picked from the combo. ComfyUI
-        validates combo *widget* values against the schema, but a linked input
-        is only type-checked — the string goes straight through to
-        comfy.samplers, which indexes its tables by it and raises a bare
-        KeyError several frames deep. Say what was wrong and what is available.
-
-        Deliberately re-reads the lists here rather than calling
-        `_sampler_list()`: that helper answers `["euler"], ["normal"]` when the
-        import fails, and validating against a two-item fallback would reject
-        every real name. No lists means no check.
-        """
-        try:
-            import comfy.samplers as _samplers
-
-            allowed = {
-                "sampler_name": list(_samplers.KSampler.SAMPLERS),
-                "scheduler": list(_samplers.KSampler.SCHEDULERS),
-            }
-        except Exception:  # pragma: no cover — sampling will fail on its own terms
-            return
-        for name, value in (("sampler_name", sampler_name), ("scheduler", scheduler)):
-            if value not in allowed[name]:
-                raise ValueError(
-                    f"⚡ KSampler: {name} = {value!r} is not installed. "
-                    f"Available: {', '.join(allowed[name])}"
-                )
 
     @staticmethod
     def _empty_image():
@@ -142,10 +113,11 @@ class FiLKSampler(io.ComfyNode):
             pass
 
     @classmethod
-    def execute(cls, model, seed, steps, cfg, sampler_name, scheduler, positive, negative,
+    def execute(cls, model=None, seed=0, steps=20, cfg=7.0, sampler_name="euler", scheduler="normal",
+                positive=None, negative=None,
                 latent=None, denoise=1.0, eta=1.0, bongmath=True, preview_method="auto", vae_decode="true",
-                vae=None, script=None, **kwargs) -> io.NodeOutput:
-        from ..common.sampling import sample_unified
+                vae=None, script=None, sigmas=None, sampler=None, noise=None, guider=None, **kwargs) -> io.NodeOutput:
+        from ..common.sampling import denoised_latent, sample_unified
 
         # `latent_image`/`optional_vae` were renamed to match the outputs they
         # pair with. Workflows saved against the old names address inputs by
@@ -158,7 +130,36 @@ class FiLKSampler(io.ComfyNode):
         if latent is None or not isinstance(latent, dict) or "samples" not in latent:
             raise ValueError("⚡ KSampler: missing required 'latent' input (or latent dictionary has no 'samples').")
 
-        cls._reject_unknown_choices(sampler_name, scheduler)
+        has_hiresfix = isinstance(script, dict) and "hiresfix" in script
+        if guider is not None:
+            if not callable(getattr(guider, "sample", None)) or getattr(guider, "model_patcher", None) is None:
+                raise ValueError("KSampler: guider must be a ComfyUI GUIDER object.")
+            model = guider.model_patcher
+        elif model is None or positive is None or negative is None:
+            raise ValueError("KSampler: connect model, positive and negative, or connect a GUIDER.")
+        hires_resamples = has_hiresfix and script["hiresfix"].get("upscale_type") != "pixel"
+        if hires_resamples and (positive is None or negative is None):
+            raise ValueError("KSampler: HighRes Fix also needs the positive and negative inputs.")
+        if sampler is not None and not callable(getattr(sampler, "sample", None)):
+            raise ValueError("KSampler: sampler must be a ComfyUI SAMPLER object.")
+        if noise is not None:
+            if not callable(getattr(noise, "generate_noise", None)) or not hasattr(noise, "seed"):
+                raise ValueError("KSampler: noise must be a ComfyUI NOISE object.")
+            seed = noise.seed
+        if sigmas is not None:
+            import torch
+
+            if (not isinstance(sigmas, torch.Tensor) or sigmas.is_nested or sigmas.layout != torch.strided
+                    or sigmas.ndim != 1 or not sigmas.is_floating_point()):
+                raise ValueError("KSampler: sigmas must be a one-dimensional floating tensor.")
+            if not torch.isfinite(sigmas).all() or (sigmas < 0).any():
+                raise ValueError("KSampler: sigmas must be finite and non-negative.")
+            if has_hiresfix and len(sigmas) and sigmas[-1] > 0:
+                raise ValueError("KSampler: HighRes Fix needs a base schedule that ends at zero sigma.")
+        _reject_unknown_choices(
+            sampler_name, scheduler, check_sampler=(sampler is None or hires_resamples) and sampler_name != LINEAR_EULER,
+            check_scheduler=sigmas is None or hires_resamples,
+        )
 
         if vae is None:
             vae_decode = "false"
@@ -176,17 +177,21 @@ class FiLKSampler(io.ComfyNode):
         noise_control = script.get("noise_control") if isinstance(script, dict) else None
         try:
             # 1) Base sampling.
+            source_latent = latent
+            x0_output: dict = {}
             latent = sample_unified(
                 model, seed=seed, steps=steps, cfg=cfg,
                 sampler_name=sampler_name, scheduler=scheduler,
                 positive=positive, negative=negative, latent=latent,
                 denoise=denoise, noise_control=noise_control, eta=eta,
-                bongmath=bongmath,
+                bongmath=bongmath, noise_source=noise, guider=guider, sampler=sampler,
+                sigmas=sigmas, x0_output=x0_output,
             )
+            denoised = denoised_latent(model, source_latent, latent, x0_output.get("x0"))
 
             # 2) Optional HighRes-fix pass.
             hires_warnings: list[str] = []
-            if isinstance(script, dict) and "hiresfix" in script:
+            if has_hiresfix:
                 from ..common.sampling import apply_hiresfix
 
                 latent, hires_warnings = apply_hiresfix(
@@ -209,7 +214,8 @@ class FiLKSampler(io.ComfyNode):
         if vae_decode != "false":
             from ..common.sampling import _decode
 
-            image = _decode(vae, latent, tiled=tiled)
+            partial = sigmas is not None and len(sigmas) > 0 and sigmas[-1] > 0
+            image = _decode(vae, denoised if partial else latent, tiled=tiled)
             if _preview_saver is not None:
                 try:
                     # Through `cls.hidden`, not parameters: the V3 executor
@@ -235,4 +241,4 @@ class FiLKSampler(io.ComfyNode):
         else:
             image = cls._empty_image()
 
-        return io.NodeOutput(model, positive, negative, latent, vae, image, ui=ui_data)
+        return io.NodeOutput(model, positive, negative, latent, vae, image, denoised, ui=ui_data)

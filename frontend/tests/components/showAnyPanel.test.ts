@@ -7,14 +7,14 @@ import ShowAnyPanel from "@/components/nodes/ShowAnyPanel.vue";
 function makeState(
   nodeState: Record<string, unknown> = {},
   ui: Record<string, unknown> = {},
-  initialValues: Record<string, unknown> = {}
+  inputs: { name: string; link: number | null }[] = [],
 ) {
   const raw = {
     nodeState: { text: "", ...nodeState },
-    initialValues: { text: "", ...initialValues },
+    initialValues: { text: "" },
     ui: { ...ui },
   };
-  Object.defineProperty(raw, "node", { value: undefined, enumerable: false, configurable: true });
+  Object.defineProperty(raw, "node", { value: { inputs }, enumerable: false, configurable: true });
   return reactive(raw);
 }
 
@@ -32,22 +32,17 @@ describe("ShowAnyPanel.vue", () => {
 
   it("shows image preview and resolution footer when ui.images is populated", async () => {
     const state = makeState(
-      { text: "Resolution: 1680 × 944 px (RGB)" },
+      {},
       {
+        text: "Resolution: 1680 × 944 px (RGB)",
         images: [{ filename: "test.png", subfolder: "", type: "temp" }],
         data_type: "IMAGE",
-      }
-    );
-    // Mock linked source
-    Object.defineProperty(state, "node", {
-      value: {
-        inputs: [{ name: "source", link: 1 }],
       },
-      enumerable: false,
-      configurable: true,
-    });
+      [{ name: "source", link: 1 }],
+    );
 
     const wrapper = mount(ShowAnyPanel, { props: { state: state as never } });
+    await nextTick();
     expect(wrapper.find(".fil-sa-img").exists()).toBe(true);
     expect(wrapper.find(".fil-sa-header").exists()).toBe(false);
     expect(wrapper.find(".fil-sa-img-footer").exists()).toBe(true);
@@ -66,14 +61,7 @@ describe("ShowAnyPanel.vue", () => {
   });
 
   it("renders linked textarea with clean toolbar (copy only) when source is linked", async () => {
-    const state = makeState({ text: "inspected string data" });
-    Object.defineProperty(state, "node", {
-      value: {
-        inputs: [{ name: "source", link: 42 }],
-      },
-      enumerable: false,
-      configurable: true,
-    });
+    const state = makeState({ text: "manual fallback" }, { text: "inspected string data" }, [{ name: "source", link: 42 }]);
     const wrapper = mount(ShowAnyPanel, { props: { state: state as never } });
     await nextTick();
     const textarea = wrapper.find("textarea");
@@ -88,17 +76,10 @@ describe("ShowAnyPanel.vue", () => {
   });
 
   it("renders linked textarea when text slot is linked directly", async () => {
-    const state = makeState({ text: "direct text connection" });
-    Object.defineProperty(state, "node", {
-      value: {
-        inputs: [
-          { name: "source", link: null },
-          { name: "text", link: 99 },
-        ],
-      },
-      enumerable: false,
-      configurable: true,
-    });
+    const state = makeState({}, { text: "direct text connection" }, [
+      { name: "source", link: null },
+      { name: "text", link: 99 },
+    ]);
     const wrapper = mount(ShowAnyPanel, { props: { state: state as never } });
     await nextTick();
     const textarea = wrapper.find("textarea");
@@ -110,13 +91,16 @@ describe("ShowAnyPanel.vue", () => {
 
   it("allows toggling between image preview and tensor info metadata", async () => {
     const state = makeState(
-      { text: "Resolution: 1024 × 1024 px (RGB)\nDtype: torch.float32" },
+      {},
       {
+        text: "Resolution: 1024 × 1024 px (RGB)\nDtype: torch.float32",
         images: [{ filename: "tensor.png", subfolder: "", type: "temp" }],
         data_type: "IMAGE",
-      }
+      },
+      [{ name: "source", link: 1 }],
     );
     const wrapper = mount(ShowAnyPanel, { props: { state: state as never } });
+    await nextTick();
     expect(wrapper.find(".fil-sa-img").exists()).toBe(true);
     expect(wrapper.find(".fil-sa-text-container").exists()).toBe(false);
 
@@ -137,5 +121,27 @@ describe("ShowAnyPanel.vue", () => {
 
     expect(wrapper.find(".fil-sa-img").exists()).toBe(true);
     expect(wrapper.find(".fil-sa-text-container").exists()).toBe(false);
+  });
+
+  it("navigates batch previews with a clamped position and one active frame", async () => {
+    const state = makeState({}, {
+      images: [
+        { filename: "first.png", subfolder: "", type: "temp" },
+        { filename: "second.png", subfolder: "", type: "temp" },
+      ],
+    }, [{ name: "source", link: 1 }]);
+    const wrapper = mount(ShowAnyPanel, { props: { state: state as never } });
+    await nextTick();
+
+    const previous = wrapper.get('button[aria-label="Previous frame"]');
+    const next = wrapper.get('button[aria-label="Next frame"]');
+    expect(previous.attributes("disabled")).toBeDefined();
+    expect(wrapper.get(".fil-sa-img").attributes("src")).toContain("first.png");
+    await next.trigger("click");
+    expect(wrapper.get(".fil-sa-img").attributes("src")).toContain("second.png");
+    expect(wrapper.get(".fil-sa-frame-position").text()).toBe("2 / 2");
+    expect(next.attributes("disabled")).toBeDefined();
+    await previous.trigger("click");
+    expect(wrapper.get(".fil-sa-img").attributes("src")).toContain("first.png");
   });
 });

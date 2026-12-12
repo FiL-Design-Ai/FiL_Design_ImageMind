@@ -122,15 +122,18 @@ export const useWirelessStore = defineStore("wirelessDashboard", () => {
   /**
    * Unlinks all receivers from this channel.
    */
-  function unlinkAll(graph: WirelessGraph, channelName: string) {
+  function unlinkAll(graph: WirelessGraph, channel: WirelessChannel) {
+    const plan = liveTreePlan(graph).entries.find((entry) => entry.graph === graph)?.plan;
+    const current = plan?.channels.find((entry) => (entry.sourceKey ?? entry.name) === (channel.sourceKey ?? channel.name));
+    if (!plan || plan.disabled || !current) return;
     const nodes = allNodes(graph);
     for (const node of nodes) {
-      forgetChannel(node, channelName);
+      forgetChannel(node, current, plan.channels);
     }
     invalidateWirelessPlan();
     const app = getHostApp();
     app.canvas?.setDirty?.(true, true);
-    toast.success(`Unlinked all receivers from channel "${channelName}"`);
+    toast.success(`Unlinked all receivers from channel "${current.name}"`);
   }
 
   /**
@@ -139,7 +142,7 @@ export const useWirelessStore = defineStore("wirelessDashboard", () => {
   function muteChannel(graph: WirelessGraph, channel: WirelessChannel) {
     const tree = liveTreePlan(graph);
     const entry = tree?.entries.find((e) => e.graph === graph);
-    if (!entry) return;
+    if (!entry || entry.plan.disabled) return;
 
     const plan: WirelessPlan = entry.plan;
     const targets = channelTargets(graph, plan, channel);
@@ -165,7 +168,7 @@ export const useWirelessStore = defineStore("wirelessDashboard", () => {
   function unmuteChannel(graph: WirelessGraph, channel: WirelessChannel) {
     const tree = liveTreePlan(graph);
     const entry = tree?.entries.find((e) => e.graph === graph);
-    if (!entry) return;
+    if (!entry || entry.plan.disabled) return;
 
     const plan: WirelessPlan = entry.plan;
     const targets = channelTargets(graph, plan, channel);

@@ -59,6 +59,25 @@ export const ASSIST_OPS: AssistOp[] = [
 // cast — same shape LGraphNodePrototype declares it.
 type ConnectionsChangeHook = (...args: unknown[]) => unknown;
 
+function findProviderNode(node: LGraphNode | undefined): LGraphNode | null {
+  const graph = node?.graph;
+  let linkId = node?.inputs?.find(slot => slot.name === "config")?.link;
+  const seen = new Set<number>();
+  while (linkId != null && !seen.has(linkId)) {
+    seen.add(linkId);
+    const link = graph?.links?.[linkId];
+    if (link?.origin_id == null) return null;
+    const origin = graph?.getNodeById?.(link.origin_id);
+    if (!origin || origin.mode === 2 || link.origin_slot !== 0) return null;
+    const kind = origin.comfyClass ?? origin.type;
+    if (kind === "FiLProviderLoader") return origin.mode === 4 ? null : origin;
+    if (kind === "FiLShowAny") linkId = origin.inputs?.find(slot => slot.name === "source")?.link;
+    else if (kind === "Reroute") linkId = origin.inputs?.[0]?.link;
+    else return null;
+  }
+  return null;
+}
+
 export function useAssist(
   getNode: () => LGraphNode | undefined,
   text: Ref<string>,
@@ -74,6 +93,8 @@ export function useAssist(
   }
 
   const busyOp = ref<string | null>(null);
+  const review = ref<{ requested: string; proposal: string } | null>(null);
+  let active = true;
 
   // Text history stack (undo / redo)
   const history = ref<string[]>([text.value]);
@@ -132,10 +153,7 @@ export function useAssist(
   }
 
   function resolveProviderConfig() {
-    const node = getNode();
-    const linkId = node?.inputs?.find((i) => i.name === "config")?.link;
-    const link = node?.graph?.links && linkId != null ? node.graph.links[linkId] : undefined;
-    const origin = link?.origin_id != null ? node?.graph?.getNodeById?.(link.origin_id) : undefined;
+    const origin = findProviderNode(getNode());
     if (!origin) return null;
     const provider = String(findFilWidget(origin, "provider")?.value ?? "").trim();
     const model = String(findFilWidget(origin, "model")?.value ?? "").trim();
@@ -149,6 +167,7 @@ export function useAssist(
       temperature: Number.isFinite(temperature) ? temperature : undefined,
       rate_limit_ms: Number.isFinite(rateLimit) ? rateLimit : undefined,
       timeout: Number.isFinite(timeout) ? timeout : undefined,
+      unload_llm: findFilWidget(origin, "unload_llm")?.value === true,
     };
   }
 
@@ -175,17 +194,28 @@ export function useAssist(
   }
 
   const settings = ref<AssistSettings>(getInitialSettings());
+  let restoringSettings = false;
+
+  function restoreSettings() {
+    restoringSettings = true;
+    try {
+      settings.value = getInitialSettings();
+    } finally {
+      restoringSettings = false;
+    }
+  }
 
   watch(
     settings,
     (val) => {
+      if (restoringSettings) return;
       const node = getNode();
       if (node) {
         if (!node.properties) node.properties = {};
         (node.properties as Record<string, unknown>)[propKey] = { ...val };
       }
     },
-    { deep: true },
+    { deep: true, flush: "sync" },
   );
 
   function saveAsDefault() {
@@ -202,8 +232,21 @@ export function useAssist(
     toast.info(t("pda_reset_defaults", "Assist settings reset to factory defaults."));
   }
 
+  function applyText(value: string) {
+    commitText(text.value);
+    commitText(value);
+    isApplyingHistory = true;
+    text.value = value;
+    nextTick(() => { isApplyingHistory = false; });
+  }
+
+  function applyReview() {
+    if (review.value && editable.value) applyText(review.value.proposal);
+    review.value = null;
+  }
+
   async function assist(op: AssistOp) {
-    if (busyOp.value || !editable.value) return;
+    if (busyOp.value || review.value || !editable.value) return;
     const cfg = resolveProviderConfig();
     if (!cfg) {
       toast.error(t("pda_no_config", "Assist buttons need a Provider Loader wired into config."));
@@ -213,12 +256,14 @@ export function useAssist(
       toast.warning(t("pda_empty", "Type some text first — there is nothing to rewrite."));
       return;
     }
-    commitText(text.value);
+    restoreSettings();
+    const requested = text.value;
+    commitText(requested);
     busyOp.value = op.id;
     try {
       const res = await providerApi.directorAssist({
         operation: op.id,
-        text: text.value,
+        text: requested,
         context,
         ...cfg,
         style: settings.value.style,
@@ -226,18 +271,18 @@ export function useAssist(
         target_language: settings.value.target_language,
         temperature: settings.value.creativity ?? cfg.temperature,
       });
+      if (!active || !editable.value) return;
       if (res.result) {
-        commitText(res.result);
-        isApplyingHistory = true;
-        text.value = res.result;
-        nextTick(() => {
-          isApplyingHistory = false;
-        });
+        if (text.value !== requested || (context === "instruction" && op.id === "expand")) {
+          review.value = { requested, proposal: res.result };
+        } else {
+          applyText(res.result);
+        }
       } else {
         toast.error(res.error ?? t("pda_failed", "Assist call failed."));
       }
     } catch (err) {
-      toast.error(String((err as Error)?.message ?? err));
+      if (active) toast.error(String((err as Error)?.message ?? err));
     } finally {
       busyOp.value = null;
     }
@@ -260,6 +305,7 @@ export function useAssist(
     }
   });
   onBeforeUnmount(() => {
+    active = false;
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
@@ -268,5 +314,8 @@ export function useAssist(
     if (node && originalOnConnectionsChange) node.onConnectionsChange = originalOnConnectionsChange;
   });
 
-  return { configLinked, busyOp, assist, canUndo, canRedo, undo, redo, commitText, settings, saveAsDefault, resetToDefaults };
+  return {
+    configLinked, busyOp, assist, canUndo, canRedo, undo, redo, commitText,
+    settings, restoreSettings, saveAsDefault, resetToDefaults, review, applyReview,
+  };
 }

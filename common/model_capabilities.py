@@ -202,10 +202,21 @@ def declared_vision(provider: str, entry: Dict[str, Any]) -> Optional[bool]:
     return None
 
 
+def declared_audio(provider: str, entry: Dict[str, Any]) -> Optional[bool]:
+    """Check whether provider catalogue declares audio input modality."""
+    if not isinstance(entry, dict):
+        return None
+    modalities = _declared_input_modalities(entry)
+    if modalities is not None:
+        return "audio" in modalities
+    return None
+
+
 # Provider answers seen during the last listing, so the name-only callers
 # (`node_scanner`, `node_decomposer`, `node_dataset`) get the same verdict as
 # the dropdown instead of falling back to hints.
 _DECLARED: Dict[str, bool] = {}
+_DECLARED_AUDIO: Dict[str, bool] = {}
 
 
 def _key(provider: str, model: str) -> str:
@@ -216,17 +227,28 @@ def remember_declared(provider: str, model: str, vision: bool) -> None:
     _DECLARED[_key(provider, model)] = bool(vision)
 
 
+def remember_declared_audio(provider: str, model: str, audio: bool) -> None:
+    _DECLARED_AUDIO[_key(provider, model)] = bool(audio)
+
+
 def forget_declared(provider: Optional[str] = None) -> None:
     if provider is None:
         _DECLARED.clear()
+        _DECLARED_AUDIO.clear()
         return
     prefix = f"{str(provider).strip().lower()}::"
     for key in [k for k in _DECLARED if k.startswith(prefix)]:
         del _DECLARED[key]
+    for key in [k for k in _DECLARED_AUDIO if k.startswith(prefix)]:
+        del _DECLARED_AUDIO[key]
 
 
 def known_declaration(provider: str, model: str) -> Optional[bool]:
     return _DECLARED.get(_key(provider, model))
+
+
+def known_declaration_audio(provider: str, model: str) -> Optional[bool]:
+    return _DECLARED_AUDIO.get(_key(provider, model))
 
 
 def resolve_vision(provider: str, model: str) -> bool:
@@ -262,6 +284,44 @@ def resolve_vision(provider: str, model: str) -> bool:
     from .vision_heuristics import is_vision_capable as _guess_from_name
 
     return _guess_from_name(provider, model)
+
+
+def is_model_audio_capable(provider: str, model: str, entry: Optional[Dict[str, Any]] = None) -> bool:
+    """Can this model listen to and analyze audio input (music, speech, acoustics)?
+
+    Checks provider live catalog input_modalities, cached declarations, or first-party knowledge.
+    """
+    prov = str(provider or "").strip().lower()
+    clean = str(model or "").strip().lower()
+    if not clean:
+        return False
+
+    # 1. Live catalog declaration from provider takes precedence
+    if entry:
+        stated = declared_audio(prov, entry)
+        if stated is not None:
+            return stated
+
+    # 2. Cached declaration from previous listing
+    declared = known_declaration_audio(prov, clean)
+    if declared is not None:
+        return declared
+
+    # 3. Google Gemini chat models are natively multimodal audio listeners
+    if prov == "google" or "gemini" in prov:
+        return is_chat_capable("google", clean)
+
+    # 4. OpenAI audio preview models
+    if prov == "openai":
+        return "audio" in clean or clean in ("gpt-4o-audio-preview", "gpt-4o-mini-audio-preview")
+
+    # 5. OpenRouter verified audio-capable models
+    if prov == "openrouter":
+        if any(marker in clean for marker in ("gemini", "gpt-audio", "gpt-4o-audio", "nemotron-3-nano-omni", "voxtral", "mimo-v2.5", "muse-spark")):
+            return True
+        return False
+
+    return False
 
 
 # ---------------------------------------------------------------------------

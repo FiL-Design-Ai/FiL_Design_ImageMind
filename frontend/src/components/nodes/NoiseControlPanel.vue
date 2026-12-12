@@ -7,7 +7,7 @@
  * they are hidden when it is off rather than sitting there greyed out — the
  * node is four fields, and two of them being inert by default is most of it.
  */
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { FilSlider, FilNumberInput, FilSelect, FilSegmented, FilToggle } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { findFilWidget } from "@/nodes2/util";
@@ -16,7 +16,9 @@ import { NOISE_CONTROL_SOCKET_INPUTS } from "@/nodes2/nodes/noise_control";
 import type { FilNodeState } from "@/nodes2/filState";
 
 const props = defineProps<{ state: FilNodeState }>();
+const maxEditableSeed = Number.MAX_SAFE_INTEGER;
 const { t } = useI18n();
+const seedLabel = computed(() => t("nscp_seed", "🌱 Variation seed"));
 
 const { setFieldEl, isLinked } = useWidgetSockets(props.state, NOISE_CONTROL_SOCKET_INPUTS);
 const linkedTip = (name: string, own: string) =>
@@ -57,6 +59,20 @@ const seed = numberField("seed", 0);
 const controlAfterGenerate = stringField("control_after_generate", "randomize");
 const weight = numberField("weight", 0.5);
 
+// ComfyUI updates the hidden widget after queueing, even if its row is hidden.
+watch(addSeedNoise, (variation) => {
+  const ui = props.state.ui as { variationAfterGenerate?: string };
+  if (variation === "OFF") {
+    if (controlAfterGenerate.value !== "fixed") {
+      ui.variationAfterGenerate = controlAfterGenerate.value;
+      controlAfterGenerate.value = "fixed";
+    }
+  } else if (ui.variationAfterGenerate !== undefined) {
+    controlAfterGenerate.value = ui.variationAfterGenerate;
+    delete ui.variationAfterGenerate;
+  }
+}, { immediate: true });
+
 const rngOptions = computed(() => comboOptions("rng_source", ["cpu", "gpu"]));
 const controlOptions = computed(() => comboOptions("control_after_generate", ["fixed", "increment", "decrement", "randomize"]));
 const RNG_LABELS: Record<string, string> = { cpu: "🖥️ CPU", gpu: "🎮 GPU" };
@@ -70,16 +86,19 @@ const RNG_LABELS: Record<string, string> = { cpu: "🖥️ CPU", gpu: "🎮 GPU"
       :label="t('nscp_rng_source', '🎲 Noise on')"
       :title="t('nsc_rng_source', 'Device the initial noise is drawn on.')" />
 
-    <FilToggle :model-value="addSeedNoise"
+    <FilToggle :ref="(el: unknown) => setFieldEl('add_seed_noise', el)" :model-value="addSeedNoise"
       :label="t('nscp_add_seed_noise', '🌱 Variation')"
-      :title="t('nsc_add_seed_noise', 'Blend in noise from a second seed for a controlled variation.')"
+      :disabled="isLinked('add_seed_noise')"
+      :title="linkedTip('add_seed_noise', t('nsc_add_seed_noise', 'Blend in noise from a second seed for a controlled variation.'))"
       @update:model-value="(v) => (addSeedNoise = v)" />
 
     <template v-if="addSeedNoise === 'ON'">
-      <FilNumberInput :ref="(el: unknown) => setFieldEl('seed', el)"
-        v-model="seed" :min="0" :max="0xFFFFFFFFFFFFFFFF" :step="1" :disabled="isLinked('seed')" inline-label
-        :label="t('nscp_seed', '🌱 Variation seed')"
-        :title="linkedTip('seed', t('nsc_seed', 'Variation seed.'))" />
+      <div class="fil-nsc-seed">
+        <span>{{ seedLabel }}</span>
+        <FilNumberInput :ref="(el: unknown) => setFieldEl('seed', el)"
+          v-model="seed" :min="0" :max="maxEditableSeed" :step="1" :disabled="isLinked('seed')"
+          :aria-label="seedLabel" :title="linkedTip('seed', t('nsc_seed', 'Variation seed.'))" />
+      </div>
 
       <FilSelect v-model="controlAfterGenerate" :options="controlOptions" :disabled="isLinked('seed')" inline-label
         :label="t('nscp_after_generate', '🔁 After generate')"
@@ -99,4 +118,10 @@ const RNG_LABELS: Record<string, string> = { cpu: "🖥️ CPU", gpu: "🎮 GPU"
  * rule in styles/brand.ts — keep only layout here. */
 .fil-nsc-root { width: 100%; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: var(--fil-node-gap); padding: var(--fil-node-pad);
   color: var(--fil-text); font-family: ui-sans-serif, system-ui, sans-serif; }
+.fil-nsc-seed {
+  display: grid;
+  gap: 4px;
+  color: var(--fil-muted);
+  font-size: 11px;
+}
 </style>

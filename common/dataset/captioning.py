@@ -13,9 +13,13 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
-from ..clean_output import clean_output
+from ..base import FiLError
+from ..clean_output import OutputCleanConfig, clean_output
+from ..localization import t
 
 CAPTION_MODES: tuple[str, ...] = ("natural", "tags", "hybrid", "none")
+CAPTION_SOURCES: tuple[str, ...] = ("legacy", "auto", "manual", "trigger")
+_CAPTION_LANGUAGES = {"en": ("English", r"[A-Za-z]"), "ru": ("Russian (русский)", r"[А-Яа-яЁё]")}
 
 # Scanner joins a multi-image run with this; manual caption blocks use it too.
 CAPTION_SEPARATOR = "---"
@@ -58,11 +62,12 @@ def build_caption_system_prompt(
     """System prompt for a single dataset caption."""
     instruction = _MODE_INSTRUCTIONS.get(mode, _MODE_INSTRUCTIONS["natural"])
     subject = class_token.strip() or "the main subject"
+    language_name, _ = _CAPTION_LANGUAGES.get(language, (language, ""))
 
     parts = [
         "You are captioning images for a LoRA training dataset.",
         instruction,
-        f"Language: {language}. Hard limit: {max(4, int(max_words))} words.",
+        f"Write the entire caption in {language_name}. Hard limit: {max(4, int(max_words))} words.",
         "Describe only what VARIES between images of this set: "
         f"the pose and framing of {subject}, clothing and accessories, background and setting, "
         "lighting, camera angle and shot type, colour palette, and the medium "
@@ -82,15 +87,18 @@ def build_caption_system_prompt(
     return "\n".join(parts)
 
 
-def build_caption_user_prompt(extra_instruction: str = "") -> str:
-    base = "Caption this image for the training set."
+def build_caption_user_prompt(extra_instruction: str = "", *, language: str = "en") -> str:
+    base = (
+        "Опиши это изображение для обучающего датасета. Напиши подпись по-русски."
+        if language == "ru" else "Caption this image for the training set."
+    )
     extra = extra_instruction.strip()
     return f"{base}\n\n{extra}" if extra else base
 
 
 def normalize_caption(text: str, max_words: int = 0) -> str:
     """Collapse an LLM answer into one clean single-line caption."""
-    cleaned = clean_output(text or "")
+    cleaned = clean_output(text or "", OutputCleanConfig(strip_non_latin=False))
     cleaned = re.sub(r"\s*\n+\s*", " ", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     cleaned = _PREAMBLE_RE.sub("", cleaned, count=1)
@@ -117,22 +125,26 @@ def apply_trigger(caption: str, trigger_word: str = "", class_token: str = "") -
     return f"{prefix}, {caption}"
 
 
-def split_manual_captions(text: str, count: int) -> list[str]:
+def manual_caption_parts(text: str | list[str] | tuple[str, ...]) -> list[str]:
+    if isinstance(text, (list, tuple)):
+        if len(text) != 1:
+            return [str(part or "").strip() for part in text]
+        text = text[0]
+    text = (text or "").strip()
+    if not text:
+        return []
+    separator = rf"^[^\S\r\n]*{re.escape(CAPTION_SEPARATOR)}+[^\S\r\n]*\r?$"
+    return [part.strip() for part in re.split(separator, text, flags=re.MULTILINE)]
+
+
+def split_manual_captions(text: str | list[str] | tuple[str, ...], count: int) -> list[str]:
     """Split a manual/Scanner caption block into exactly `count` captions.
 
     Accepts the `\\n\\n---\\n\\n` separator Optic Scanner emits for a batch.
     One caption for many images is broadcast to all of them; a short block is
     padded with empty strings rather than shifting captions onto wrong frames.
     """
-    if not text or not text.strip():
-        return [""] * count
-    parts = [
-        part.strip()
-        for part in re.split(rf"^\s*{re.escape(CAPTION_SEPARATOR)}+\s*$", text.strip(), flags=re.MULTILINE)
-    ]
-    parts = [part for part in parts if part]
-    if not parts:
-        return [""] * count
+    parts = manual_caption_parts(text)
     if len(parts) == 1 and count > 1:
         return parts * count
     if len(parts) < count:
@@ -163,7 +175,7 @@ def caption_image(
         provider=provider,
         model=model,
         system_prompt=build_caption_system_prompt(mode, language, max_words, class_token, dont_caption),
-        user_prompt=build_caption_user_prompt(extra_instruction),
+        user_prompt=build_caption_user_prompt(extra_instruction, language=language),
         images=[image_b64],
         temperature=temperature,
         seed=seed,
@@ -172,7 +184,13 @@ def caption_image(
         timeout=timeout,
         rate_limit_ms=rate_limit_ms,
     )
-    return normalize_caption(raw, max_words)
+    caption = normalize_caption(raw, max_words)
+    if language in _CAPTION_LANGUAGES and any(char.isalpha() for char in caption):
+        language_name, alphabet = _CAPTION_LANGUAGES[language]
+        if not re.search(alphabet, caption):
+            message = t("ds_error_caption_language", "The model returned a caption outside the selected language ({language}).")
+            raise FiLError(message.format(language=language_name), code="CAPTION_LANGUAGE_MISMATCH")
+    return caption
 
 
 def caption_batch(

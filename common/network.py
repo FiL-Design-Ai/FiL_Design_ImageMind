@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import requests
 
 from .config import get_config
+from .gemini_dns import HOST as GEMINI_HOST, GeminiAdapter
 
 from .brand import BRAND
 
@@ -20,6 +21,21 @@ _DEFAULT_NO_RETRY_STATUSES = {400, 401, 403, 404}
 _DEFAULT_RETRY_DELAY_BASE = 0.5
 
 
+def gemini_quota_payload_exhausted(payload: Any) -> bool:
+    try:
+        details = payload["error"]["details"]
+        for detail in details:
+            if detail.get("@type") != "type.googleapis.com/google.rpc.QuotaFailure":
+                continue
+            for violation in detail.get("violations", []):
+                limit = str(violation.get("quotaId", "")).lower()
+                if str(violation.get("quotaValue")) == "0" or "perday" in limit or "daily" in limit:
+                    return True
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+    return False
+
+
 class HTTPClient:
     def __init__(self, max_retries: Optional[int] = None, default_timeout: Optional[int] = None):
         self.config = get_config()
@@ -29,6 +45,7 @@ class HTTPClient:
         adapter = requests.adapters.HTTPAdapter(pool_connections=50, pool_maxsize=50, max_retries=0)
         self._session.mount("http://", adapter)
         self._session.mount("https://", adapter)
+        self._session.mount(f"https://{GEMINI_HOST}/", GeminiAdapter(max_retries=0))
 
     def request(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         timeout = kwargs.pop("timeout", self.default_timeout)

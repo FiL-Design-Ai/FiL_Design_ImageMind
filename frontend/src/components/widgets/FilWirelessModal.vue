@@ -32,6 +32,7 @@ function hostApp(): HostApp {
 }
 
 const treePlan = shallowRef<WirelessTreePlan | null>(null);
+const disabled = computed(() => treePlan.value?.entries.some(({ plan }) => plan.disabled) ?? false);
 
 function refresh(): void {
   const graph = hostApp().graph;
@@ -67,7 +68,7 @@ function receiversCount(entry: GraphedChannel): number {
   const treeEntry = treePlan.value?.entries.find((e) => e.graph === entry.graph);
   if (!treeEntry) return 0;
   return treeEntry.plan.resolution.links.filter(
-    (l) => l.origin_id === entry.channel.nodeId && l.origin_slot === entry.channel.slotIndex,
+    (l) => l.channelName === entry.channel.name,
   ).length;
 }
 
@@ -121,8 +122,8 @@ const KIND_FALLBACK: Record<DiagnosticRow["kind"], string> = {
   dormant: '{node} — input "{input}" is subscribed to {channel}, but a real wire already feeds it',
   ambiguous: '{node} — input "{input}" ({type}) could take {candidates}, so it takes none: pick one on the transmitter',
   typeMismatch: '{node} — input "{input}" is subscribed to {channel} ({channelType}), but the input is {inputType}',
-  unknownChannel: '{node} — input "{input}" is subscribed to "{channel}", which does not exist',
-  selfLoop: '{node} — input "{input}" is subscribed to {channel}, which this node itself feeds',
+  unknownChannel: '{node} — the source of "{channel}" for input "{input}" is unavailable',
+  selfLoop: '{node} — connecting "{input}" to {channel} would create a dependency cycle',
   unusedChannel: "{channel} — nothing in the graph is receiving it",
 };
 
@@ -182,7 +183,7 @@ function onUnlinkAll(entry: GraphedChannel): void {
   ).replace("{channel}", entry.channel.name);
 
   if (window.confirm(confirmMsg)) {
-    store.unlinkAll(entry.graph, entry.channel.name);
+    store.unlinkAll(entry.graph, entry.channel);
   }
 }
 </script>
@@ -199,7 +200,7 @@ function onUnlinkAll(entry: GraphedChannel): void {
       <!-- Header info -->
       <div class="fil-wd-top">
         <div class="fil-wd-desc">
-          <span>{{ t("wireless_dashboard_subtitle", "Manage all wireless channels, signal routing, and receiver nodes.") }}</span>
+          <span>{{ disabled ? t("channel_disabled", "Wireless channels are disabled") : t("wireless_dashboard_subtitle", "Manage all wireless channels, signal routing, and receiver nodes.") }}</span>
         </div>
         <div class="fil-wd-badge">
           {{
@@ -316,6 +317,7 @@ function onUnlinkAll(entry: GraphedChannel): void {
               <button
                 class="fil-wd-action-btn"
                 :class="{ active: receiversCount(entry) > 0 }"
+                :disabled="disabled"
                 :title="receiversCount(entry) > 0 ? t('wireless_btn_mute', 'Mute') : t('wireless_btn_unmute', 'Unmute')"
                 @click="onMuteToggle(entry)"
               >
@@ -325,6 +327,7 @@ function onUnlinkAll(entry: GraphedChannel): void {
 
               <button
                 class="fil-wd-action-btn danger"
+                :disabled="disabled"
                 :title="t('wireless_btn_unlink_all', 'Unlink all')"
                 @click="onUnlinkAll(entry)"
               >
@@ -337,7 +340,7 @@ function onUnlinkAll(entry: GraphedChannel): void {
 
         <!-- Diagnostics Tab -->
         <div v-else class="fil-wd-list">
-          <div v-if="problems.length === 0" class="fil-wd-empty success">
+          <div v-if="!disabled && problems.length === 0" class="fil-wd-empty success">
             <FilIcon name="check" :size="24" class="fil-wd-empty-icon" />
             <p>{{ t("wireless_diag_no_problems", "Nothing to report. All wireless links are healthy.") }}</p>
           </div>

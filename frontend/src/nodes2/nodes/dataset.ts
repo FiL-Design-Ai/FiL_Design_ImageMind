@@ -1,10 +1,11 @@
-import { defineAsyncComponent } from "vue";
-import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
+import { defineAsyncComponent, reactive, toRaw } from "vue";
+import type { ComfyApp, ComfyNodeData, LGraphLike, LGraphNode, LGraphNodeType } from "@/types/comfy";
+import type { FilNodeState } from "@/nodes2/filState";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
 import { type ComfyLikeWidget, createSyncedNodeState, findFilWidget, hideWidget, sanitizeWidgetValue } from "@/nodes2/util";
-import { exposeWidgetInputSockets, installWidgetSocketSync } from "@/nodes2/widgetInputSockets";
+import { exposeWidgetInputSockets, installWidgetSocketSync, readLinkedInputs } from "@/nodes2/widgetInputSockets";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
 
 const DatasetForgeVue = defineAsyncComponent(() => import("@/components/nodes/DatasetForge.vue"));
@@ -19,6 +20,62 @@ export const DATASET_SOCKET_INPUTS = ["dataset_name", "trigger_word", "class_tok
 /** Name of the DOM widget carrying the Vue panel. */
 const VIEW_WIDGET = "fil_dataset_forge_view";
 
+type DatasetAction = "check" | "save";
+
+export type DatasetResult =
+  | { status: "error"; message: string }
+  | {
+    status: "checked" | "saved";
+    frames: number;
+    total: number;
+    sizes: string[];
+    path: string;
+    source: "auto" | "manual" | "trigger";
+    write_mode: "append" | "overwrite";
+    upscaled: number;
+    missing_captions: number;
+    manual_count: number;
+    manual_deferred: boolean;
+    removed: number;
+  };
+
+export interface DatasetState extends FilNodeState {
+  runtime?: {
+    backendReady?: boolean;
+    action?: DatasetAction;
+    result?: DatasetResult;
+    resultKey?: string;
+    issue?: "queue" | "execution" | "cancelled" | "inputs" | "linked_mode";
+    queue(action: DatasetAction): Promise<void>;
+  };
+}
+
+export function datasetSettingsKey(state: FilNodeState): string {
+  const settings = { ...state.nodeState };
+  delete settings.dry_run;
+  const node = toRaw(state.node) as (LGraphNode & { getInputNode?(slot: number): LGraphNode | null }) | undefined;
+  const upstream = node?.inputs?.map((input, slot) => {
+    if (input.link == null) return null;
+    const source = node.getInputNode?.(slot);
+    return [input.link, source?.widgets?.map(widget => {
+      const { name, value } = widget as ComfyLikeWidget;
+      return ["string", "number", "boolean"].includes(typeof value) ? [name, value] : null;
+    })];
+  });
+  return JSON.stringify([settings, state.ui.linkVersion, upstream]);
+}
+
+function findGraphPath(graph: LGraphLike | undefined, target: LGraphLike): string[] | undefined {
+  if (graph === target) return [];
+  for (const node of graph?._nodes ?? []) {
+    const subgraph = node.subgraph as LGraphLike | undefined;
+    if (!subgraph || node.id == null) continue;
+    const path = findGraphPath(subgraph, target);
+    if (path) return [String(node.id), ...path];
+  }
+  return undefined;
+}
+
 // Defaults mirror node_dataset.py's define_schema() — kept here so a
 // corrupted/legacy saved value self-heals via sanitizeWidgetValue() instead
 // of reaching execute() as the wrong JS type.
@@ -26,7 +83,7 @@ const STRING_DEFAULTS: Record<string, string> = {
   dataset_name: "my_lora", trigger_word: "", class_token: "",
   base_resolution: "1024", layout: "kohya", caption_mode: "natural", crop_mode: "center",
   write_mode: "append", caption_language: "en", captions: "", dont_caption: "",
-  caption_instruction: "", caption_extension: ".txt", image_format: "png",
+  caption_instruction: "", caption_extension: ".txt", image_format: "png", caption_source: "legacy",
 };
 const NUMBER_DEFAULTS: Record<string, number> = {
   repeats: 10, caption_max_words: 60, bucket_step: 64, jpg_quality: 95, seed: -1,
@@ -55,7 +112,7 @@ function pinSeedControl(node: LGraphNode): void {
 
 function syncFromWidgets(nodeState: Record<string, unknown>, node: LGraphNode): void {
   for (const [name, fallback] of Object.entries(STRING_DEFAULTS)) {
-    nodeState[name] = sanitizeWidgetValue(findFilWidget(node, name), "string", fallback);
+    nodeState[name] = sanitizeWidgetValue(findFilWidget(node, name), "string", fallback, name === "caption_source");
   }
   for (const [name, fallback] of Object.entries(NUMBER_DEFAULTS)) {
     nodeState[name] = sanitizeWidgetValue(findFilWidget(node, name), "number", fallback);
@@ -69,11 +126,11 @@ export const datasetForgeNode: NodeModule = {
   id: "FiLDatasetForge",
   register(nodeType: LGraphNodeType, _nodeData: ComfyNodeData): void {
     registerStyledNode(nodeType, {
-      minSize: [350, 460],
-      initialWidth: 350,
+      minSize: [350, 300],
+      initialWidth: 410,
       family: "llm",
       description:
-        "Turns an image batch into a LoRA training dataset: aspect buckets, one caption per image, kohya or flat folder on disk.",
+        "Checks an image batch or list and saves a bucketed LoRA dataset with captions.",
       badges: [{ text: "dataset", color: "#c98bf3", text_color: "#1a1a1a" }],
     });
 
@@ -81,34 +138,95 @@ export const datasetForgeNode: NodeModule = {
       prototype: {
         onNodeCreated?: (...a: unknown[]) => unknown;
         onConfigure?: (...a: unknown[]) => unknown;
+        onExecuted?: (output: { fil_dataset?: DatasetResult[] }, ...a: unknown[]) => unknown;
         onRemoved?: (...a: unknown[]) => unknown;
       };
     };
     const p = proto.prototype;
+    const states = new WeakMap<LGraphNode, {
+      state: DatasetState;
+      events: AbortController;
+      submittedKey?: string;
+      target?: string;
+    }>();
 
     const originalCreated = p.onNodeCreated;
     p.onNodeCreated = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalCreated?.apply(this, args);
-      const node = this as LGraphNode & { _filDatasetForgeState?: unknown };
 
       const initialNodeState: Record<string, unknown> = {};
-      syncFromWidgets(initialNodeState, node);
-      pinSeedControl(node);
-      hideNativeWidgets(node);
+      syncFromWidgets(initialNodeState, this);
+      pinSeedControl(this);
+      hideNativeWidgets(this);
 
-      const state = {
-        nodeState: createSyncedNodeState(node, initialNodeState),
+      const state: DatasetState = {
+        nodeState: createSyncedNodeState(this, initialNodeState),
         initialValues: { ...initialNodeState },
         ui: {},
       };
-      Object.defineProperty(state, "node", { value: node, enumerable: false, configurable: true });
-      node._filDatasetForgeState = state;
+      Object.defineProperty(state, "node", { value: this, enumerable: false, configurable: true });
+      const entry: NonNullable<ReturnType<typeof states.get>> = { state, events: new AbortController() };
+      const runtime = reactive<NonNullable<DatasetState["runtime"]>>({
+        backendReady: Boolean(findFilWidget(this, "caption_source")),
+        queue: async (action) => {
+          if (runtime.action || !runtime.backendReady) return;
+          const app = window.app as ComfyApp & { rootGraph?: LGraphLike; processingQueue?: boolean };
+          const path = this.graph && findGraphPath(app?.rootGraph ?? app?.graph as LGraphLike, this.graph);
+          if (!app?.queuePrompt || app.processingQueue || !path || this.id == null) {
+            runtime.issue = "queue";
+            return;
+          }
+          if (readLinkedInputs(this, ["dry_run"]).dry_run) {
+            runtime.issue = "linked_mode";
+            return;
+          }
+          const settingsKey = datasetSettingsKey(state);
+          if (action === "save" && (runtime.result?.status !== "checked" || runtime.resultKey !== settingsKey)) {
+            runtime.result = undefined;
+            runtime.issue = "inputs";
+            return;
+          }
+          runtime.issue = undefined;
+          runtime.result = undefined;
+          runtime.action = action;
+          entry.submittedKey = settingsKey;
+          entry.target = [...path, String(this.id)].join(":");
+          const runMode = state.nodeState.dry_run;
+          state.nodeState.dry_run = action === "check";
+          try {
+            if (await app.queuePrompt(0, 1, [entry.target]) === false) throw new Error("Queue rejected");
+          } catch {
+            runtime.action = undefined;
+            runtime.issue = "queue";
+            entry.submittedKey = undefined;
+          } finally {
+            if (state.nodeState.dry_run === (action === "check")) state.nodeState.dry_run = runMode;
+          }
+        },
+      });
+      Object.defineProperty(state, "runtime", { value: runtime, enumerable: false });
+      this._filDatasetForgeState = state;
+      states.set(this, entry);
 
-      // Height kept LOW and non-growable on purpose: computeSize() always wins
-      // via Math.max in domWidgetHost.ts, and no row in this panel is wired to
-      // absorb spare height (no `.is-growable`), so a buffer here would only
-      // ever be dead space under the last section.
-      addFilDomWidget(node, VIEW_WIDGET, DatasetForgeVue, { state, height: 420 });
+      const api = (window.app as ComfyApp | undefined)?.api as EventTarget | undefined;
+      const options = { signal: entry.events.signal };
+      api?.addEventListener("execution_error", (event) => {
+        const detail = (event as CustomEvent<{ node_id?: string; current_outputs?: string[] }>).detail;
+        if (runtime.action && (detail?.node_id === entry.target || detail?.current_outputs?.includes(entry.target!))) {
+          runtime.action = undefined;
+          runtime.issue = "execution";
+          entry.submittedKey = undefined;
+        }
+      }, options);
+      api?.addEventListener("execution_interrupted", () => {
+        if (runtime.action) {
+          runtime.action = undefined;
+          runtime.issue = "cancelled";
+          entry.submittedKey = undefined;
+        }
+      }, options);
+
+      addFilDomWidget(this, VIEW_WIDGET, DatasetForgeVue, { state, height: 240 });
       exposeWidgetInputSockets(this, DATASET_SOCKET_INPUTS);
       return result;
     };
@@ -119,18 +237,35 @@ export const datasetForgeNode: NodeModule = {
     const originalConfigure = p.onConfigure;
     p.onConfigure = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalConfigure?.apply(this, args);
-      const node = this as LGraphNode & { _filDatasetForgeState?: { nodeState: Record<string, unknown> } };
-      const state = node._filDatasetForgeState;
+      const state = states.get(this)?.state;
       if (!state) return result;
-      syncFromWidgets(state.nodeState, node);
-      pinSeedControl(node);
-      hideNativeWidgets(node);
+      syncFromWidgets(state.nodeState, this);
+      pinSeedControl(this);
+      hideNativeWidgets(this);
       exposeWidgetInputSockets(this, DATASET_SOCKET_INPUTS);
+      return result;
+    };
+
+    const originalExecuted = p.onExecuted;
+    p.onExecuted = function (this: LGraphNode, output: { fil_dataset?: DatasetResult[] }, ...args: unknown[]) {
+      const result = originalExecuted?.apply(this, [output, ...args]);
+      const entry = states.get(this);
+      const summary = output?.fil_dataset?.[0];
+      if (entry?.state.runtime && summary) {
+        const runtime = entry.state.runtime;
+        runtime.result = summary;
+        runtime.resultKey = entry.submittedKey ?? datasetSettingsKey(entry.state);
+        runtime.action = undefined;
+        runtime.issue = undefined;
+        entry.submittedKey = undefined;
+      }
       return result;
     };
 
     const originalRemoved = p.onRemoved;
     p.onRemoved = function (this: LGraphNode, ...args: unknown[]) {
+      states.get(this)?.events.abort();
+      states.delete(this);
       unmountAllFilWidgets(this);
       return originalRemoved?.apply(this, args);
     };

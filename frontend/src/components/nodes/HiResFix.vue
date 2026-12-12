@@ -27,7 +27,10 @@ const seedLinked = computed(() => isLinked("seed"));
 
 function numberField(name: string, fallback: number) {
   return computed({
-    get: () => Number(props.state.nodeState[name] ?? props.state.initialValues[name] ?? fallback) || fallback,
+    get: () => {
+      const value = Number(props.state.nodeState[name] ?? props.state.initialValues[name] ?? fallback);
+      return Number.isFinite(value) ? value : fallback;
+    },
     set: (v: number) => { props.state.nodeState[name] = v; },
   });
 }
@@ -91,18 +94,17 @@ const effectiveScale = computed(() => {
   return scale.toFixed(2);
 });
 
-// Auto-adjust default denoise ONLY when the user explicitly switches between modes,
-// so manual tweaks during latent/pixel editing are never overwritten.
-watch(upscaleType, (newType, oldType) => {
-  if (!oldType || isLinked("denoise")) return;
-  if (newType === "pixel") {
-    denoise.value = 0.35;
-  } else if (newType === "latent") {
-    denoise.value = 0.56;
-  } else if (newType === "both") {
-    denoise.value = 0.45;
+const denoiseByMode: Record<string, number | undefined> = { latent: 0.56, pixel: 0.35, both: 0.45 };
+
+// Apply mode defaults only on clicks. Workflow restore updates the state directly.
+function setUpscaleType(newType: string) {
+  if (newType === upscaleType.value) return;
+  upscaleType.value = newType;
+  const defaultDenoise = denoiseByMode[newType];
+  if (defaultDenoise !== undefined && !isLinked("denoise")) {
+    denoise.value = defaultDenoise;
   }
-});
+}
 
 // Own-seed block — mirrors FiLOpticScanner's bottom seed row (random/fixed
 // mode + readout + Use last/New fixed pills). Randomization is driven by
@@ -189,7 +191,7 @@ watch(seedLinked, (linked) => {
     <FilSegmented :options="['latent', 'pixel', 'both']"
       :model-value="upscaleType" :label="t('lbl_upscale_type', '⬆️ Upscale type')"
       :title="t('hrf_upscale_type', 'Upscale in latent space, pixel space, or both.')"
-      @update:model-value="(v: string) => (upscaleType = v)" />
+      @update:model-value="setUpscaleType" />
 
     <template v-if="showLatent">
       <FilSelect :options="latentMethods" :model-value="latentUpscaler" inline-label
@@ -243,6 +245,7 @@ watch(seedLinked, (linked) => {
 
       <FilSeedRow
         v-if="useSameSeed === 'OFF'"
+        class="fil-hrf-own-seed"
         :ref="(el: unknown) => setFieldEl('seed', el)"
         :display="seedDisplay"
         :mode="seedMode"
@@ -367,5 +370,12 @@ watch(seedLinked, (linked) => {
   font-size: 12px;
 }
 
-/* The own-seed row is FilSeedRow now — the same widget OpticScanner renders. */
+.fil-hrf-own-seed {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fil-hrf-own-seed :deep(.fil-w-seedrow-field) {
+  grid-column: 1 / -1;
+  width: 100%;
+}
 </style>

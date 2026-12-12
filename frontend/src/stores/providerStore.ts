@@ -18,6 +18,8 @@ interface ModelsCacheEntry {
   visionModels: string[];
   nsfwModels: string[];
   verifiedModels: string[];
+  audioModels: string[];
+  modelSizesBytes?: Record<string, number>;
   cachedAt: number;
   loading: boolean;
   error?: string;
@@ -33,9 +35,8 @@ export const useProviderStore = defineStore("fil/providers", () => {
   const probeState = ref<Record<string, ProbeResponse | undefined>>({});
   const displayNames = ref<Record<string, string>>({});
   const lastError = ref<string | null>(null);
-  /** Model requests already on the wire, so simultaneous callers share one.
-   *  Deliberately NOT a ref: nothing renders from it. */
-  const inFlight = new Map<string, Promise<string[]>>();
+  // Only the latest request for each provider owns its cache entry.
+  const inFlight = new Map<string, { force: boolean; request: Promise<string[]> }>();
 
   const configuredProviders = computed(() => {
     return Object.fromEntries(
@@ -61,8 +62,11 @@ export const useProviderStore = defineStore("fil/providers", () => {
       const res = await providerApi.saveAccounts({ [provider]: fields });
       accounts.value = res.accounts || {};
       lastError.value = null;
-      // Auto-refresh models after credentials change
-      void loadModels(provider, true);
+      // Requests started before this save still use the old credentials.
+      inFlight.delete(provider);
+      void loadModels(provider, true).catch(() => {
+        // The current request exposes its error through the store.
+      });
     } catch (err) {
       lastError.value = err instanceof Error ? err.message : String(err);
       throw err;
@@ -86,6 +90,9 @@ export const useProviderStore = defineStore("fil/providers", () => {
   }
 
   async function loadModels(provider: string, force = false): Promise<string[]> {
+    const pending = inFlight.get(provider);
+    if (pending && (pending.force || !force)) return pending.request;
+
     const existing = modelsByProvider.value[provider];
     // Respect TTL — don't re-fetch if cache is fresh
     if (existing && !force && !existing.error && existing.cachedAt > 0) {
@@ -93,60 +100,48 @@ export const useProviderStore = defineStore("fil/providers", () => {
         return existing.list;
       }
     }
-    // Everything that wants a model list calls this, and several of them want it
-    // at the same moment: two Provider Loader nodes on the same provider mount
-    // together, and opening the picker over them adds a third. The TTL above
-    // cannot collapse those — nothing has been cached yet when the second call
-    // arrives — so each one used to open its own request to the provider. For a
-    // remote provider that is three round trips and three hits against the rate
-    // limit for one answer.
-    //
-    // `force` is part of the key rather than ignored: it is passed on to the
-    // backend to bypass ITS cache, so a refresh must not be quietly served by a
-    // plain load that is already in the air.
-    const flightKey = `${provider}::${force ? "force" : "cached"}`;
-    const pending = inFlight.get(flightKey);
-    if (pending) return pending;
-
-    const request = fetchModels(provider, force).finally(() => {
-      inFlight.delete(flightKey);
-    });
-    inFlight.set(flightKey, request);
+    // A forced refresh supersedes a plain load already in flight. All later
+    // callers share it, and only its result can update the provider's cache.
+    const isCurrent = () => inFlight.get(provider)?.request === request;
+    const request: Promise<string[]> = Promise.resolve()
+      .then(() => fetchModels(provider, force, isCurrent))
+      .finally(() => {
+        if (isCurrent()) inFlight.delete(provider);
+      });
+    inFlight.set(provider, { force, request });
+    if (existing) existing.loading = true;
+    else {
+      modelsByProvider.value[provider] = { list: [], visionModels: [], nsfwModels: [], verifiedModels: [], audioModels: [], cachedAt: 0, loading: true };
+    }
     return request;
   }
 
-  /** The actual request. Split out so `loadModels` stays the place that decides
-   *  whether one is needed at all. */
-  async function fetchModels(provider: string, force: boolean): Promise<string[]> {
-    const existing = modelsByProvider.value[provider];
-    if (existing) existing.loading = true;
-    else {
-      modelsByProvider.value[provider] = { list: [], visionModels: [], nsfwModels: [], verifiedModels: [], cachedAt: 0, loading: true };
-    }
+  async function fetchModels(provider: string, force: boolean, isCurrent: () => boolean): Promise<string[]> {
     try {
       const res = await providerApi.loadModels(provider, force);
       const list = res.models || [];
+      if (!isCurrent()) return list;
       modelsByProvider.value[provider] = {
         list,
         visionModels: res.vision_models || [],
         nsfwModels: res.nsfw_models || [],
         verifiedModels: res.verified_models || [],
+        audioModels: res.audio_models || [],
+        modelSizesBytes: res.model_sizes_bytes,
         cachedAt: Date.now(),
         loading: false,
+        error: res.status && res.status !== "available" ? res.message || res.status : undefined,
       };
-      // Backend signals failure via status+message ("available" is the only
-      // success label) — surface the user-facing message as the entry error.
-      if (res.status && res.status !== "available") {
-        modelsByProvider.value[provider].error = res.message || res.status;
-      }
       return list;
     } catch (err) {
+      if (!isCurrent()) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       modelsByProvider.value[provider] = {
         list: [],
         visionModels: [],
         nsfwModels: [],
         verifiedModels: [],
+        audioModels: [],
         cachedAt: 0,
         loading: false,
         error: msg,
@@ -209,6 +204,10 @@ export const useProviderStore = defineStore("fil/providers", () => {
     return modelsByProvider.value[provider]?.verifiedModels ?? [];
   }
 
+  function audioModelsFor(provider: string): string[] {
+    return modelsByProvider.value[provider]?.audioModels ?? [];
+  }
+
   function isLoading(provider: string): boolean {
     return Boolean(modelsByProvider.value[provider]?.loading);
   }
@@ -232,6 +231,7 @@ export const useProviderStore = defineStore("fil/providers", () => {
     visionModelsFor,
     nsfwModelsFor,
     verifiedModelsFor,
+    audioModelsFor,
     isLoading,
     cachedAgeLabel,
   };

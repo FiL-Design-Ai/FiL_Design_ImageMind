@@ -99,6 +99,48 @@ describe("providerStore.loadModels — one request per answer", () => {
     expect(loadModels).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the forced result when the superseded load finishes later", async () => {
+    const plain = deferred<{ models: string[] }>();
+    const forced = deferred<{ models: string[]; vision_models: string[] }>();
+    loadModels.mockReturnValueOnce(plain.promise).mockReturnValueOnce(forced.promise);
+    const store = useProviderStore();
+
+    const first = store.loadModels("openai");
+    const refresh = store.loadModels("openai", true);
+    const joined = store.loadModels("openai");
+    forced.resolve({ models: ["fresh"], vision_models: ["fresh"] });
+    expect(await refresh).toEqual(["fresh"]);
+    expect(await joined).toEqual(["fresh"]);
+    plain.resolve({ models: ["stale"] });
+    await first;
+
+    expect(store.modelsFor("openai")).toEqual(["fresh"]);
+    expect(store.visionModelsFor("openai")).toEqual(["fresh"]);
+    expect(await store.loadModels("openai")).toEqual(["fresh"]);
+    expect(loadModels).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the forced request in flight when the superseded load fails", async () => {
+    const plain = deferred<{ models: string[] }>();
+    const forced = deferred<{ models: string[] }>();
+    loadModels.mockReturnValueOnce(plain.promise).mockReturnValueOnce(forced.promise);
+    const store = useProviderStore();
+
+    const first = store.loadModels("openai");
+    const refresh = store.loadModels("openai", true);
+    plain.reject(new Error("old request failed"));
+    await expect(first).rejects.toThrow("old request failed");
+    expect(store.isLoading("openai")).toBe(true);
+    expect(store.lastError).toBeNull();
+    const joined = store.loadModels("openai", true);
+    forced.resolve({ models: ["fresh"] });
+
+    expect(await refresh).toEqual(["fresh"]);
+    expect(await joined).toEqual(["fresh"]);
+    expect(store.isLoading("openai")).toBe(false);
+    expect(loadModels).toHaveBeenCalledTimes(2);
+  });
+
   it("releases the slot after a failure too", async () => {
     loadModels.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ models: ["a"] });
     const store = useProviderStore();

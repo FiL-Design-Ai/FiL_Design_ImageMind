@@ -45,6 +45,25 @@ def test_scanner_keeps_the_model_loaded_when_the_switch_is_off(stub_scanner_gene
     assert unloaded == []
 
 
+def test_scanner_preserves_the_local_error_and_unloads_after_failure(stub_scanner_generate, monkeypatch):
+    from FiL_Design_ImageMind.common.local_llm import LocalModelError
+    from FiL_Design_ImageMind.nodes import node_scanner
+
+    def fail(**kwargs):
+        raise LocalModelError("CUDA out of memory while generating text")
+
+    stub_scanner_generate(fail)
+    unloaded = []
+    monkeypatch.setattr(node_scanner, "unload_local_model", lambda provider, model: unloaded.append((provider, model)))
+    config = _config(provider="comfy_local", model="qwen.safetensors", unload_llm=True)
+
+    result = _execute(config=config, agent="None", image=None, prompt="a lighthouse")
+
+    assert "CUDA out of memory" in result[0]
+    assert result[2]["error_code"] == "INFERENCE_ERROR"
+    assert unloaded == [("comfy_local", "qwen.safetensors")]
+
+
 _DECOMPOSITION_JSON = (
     '{"subject": "lighthouse", "lighting": "dusk glow", "composition": "centered",'
     ' "style": "painterly", "full_prompt": "a lone lighthouse at dusk"}'

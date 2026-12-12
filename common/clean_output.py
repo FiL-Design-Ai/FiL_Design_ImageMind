@@ -37,6 +37,9 @@ CLEANUP_PATTERNS: List[Tuple[str, str]] = [
 ]
 
 THINKING_TAGS = ("think", "thought", "reasoning", "analysis_scratchpad", "antml:thought", "plan")
+QUOTED_LITERAL = re.compile(
+    r"""("(?:[^"\\\r\n]|\\.)*"|“[^”\r\n]*”|«[^»\r\n]*»|‘[^’\r\n]*’|(?<!\w)'[^'\r\n]+'(?!\w))"""
+)
 
 
 def strip_thinking(text: str) -> str:
@@ -94,6 +97,7 @@ class OutputCleanConfig:
     # The final pass keeps only ASCII + Cyrillic; CJK output (Prompt Director's
     # zh language mode) must opt out or every ideograph gets deleted.
     strip_non_latin: bool = True
+    preserve_literal_text: bool = False
 
 
 def clean_output(text: str, config: Optional[OutputCleanConfig] = None) -> str:
@@ -110,6 +114,17 @@ def clean_output(text: str, config: Optional[OutputCleanConfig] = None) -> str:
         cleaned = re.sub(r"<analysis_scratchpad[^>]*>.*?</analysis_scratchpad>", "", cleaned, flags=re.DOTALL | re.IGNORECASE)
         cleaned = re.sub(r"</?analysis_scratchpad[^>]*>", "", cleaned, flags=re.IGNORECASE)
 
+    literals = []
+    prefix = "zzfilquoted"
+    if cfg.preserve_literal_text:
+        while prefix in cleaned.lower():
+            prefix += "z"
+        def protect(match: re.Match) -> str:
+            literals.append(match[0])
+            return f"{prefix}{len(literals) - 1}zz"
+
+        cleaned = QUOTED_LITERAL.sub(protect, cleaned)
+
     for pattern, replacement in CLEANUP_PATTERNS:
         cleaned = re.sub(pattern, replacement, cleaned, flags=re.IGNORECASE | re.MULTILINE)
 
@@ -119,11 +134,15 @@ def clean_output(text: str, config: Optional[OutputCleanConfig] = None) -> str:
     if cfg.strip_role_prefixes:
         cleaned = re.sub(r"^[A-Z\s]{5,25}:\s*", "", cleaned, flags=re.MULTILINE)
 
-    cleaned = cleaned.replace("**", "").replace("__", "").replace("#", "").replace("* ", "")
+    cleaned = cleaned.replace("**", "").replace("__", "").replace("* ", "")
+    if not cfg.preserve_literal_text:
+        cleaned = cleaned.replace("#", "")
     if cfg.strip_non_latin:
         cleaned = re.sub(r"[^\x00-\x7F\u0400-\u04FF\s.,!?;:\"\'()-]+", "", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     cleaned = re.sub(r"\s+([.,!?;:])", r"\1", cleaned)
 
+    if literals:
+        cleaned = re.sub(rf"{prefix}([0-9]+)zz", lambda match: literals[int(match[1])], cleaned)
     return cleaned.strip()

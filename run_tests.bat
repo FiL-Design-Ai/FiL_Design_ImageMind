@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 title FiL Design ImageMind - Test Suite
 
 echo =======================================================
@@ -9,24 +9,36 @@ echo.
 
 cd /d "%~dp0"
 
-:: Detect portable ComfyUI site-packages
-set "EMBEDDED_PACKAGES=%~dp0..\..\..\python_embeded\Lib\site-packages"
-if exist "%EMBEDDED_PACKAGES%" (
-    echo [*] Found ComfyUI embedded packages: %EMBEDDED_PACKAGES%
-    set "PYTHONPATH=%EMBEDDED_PACKAGES%;%PYTHONPATH%"
-) else (
-    echo [!] ComfyUI embedded packages not found at default relative path. Using system environment.
+for %%I in ("%~dp0..\..\..\python_embeded") do set "EMBEDDED_HOME=%%~fI"
+set "TEST_PYTHON=python"
+if exist "%~dp0.venv\Scripts\python.exe" set "TEST_PYTHON=%~dp0.venv\Scripts\python.exe"
+if exist "%EMBEDDED_HOME%\python.exe" if exist "%EMBEDDED_HOME%\imagemind-test-tools\pytest\__main__.py" (
+    set "TEST_PYTHON=%EMBEDDED_HOME%\python.exe"
 )
+if exist "%~dp0.test-python.local" set /p "TEST_PYTHON=" < "%~dp0.test-python.local"
+
+:: The system interpreter may need portable ComfyUI dependencies.
+set "EMBEDDED_PACKAGES=%EMBEDDED_HOME%\Lib\site-packages"
+if /i "%TEST_PYTHON%"=="python" (
+    if exist "%EMBEDDED_PACKAGES%" (
+        set "PYTHONPATH=%EMBEDDED_PACKAGES%;%PYTHONPATH%"
+    )
+) else if not exist "%TEST_PYTHON%" (
+    echo [FAILED] Python executable not found: "%TEST_PYTHON%"
+    pause
+    exit /b 2
+)
+echo [*] Python: "%TEST_PYTHON%"
 
 :: If arguments passed, run with them, otherwise run all tests
 if "%~1"=="" (
     echo [*] Running full test suite...
     echo.
-    python -m pytest tests/ -v --tb=short
+    "%TEST_PYTHON%" -B "%~dp0scripts\run_backend_tests.py" tests/ -v --tb=short
 ) else (
     echo [*] Running custom test query: %*
     echo.
-    python -m pytest %*
+    "%TEST_PYTHON%" -B "%~dp0scripts\run_backend_tests.py" %*
 )
 
 set TEST_EXIT_CODE=%ERRORLEVEL%

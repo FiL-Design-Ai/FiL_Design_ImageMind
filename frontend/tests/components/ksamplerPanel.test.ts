@@ -37,12 +37,15 @@ describe("KSamplerPanel.vue", () => {
     setActivePinia(createPinia());
   });
 
-  it("reads the sampler list from the running ComfyUI, not from a literal", () => {
+  it("reads the sampler list from the running ComfyUI, not from a literal", async () => {
     // Sampler packs add entries; a hardcoded list would hide every sampler the
     // panel had not been told about, which is worse than the plain widget was.
     const node = nodeWithSamplers(["res_2m", "gradient_estimation", "euler"]);
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
-    const options = wrapper.findAll("select")[1].findAll("option").map((o) => o.text());
+    await wrapper.findAll(".fil-combo-trigger")[0].trigger("click");
+    await nextTick();
+    const options = Array.from(document.body.querySelectorAll(".fil-combo-option-label"))
+      .map((option) => option.textContent?.trim());
     expect(options).toEqual(["res_2m", "gradient_estimation", "euler"]);
   });
 
@@ -120,18 +123,17 @@ describe("KSamplerPanel.vue", () => {
     // useWidgetSockets reads the links in onMounted, so the lock lands on the
     // render after the first one.
     await nextTick();
-    const selects = wrapper.findAll("select");
-    // [0] control_after_generate, [1] sampler_name, [2] scheduler.
-    expect((selects[1].element as HTMLSelectElement).disabled).toBe(true);
-    expect((selects[2].element as HTMLSelectElement).disabled).toBe(false);
+    const combos = wrapper.findAll(".fil-combo-trigger");
+    expect((combos[0].element as HTMLButtonElement).disabled).toBe(true);
+    expect((combos[1].element as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("leaves both combos editable when nothing is connected", () => {
     const node = nodeWithSamplers(["euler", "dpmpp_2m"]);
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
-    const selects = wrapper.findAll("select");
-    expect((selects[1].element as HTMLSelectElement).disabled).toBe(false);
-    expect((selects[2].element as HTMLSelectElement).disabled).toBe(false);
+    const combos = wrapper.findAll(".fil-combo-trigger");
+    expect((combos[0].element as HTMLButtonElement).disabled).toBe(false);
+    expect((combos[1].element as HTMLButtonElement).disabled).toBe(false);
   });
 
   // Stock ComfyUI grays control_after_generate out while the seed input is
@@ -144,8 +146,34 @@ describe("KSamplerPanel.vue", () => {
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
     await nextTick();
     const selects = wrapper.findAll("select");
+    const combos = wrapper.findAll(".fil-combo-trigger");
     expect((selects[0].element as HTMLSelectElement).disabled).toBe(true);
-    expect((selects[1].element as HTMLSelectElement).disabled).toBe(false);
+    expect((combos[0].element as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("keeps CFG driven by the guider until the script chain includes HighRes Fix", async () => {
+    const noiseControl = { comfyClass: "FiLNoiseControl", inputs: [{ name: "script", link: null as number | null }] };
+    const hiresFix = { comfyClass: "FiLHighResFix" };
+    const graph = {
+      links: { 7: { origin_id: 7 }, 8: { origin_id: 8 } },
+      getNodeById: (id: number) => id === 7 ? noiseControl : hiresFix,
+    };
+    const node = {
+      ...nodeWithSamplers(["euler"]), graph,
+      inputs: [{ name: "guider", link: 6 }, { name: "script", link: 7 }],
+    };
+    Object.assign(noiseControl, { graph });
+    const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
+    try {
+      const cfg = wrapper.findAll<HTMLInputElement>("input.fil-w-num")[2].element;
+      expect(cfg.disabled).toBe(true);
+      noiseControl.inputs[0].link = 8;
+      await vi.waitFor(() => expect(cfg.disabled).toBe(false));
+      noiseControl.inputs[0].link = null;
+      await vi.waitFor(() => expect(cfg.disabled).toBe(true));
+    } finally {
+      wrapper.unmount();
+    }
   });
 });
 
@@ -174,9 +202,9 @@ describe("KSamplerPanel.vue eta/bongmath grayout", () => {
     });
   }
 
-  async function mountPanel(nodeState: Record<string, unknown>) {
+  async function mountPanel(nodeState: Record<string, unknown>, node?: unknown) {
     const { default: FreshPanel } = await import("@/components/nodes/KSamplerPanel.vue");
-    const state = makeState({ nodeState });
+    const state = makeState({ nodeState, node });
     (state.ui as Record<string, unknown>).collapsed_advanced = false;
     const wrapper = mount(FreshPanel, { props: { state: state as never } });
     await flushPromises();
@@ -208,6 +236,14 @@ describe("KSamplerPanel.vue eta/bongmath grayout", () => {
   it("keeps both widgets live for samplers that read them", async () => {
     stubSamplerOptions({ eta: ["euler_ancestral", "rk_beta"], bongmath: ["rk_beta"] });
     const { wrapper } = await mountPanel({ sampler_name: "rk_beta" });
+    expect(etaInput(wrapper).disabled).toBe(false);
+    expect(bongmathSwitch(wrapper).disabled).toBe(false);
+  });
+
+  it("uses the runtime sampler name when the selection comes over a wire", async () => {
+    stubSamplerOptions({ eta: ["linear/euler"], bongmath: ["rk_beta"] });
+    const node = { ...nodeWithSamplers(["euler"]), inputs: [{ name: "sampler_name", widget: {}, link: 7 }] };
+    const { wrapper } = await mountPanel({ sampler_name: "euler" }, node);
     expect(etaInput(wrapper).disabled).toBe(false);
     expect(bongmathSwitch(wrapper).disabled).toBe(false);
   });

@@ -21,6 +21,7 @@ import type { FilNodeState } from "@/nodes2/filState";
 
 const props = defineProps<{ state: FilNodeState }>();
 const { t, tPlural } = useI18n();
+const optionalWidgets = NODE_CONTRACTS.FiLEditEncoder.inputs.optional;
 
 const { setFieldEl, isLinked } = useWidgetSockets(props.state, EDIT_ENCODER_SOCKET_INPUTS);
 const linkedTip = (name: string, own: string) =>
@@ -60,8 +61,10 @@ const promptStrength = numericField("prompt_strength", 1.0);
 const referenceStrength = numericField("reference_strength", 1.0);
 
 const referenceLatentsMethod = stringField("reference_latents_method", "index_timestep_zero");
-const visionMegapixels = numericField("vision_megapixels", 0.15);
-const latentMegapixels = numericField("latent_megapixels", 1.0);
+const visionSpec = optionalWidgets.find(w => w.name === "vision_megapixels");
+const latentSpec = optionalWidgets.find(w => w.name === "latent_megapixels");
+const visionMegapixels = numericField("vision_megapixels", Number(visionSpec?.default ?? 0.15));
+const latentMegapixels = numericField("latent_megapixels", Number(latentSpec?.default ?? 1.0));
 const systemPreset = stringField("system_preset", "none");
 const systemPrompt = stringField("system_prompt", "");
 
@@ -72,7 +75,7 @@ const systemPrompt = stringField("system_prompt", "");
  * spec's `values` for exactly this.
  */
 const ROLE_OPTIONS: string[] =
-  NODE_CONTRACTS["FiLEditEncoder"]?.inputs.required.find(w => w.name === "reference_cards")?.values
+  optionalWidgets.find(w => w.name === "reference_cards")?.values
   ?? ["as is"];
 const DEFAULT_ROLE = ROLE_OPTIONS[0] ?? "as is";
 
@@ -123,13 +126,14 @@ const cards = computed<Card[]>(() => {
     const asked = typeof entry?.window === "string" ? entry.window : DEFAULT_WINDOW;
     const window = WINDOW_OPTIONS.includes(asked) ? asked : DEFAULT_WINDOW;
     const resolved = ROLE_OPTIONS.includes(role) ? role : (MERGED_ROLES[role] ?? DEFAULT_ROLE);
-    return { role: ROLE_OPTIONS.includes(resolved) ? resolved : DEFAULT_ROLE, strength, window };
+    const treatment = typeof entry?.treatment === "string" ? entry.treatment : undefined;
+    return { role: ROLE_OPTIONS.includes(resolved) ? resolved : DEFAULT_ROLE, strength, window, treatment };
   });
 });
 
 function write(next: Card[]) {
   const touched = next.some(
-    card => card.role !== DEFAULT_ROLE || card.strength !== 1 || card.window !== DEFAULT_WINDOW,
+    card => card.role !== DEFAULT_ROLE || card.strength !== 1 || card.window !== DEFAULT_WINDOW || card.treatment,
   );
   cardsField.value = touched
     ? JSON.stringify(next.map((card) => {
@@ -221,11 +225,11 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const modeOptions = computed(() => comboOptions("reference_mode", ["vision", "latents", "both"]));
-const MODE_LABELS: Record<string, string> = {
-  vision: "👁️ vision",
-  latents: "🧩 latents",
-  both: "👁️🧩 both",
-};
+const modeLabels = computed(() => ({
+  vision: t("eep_mode_vision", "Vision"),
+  latents: t("eep_mode_latents", "Latents"),
+  both: t("eep_mode_both", "Both"),
+}));
 
 const methodOptions = computed(() => comboOptions("reference_latents_method", ["index_timestep_zero", "index", "offset", "uxo"]));
 const METHOD_LABELS: Record<string, string> = {
@@ -289,8 +293,8 @@ const report = computed(() => {
     </div>
 
     <!-- Section 2: References reach mode -->
-    <FilSegmented v-model="referenceMode" :options="modeOptions" :option-labels="MODE_LABELS"
-      :label="t('eep_mode', '🎯 References reach')"
+    <FilSegmented v-model="referenceMode" class="fil-ee-mode" :options="modeOptions" :option-labels="modeLabels"
+      :label="t('eep_mode', 'Reference mode')"
       :title="t('ee_mode', 'How references reach the model.')" />
 
     <!-- Section 3: Reference Cards (100% open) -->
@@ -336,12 +340,14 @@ const report = computed(() => {
       </div>
 
       <div class="fil-ee-grid-2">
-        <FilSlider :model-value="visionMegapixels" :min="0.05" :max="2.0" :step="0.05" inline-label
+        <FilSlider :model-value="visionMegapixels"
+          :min="visionSpec?.min ?? 0.01" :max="visionSpec?.max ?? 4" :step="visionSpec?.step ?? 0.01" inline-label
           :label="t('eep_vision_mp', '👁️ VLM MP')"
           :title="t('ee_vl_mp', 'Size of the copy the text encoder reads.')"
           @update:model-value="(v: number) => { visionMegapixels = v; }" />
 
-        <FilSlider :model-value="latentMegapixels" :min="0.2" :max="2.0" :step="0.05" inline-label
+        <FilSlider :model-value="latentMegapixels"
+          :min="latentSpec?.min ?? 0.1" :max="latentSpec?.max ?? 4" :step="latentSpec?.step ?? 0.05" inline-label
           :label="t('eep_latent_mp', '🧩 Latent MP')"
           :title="t('ee_lat_mp', 'Cap for the copy the VAE encodes.')"
           @update:model-value="(v: number) => { latentMegapixels = v; }" />
@@ -407,6 +413,15 @@ const report = computed(() => {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   min-width: 0;
+}
+
+.fil-ee-mode {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 4px;
+}
+
+.fil-ee-mode :deep(.fil-w-pill) {
+  grid-column: 1;
 }
 
 .fil-ee-cards {

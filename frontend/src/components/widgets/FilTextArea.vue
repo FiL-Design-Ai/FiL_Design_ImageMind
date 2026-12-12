@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
  * Multi-line text field — the textarea counterpart of FilTextInput.
- * Supports an optional floating toolbar with Copy, Paste, Clear and word/character stats.
+ * Supports an optional floating toolbar with Copy, Paste, Clear and word/character stats,
+ * and an interactive Cyber Grip resize handle with node-sync and auto-reset.
  */
-import { ref, computed } from "vue";
+import { ref, computed, inject } from "vue";
 import FilIcon from "./FilIcon.vue";
 import type { IconName } from "@/composables/icons";
 import { useI18n } from "@/composables/useI18n";
 import { toast } from "@/stores/toastStore";
+import type { FilNodeContext } from "./FilNodeShell.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -23,8 +25,10 @@ const props = withDefaults(
     icon?: IconName;
     /** Show floating toolbar (Copy / Paste / Clear + Stats) on hover/focus. */
     toolbar?: boolean;
+    /** Enable interactive resize grip (Cyber Grip). Default: true. */
+    resizable?: boolean;
   }>(),
-  { rows: 2, toolbar: false },
+  { rows: 2, toolbar: false, resizable: true },
 );
 
 const emit = defineEmits<{
@@ -35,6 +39,12 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const modelValue = defineModel<string>({ required: true });
+
+const nodeContext = inject<FilNodeContext | null>("filNodeContext", null);
+
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const customHeight = ref<number | null>(null);
+const isDragging = ref(false);
 
 const copied = ref(false);
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -78,6 +88,100 @@ function onClear() {
   modelValue.value = "";
   emit("clear");
 }
+
+let startY = 0;
+let startHeight = 0;
+
+function getCanvasScale(): number {
+  const win = window as unknown as {
+    app?: { canvas?: { ds?: { scale: number } } };
+    litegraph?: { canvas?: { ds?: { scale: number } } };
+  };
+  return win.app?.canvas?.ds?.scale || win.litegraph?.canvas?.ds?.scale || 1;
+}
+
+function onGripPointerDown(e: PointerEvent) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const target = e.currentTarget as HTMLElement;
+  try {
+    target.setPointerCapture(e.pointerId);
+  } catch {
+    // ignore
+  }
+
+  const ta = textareaRef.value;
+  if (!ta) return;
+
+  const scale = getCanvasScale();
+  const rect = ta.getBoundingClientRect();
+  startY = e.clientY;
+  startHeight = rect.height / scale;
+
+  isDragging.value = true;
+}
+
+function onGripPointerMove(e: PointerEvent) {
+  if (!isDragging.value) return;
+  if (!(e.buttons & 1)) {
+    stopDrag(e);
+    return;
+  }
+  const ta = textareaRef.value;
+  if (!ta) return;
+
+  const scale = getCanvasScale();
+  const deltaScreenY = e.clientY - startY;
+  const deltaCanvasY = deltaScreenY / scale;
+
+  const minHeight = 36;
+  const targetH = Math.max(minHeight, Math.round(startHeight + deltaCanvasY));
+  const prevH = customHeight.value ?? startHeight;
+  const stepDelta = targetH - prevH;
+
+  if (Math.abs(stepDelta) >= 1) {
+    customHeight.value = targetH;
+    nodeContext?.resizeNodeHeight(stepDelta);
+  }
+}
+
+function stopDrag(e: PointerEvent) {
+  if (!isDragging.value) return;
+  isDragging.value = false;
+  try {
+    (e.currentTarget as HTMLElement)?.releasePointerCapture(e.pointerId);
+  } catch {
+    // already released
+  }
+}
+
+function onGripDblClick(e: MouseEvent) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (customHeight.value != null && textareaRef.value) {
+    const currentH = customHeight.value;
+    customHeight.value = null;
+    const defaultH = Math.max(36, (props.rows || 2) * 20 + 16);
+    const delta = defaultH - currentH;
+    nodeContext?.resizeNodeHeight(delta);
+  }
+}
+
+const customStyle = computed(() => {
+  if (customHeight.value == null) return undefined;
+  return {
+    height: `${customHeight.value}px`,
+    minHeight: `${customHeight.value}px`,
+    flex: "none",
+  };
+});
+
+defineExpose({
+  textarea: textareaRef,
+  customHeight,
+});
 </script>
 
 <template>
@@ -85,17 +189,19 @@ function onClear() {
     <label class="fil-w-textarea-label">
       <FilIcon v-if="icon" :name="icon" :size="12" />{{ label }}
     </label>
-    <div v-if="toolbar" class="fil-w-textarea-box">
+    <div class="fil-w-textarea-box">
       <textarea
+        ref="textareaRef"
         v-model="modelValue"
-        class="fil-w-textarea has-toolbar"
-        :class="{ 'is-linked': linked }"
+        class="fil-w-textarea"
+        :class="{ 'has-toolbar': toolbar, 'is-linked': linked }"
+        :style="customStyle"
         :placeholder="placeholder"
         :rows="rows"
         :disabled="disabled"
         :readonly="readonly || linked"
       />
-      <div class="fil-w-floating-toolbar">
+      <div v-if="toolbar" class="fil-w-floating-toolbar">
         <div class="fil-w-tools-left">
           <button
             type="button"
@@ -131,30 +237,53 @@ function onClear() {
           {{ wordCount }} {{ t('ta_words', 'w') }} · {{ charCount }} {{ t('ta_chars', 'c') }}
         </div>
       </div>
+      <div
+        v-if="resizable"
+        class="fil-w-resize-grip"
+        :class="{ 'is-dragging': isDragging }"
+        :title="t('ta_resize_tt', 'Drag to resize height · Double-click to reset')"
+        @pointerdown="onGripPointerDown"
+        @pointermove="onGripPointerMove"
+        @pointerup="stopDrag"
+        @pointercancel="stopDrag"
+        @lostpointercapture="stopDrag"
+        @dblclick="onGripDblClick"
+      >
+        <div class="fil-w-grip-track">
+          <span class="fil-w-grip-notch" />
+          <span class="fil-w-grip-notch" />
+          <span class="fil-w-grip-notch" />
+        </div>
+      </div>
     </div>
-    <textarea
-      v-else
-      v-model="modelValue"
-      class="fil-w-textarea"
-      :class="{ 'is-linked': linked }"
-      :placeholder="placeholder"
-      :rows="rows"
-      :disabled="disabled"
-      :readonly="readonly || linked"
-    />
   </div>
 
-  <div v-else-if="toolbar" class="fil-w-textarea-box" :title="title">
+  <textarea
+    v-else-if="!resizable && !toolbar"
+    ref="textareaRef"
+    v-model="modelValue"
+    class="fil-w-textarea"
+    :class="{ 'is-linked': linked }"
+    :title="title"
+    :placeholder="placeholder"
+    :rows="rows"
+    :disabled="disabled"
+    :readonly="readonly || linked"
+  />
+
+  <div v-else class="fil-w-textarea-box" :title="title">
     <textarea
+      ref="textareaRef"
       v-model="modelValue"
-      class="fil-w-textarea has-toolbar"
-      :class="{ 'is-linked': linked }"
+      class="fil-w-textarea"
+      :class="{ 'has-toolbar': toolbar, 'is-linked': linked }"
+      :style="customStyle"
       :placeholder="placeholder"
       :rows="rows"
       :disabled="disabled"
       :readonly="readonly || linked"
     />
-    <div class="fil-w-floating-toolbar">
+    <div v-if="toolbar" class="fil-w-floating-toolbar">
       <div class="fil-w-tools-left">
         <button
           type="button"
@@ -190,19 +319,25 @@ function onClear() {
         {{ wordCount }} {{ t('ta_words', 'w') }} · {{ charCount }} {{ t('ta_chars', 'c') }}
       </div>
     </div>
+    <div
+      v-if="resizable"
+      class="fil-w-resize-grip"
+      :class="{ 'is-dragging': isDragging }"
+      :title="t('ta_resize_tt', 'Drag to resize height · Double-click to reset')"
+      @pointerdown="onGripPointerDown"
+      @pointermove="onGripPointerMove"
+      @pointerup="stopDrag"
+      @pointercancel="stopDrag"
+      @lostpointercapture="stopDrag"
+      @dblclick="onGripDblClick"
+    >
+      <div class="fil-w-grip-track">
+        <span class="fil-w-grip-notch" />
+        <span class="fil-w-grip-notch" />
+        <span class="fil-w-grip-notch" />
+      </div>
+    </div>
   </div>
-
-  <textarea
-    v-else
-    v-model="modelValue"
-    class="fil-w-textarea"
-    :class="{ 'is-linked': linked }"
-    :title="title"
-    :placeholder="placeholder"
-    :rows="rows"
-    :disabled="disabled"
-    :readonly="readonly || linked"
-  />
 </template>
 
 <style scoped>
@@ -273,7 +408,7 @@ function onClear() {
 }
 .fil-w-floating-toolbar {
   position: absolute;
-  bottom: 3px;
+  bottom: 11px;
   left: 4px;
   right: 16px;
   display: flex;
@@ -340,5 +475,54 @@ function onClear() {
   padding-right: 2px;
   line-height: 1;
 }
-</style>
 
+/* ── Cyber Grip Resize Handle ── */
+.fil-w-resize-grip {
+  width: 100%;
+  height: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+  position: relative;
+  margin-top: 1px;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+.fil-w-resize-grip:hover,
+.fil-w-resize-grip.is-dragging {
+  opacity: 1;
+}
+.fil-w-grip-track {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+.fil-w-resize-grip:hover .fil-w-grip-track,
+.fil-w-resize-grip.is-dragging .fil-w-grip-track {
+  background: color-mix(in srgb, var(--fil-accent, #38bdf8) 12%, transparent);
+}
+.fil-w-grip-notch {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fil-border, rgba(255, 255, 255, 0.22));
+  transition: all 0.15s ease;
+}
+.fil-w-resize-grip:hover .fil-w-grip-notch {
+  background: var(--fil-accent, #38bdf8);
+  box-shadow: 0 0 4px var(--fil-accent, #38bdf8);
+}
+.fil-w-resize-grip.is-dragging .fil-w-grip-notch {
+  background: var(--fil-accent, #38bdf8);
+  box-shadow: 0 0 6px var(--fil-accent, #38bdf8);
+}
+.fil-w-resize-grip.is-dragging .fil-w-grip-notch:nth-child(2) {
+  width: 14px;
+}
+</style>

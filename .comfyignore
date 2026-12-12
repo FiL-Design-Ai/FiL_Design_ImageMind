@@ -21,6 +21,7 @@ config.local.yaml
 comfyui_detail.log
 logs/
 .venv/
+.test-python.local
 **/__pycache__/
 frontend/playwright-report/
 frontend/test-results/

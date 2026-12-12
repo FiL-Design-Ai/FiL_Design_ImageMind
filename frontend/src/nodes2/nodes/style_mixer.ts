@@ -213,7 +213,11 @@ export const styleMixerNode: NodeModule = {
     const origConnectionsChange = p.onConnectionsChange;
     p.onConnectionsChange = function (this: LGraphNode, type: unknown, index: unknown, connected: unknown, link_info: unknown, input_or_output: unknown) {
       const res = origConnectionsChange?.apply(this, [type, index, connected, link_info, input_or_output]);
-      if (type === 1 || (type as any)?.name === "input") {
+      const slotName = (input_or_output as { name?: string } | undefined)?.name
+        ?? this.inputs?.[Number(index)]?.name;
+      // connect() may first announce a disconnect on the destination. Refiltering
+      // unrelated fields here shifts its index before the new wire lands.
+      if ((type === 1 || (type as any)?.name === "input") && /^image_[1-4]$/.test(slotName ?? "")) {
         updateImageSlotVisibility(this);
       }
       exposeWidgetInputSockets(this, STYLE_MIXER_SOCKET_INPUTS);

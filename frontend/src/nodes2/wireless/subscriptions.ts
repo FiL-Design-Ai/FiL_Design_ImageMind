@@ -11,7 +11,7 @@
  * that has to follow a write lives one layer up, in `targets.ts`.
  */
 
-import type { WirelessNode, WirelessSubscriptions } from "./types";
+import type { WirelessChannel, WirelessNode, WirelessSubscriptions } from "./types";
 
 export const WIRELESS_PROPERTY = "fil_wireless";
 
@@ -54,6 +54,30 @@ export function subscribedChannel(node: WirelessNode, inputName: string): string
   return bag(node)?.subs?.[inputName];
 }
 
+export function resolveSubscription(
+  node: WirelessNode,
+  inputName: string,
+  channels: WirelessChannel[],
+): WirelessChannel | undefined {
+  const name = subscribedChannel(node, inputName);
+  if (!name) return undefined;
+  const source = bag(node)?.sources?.[inputName];
+  if (source !== undefined) return channels.find((channel) => channel.sourceKey === source);
+  const matches = channels.filter((channel) => (channel.legacyName ?? channel.name) === name);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Freeze legacy subscriptions while their saved graph is intact. */
+export function migrateSubscriptions(node: WirelessNode, channels: WirelessChannel[]): void {
+  const target = bag(node);
+  if (!target?.subs) return;
+  for (const inputName of Object.keys(target.subs)) {
+    if (target.sources && Object.hasOwn(target.sources, inputName)) continue;
+    const channel = resolveSubscription(node, inputName, channels);
+    (target.sources ??= {})[inputName] = channel?.sourceKey ?? null;
+  }
+}
+
 /** Has the user told auto-distribution to leave this input alone for this channel? */
 export function isBlocked(node: WirelessNode, inputName: string, channelName: string): boolean {
   return !!bag(node)?.blocked?.[inputName]?.includes(channelName);
@@ -66,16 +90,27 @@ export function isBlocked(node: WirelessNode, inputName: string, channelName: st
  * user saying "yes, here", and a leftover block would then be an instruction
  * nobody could see and nothing would obey.
  */
-export function subscribeInput(node: WirelessNode, inputName: string, channelName: string): void {
+export function subscribeInput(node: WirelessNode, inputName: string, channel: WirelessChannel | string): void {
+  const channelName = typeof channel === "string" ? channel : channel.name;
   const target = ensureBag(node);
   (target.subs ??= {})[inputName] = channelName;
+  const source = typeof channel === "string" ? undefined : channel.sourceKey;
+  if (source !== undefined) (target.sources ??= {})[inputName] = source;
+  else clearSource(target, inputName);
   unblockInput(node, inputName, channelName);
+}
+
+function clearSource(target: WirelessSubscriptions, inputName: string): void {
+  if (!target.sources) return;
+  delete target.sources[inputName];
+  if (Object.keys(target.sources).length === 0) delete target.sources;
 }
 
 export function unsubscribeInput(node: WirelessNode, inputName: string): void {
   const target = bag(node);
   if (!target?.subs) return;
   delete target.subs[inputName];
+  clearSource(target, inputName);
   if (Object.keys(target.subs).length === 0) delete target.subs;
   pruneBag(node);
 }
@@ -102,23 +137,21 @@ export function unblockInput(node: WirelessNode, inputName: string, channelName:
 }
 
 /**
- * Forget everything about a channel across one node — used when a channel is
- * renamed away or the user clears a whole channel's targets.
+ * Forget the selected channel across one node.
  */
-export function forgetChannel(node: WirelessNode, channelName: string): void {
+export function forgetChannel(node: WirelessNode, channel: WirelessChannel, channels: WirelessChannel[]): void {
   const target = bag(node);
   if (!target) return;
 
   if (target.subs) {
-    for (const [inputName, name] of Object.entries(target.subs)) {
-      if (name === channelName) delete target.subs[inputName];
+    for (const inputName of Object.keys(target.subs)) {
+      if (resolveSubscription(node, inputName, channels) === channel) unsubscribeInput(node, inputName);
     }
-    if (Object.keys(target.subs).length === 0) delete target.subs;
   }
 
   if (target.blocked) {
     for (const inputName of Object.keys(target.blocked)) {
-      unblockInput(node, inputName, channelName);
+      unblockInput(node, inputName, channel.name);
     }
   }
 

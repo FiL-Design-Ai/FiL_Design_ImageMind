@@ -14,6 +14,8 @@ on the photograph side of the line (see `tests/test_cinema_rig.py`).
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from typing import Dict, List, Tuple
 
 CAMERA_TYPE_FILM = "film"
@@ -58,9 +60,8 @@ CINEMA_CAMERAS: Dict[str, Dict[str, str]] = {
     "IMAX MSM 9802 70mm": {
         "type": CAMERA_TYPE_FILM,
         "prompt": (
-            "IMAX MSM 9802 70mm film capture, analog grain the size of the frame itself, vivid analog color, "
-            "massive dynamic range, tactile emulsion presence, "
-            "the presentation format the theatrical event pictures are still printed for."
+            "IMAX MSM 9802 70mm film capture, large-format detail, dense analog color, "
+            "smooth highlight rolloff and visible emulsion texture."
         ),
     },
     "Kodak Vision3 500T (35mm)": {
@@ -410,8 +411,10 @@ CINEMA_DIRECTOR_PRESETS: Dict[str, Dict[str, str]] = {
         ),
     },
     "Christopher Nolan (IMAX 70mm)": {
+        "camera": "IMAX MSM 9802 70mm",
         "prompt": (
-            "cinematography styled after Christopher Nolan, epic practical IMAX camera scale, tactile analog depth, intense dramatic realism"
+            "cinematography styled after Christopher Nolan, large-format scale, practical staging, "
+            "pronounced spatial depth, intense dramatic realism"
         ),
     },
     "Wong Kar-wai (Neon & Motion)": {
@@ -570,6 +573,8 @@ def assemble_rig(
     enable_grading: bool = True,
     mode: str = MODE_ORIGINAL,
     setup_mode: str = SETUP_PRESET,
+    *,
+    polish: Callable[[str], str] | None = None,
 ) -> Tuple[str, str]:
     """Assemble the rig. Returns ``(rigged_prompt, rig_overlay)``.
 
@@ -579,6 +584,8 @@ def assemble_rig(
       leads, the scene follows inside the CLIP-visible window, and the
       hardware plus finish close. In Reshoot the scene is replaced by the
       identity-lock sentence, because the reference image carries it.
+    * `polish` may rewrite the look. Scene, edit instructions, capture medium
+      and camera settings are assembled locally.
     """
     if setup_mode == SETUP_PRESET and director_preset and director_preset != "Custom Rig":
         if camera == RIG_DEFAULTS.get("camera"):
@@ -594,39 +601,50 @@ def assemble_rig(
         if color_grading == RIG_DEFAULTS.get("color_grading"):
             color_grading = "Auto / Neutral"
 
+    preset_camera = CINEMA_DIRECTOR_PRESETS.get(director_preset, {}).get("camera")
+    if preset_camera and camera in ("", "Auto / Neutral"):
+        camera = preset_camera
+
     prefix, suffix = wrapper_for_camera(camera)
-    semantic_anchors = get_semantic_optical_anchors(
-        aperture=aperture,
-        lens=lens,
-        focal_length=focal_length,
-    )
-    head = [
-        part
-        for part in (
-            _axis_prompt(CINEMA_FRAMINGS, shot_framing),
-            _axis_prompt(CINEMA_ANGLES, camera_angle),
-            _axis_prompt(CINEMA_FOCAL_LENGTHS, focal_length),
-            _axis_prompt(CINEMA_DIRECTOR_PRESETS, director_preset),
-            _axis_prompt(CINEMA_CAMERAS, camera),
-            _axis_prompt(CINEMA_LENSES, lens),
-            _axis_prompt(CINEMA_APERTURES, aperture),
-            *semantic_anchors,
-            _axis_prompt(CINEMA_MOVEMENTS, camera_movement),
-            _axis_prompt(CINEMA_LIGHTING, lighting_setup),
-            _axis_prompt(CINEMA_OPTICS, optics_filter),
-        )
-        if part
+    composition = [
+        _axis_prompt(CINEMA_FRAMINGS, shot_framing),
+        _axis_prompt(CINEMA_ANGLES, camera_angle),
+        _axis_prompt(CINEMA_FOCAL_LENGTHS, focal_length),
     ]
+    hardware = [
+        _axis_prompt(CINEMA_CAMERAS, camera),
+        _axis_prompt(CINEMA_LENSES, lens),
+        _axis_prompt(CINEMA_APERTURES, aperture),
+        *get_semantic_optical_anchors(aperture=aperture, lens=lens, focal_length=focal_length),
+        _axis_prompt(CINEMA_MOVEMENTS, camera_movement),
+    ]
+    optics = _axis_prompt(CINEMA_OPTICS, optics_filter)
+    director = _axis_prompt(CINEMA_DIRECTOR_PRESETS, director_preset)
+    lighting = _axis_prompt(CINEMA_LIGHTING, lighting_setup)
     grade = _axis_prompt(CINEMA_GRADINGS, color_grading) if enable_grading else ""
 
     def _chain(parts: List[str]) -> str:
         return ", ".join(p.strip().rstrip(".") for p in parts if p and p.strip())
 
-    closing = _chain(head + ([grade] if grade else []) + ([suffix] if suffix else []))
-    rig_overlay = _chain(([prefix] if prefix else []) + [closing])
+    closing = _chain([*composition, director, *hardware, lighting, optics, grade, suffix])
+    rig_overlay = _chain([prefix, closing])
+    final_overlay = rig_overlay
+
+    # The first clause of a named preset credits the filmmaker. Keep that
+    # credit with the camera settings and send only the descriptive cues.
+    credit = director
+    director_cues = ""
+    if director_preset in CINEMA_DIRECTOR_PRESETS:
+        credit, _, director_cues = director.partition(", ")
+    look = _chain([director_cues, lighting, grade])
+    if polish and look:
+        polished = polish(look)
+        if polished and not (preset_camera and _conflicts_with_medium(polished, camera)):
+            closing = _chain([*composition, credit, polished, *hardware, optics, suffix])
+            final_overlay = _chain([prefix, closing])
 
     if mode == MODE_RESHOOT:
-        return (RESHOOT_LOCK + rig_overlay).strip(), rig_overlay
+        return (RESHOOT_LOCK + final_overlay).strip(), rig_overlay
 
     scene = str(scene_prompt or "").strip()
     if scene and prefix:
@@ -634,6 +652,16 @@ def assemble_rig(
     elif scene:
         rigged_prompt = f"{scene}\n\n{closing}"
     else:
-        rigged_prompt = rig_overlay
+        rigged_prompt = final_overlay
     return rigged_prompt.strip(), rig_overlay
+
+
+def _conflicts_with_medium(text: str, camera: str) -> bool:
+    """Reject explicit capture-format conflicts in a preset with its own camera."""
+    medium = CINEMA_CAMERAS.get(camera, {}).get("type")
+    if medium == CAMERA_TYPE_FILM:
+        return bool(re.search(r"\b(?:digital|sensors?|8k)\b", text, re.IGNORECASE))
+    if medium == CAMERA_TYPE_DIGITAL:
+        return bool(re.search(r"\b(?:imax|70\s*mm|celluloid|photochemical)\b", text, re.IGNORECASE))
+    return False
 

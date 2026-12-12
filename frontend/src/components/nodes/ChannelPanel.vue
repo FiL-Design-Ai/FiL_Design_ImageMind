@@ -112,9 +112,16 @@ function refresh(): void {
   const graph = hostNode()?.graph;
   if (!graph || !Array.isArray(graph._nodes)) return;
   const next = livePlan(graph);
-  if (next !== plan.value) plan.value = next;
+  if (next !== plan.value) {
+    plan.value = next;
+    if (next.disabled) {
+      modalOpen.value = false;
+      clusterOpen.value = false;
+    } else if (modalOpen.value) syncTargets();
+  }
   closeResolvedCluster();
   syncSlots(graph);
+  if (next.disabled) return;
   drainPendingNamingChecks();
   drainPendingAmbiguityChecks();
 }
@@ -304,12 +311,25 @@ const filteredTargets = computed(() => {
   return list;
 });
 
+function channelIdentity(channel: WirelessChannel): string {
+  return channel.sourceKey ?? channel.name;
+}
+
 function syncTargets(): void {
   const graph = hostNode()?.graph;
   if (!graph || !plan.value || !editing.value) {
     targets.value = [];
     return;
   }
+  const identity = channelIdentity(editing.value);
+  const current = plan.value.channels.find((channel) => channelIdentity(channel) === identity);
+  if (!current) {
+    targets.value = [];
+    modalOpen.value = false;
+    editing.value = null;
+    return;
+  }
+  editing.value = current;
   targets.value = channelTargets(graph, plan.value, editing.value);
 }
 
@@ -317,11 +337,10 @@ function openTargets(channel: WirelessChannel): void {
   refresh();
   targetSearchQuery.value = "";
   targetFilterMode.value = "all";
-  // Re-find by name: `refresh()` may have rebuilt the plan, and the row's
-  // channel object would then belong to the previous one.
-  editing.value = plan.value?.channels.find((c) => c.name === channel.name) ?? channel;
-  syncTargets();
+  if (plan.value?.disabled) return;
+  editing.value = channel;
   modalOpen.value = true;
+  syncTargets();
 }
 
 function toggleTarget(target: ChannelTarget): void {
@@ -331,7 +350,6 @@ function toggleTarget(target: ChannelTarget): void {
 
   setChannelTarget(plan.value, node, target.inputName, editing.value, !target.checked);
   refresh();
-  editing.value = plan.value?.channels.find((c) => c.name === editing.value?.name) ?? editing.value;
   syncTargets();
   redraw();
 }
@@ -349,7 +367,6 @@ function takeOver(target: ChannelTarget): void {
 
   const undo = takeOverWiredInput(graph, node, target.inputName, editing.value);
   refresh();
-  editing.value = plan.value?.channels.find((c) => c.name === editing.value?.name) ?? editing.value;
   syncTargets();
   redraw();
 
@@ -376,15 +393,32 @@ const takeoverHint = computed(() =>
   t("channel_target_takeover", "Replace the real wire with this channel"),
 );
 
-/** The greyed-out rows explain themselves, rather than looking broken. */
+/** Explain assignments and unresolved rows without changing their eligibility. */
 function reason(target: ChannelTarget): string {
   switch (target.state) {
+    case "on":
+      return target.assignment === "explicit"
+        ? t("channel_target_explicit", "Assigned manually")
+        : t("channel_target_automatic", "Assigned automatically");
+    case "wired":
+      return t("channel_target_wired", "A real wire has priority");
+    case "typeMismatch":
+      return `${t("channel_target_type_mismatch", "Incompatible types")}: ${editing.value?.type} → ${target.inputType}`;
     case "otherChannel":
       return `${t("channel_target_other", "on channel")} ${target.otherChannelName ?? ""}`.trim();
     case "selfLoop":
-      return t("channel_target_self", "feeds this channel");
+      return t("channel_target_self", "would create a dependency cycle");
     default:
-      return "";
+      switch (target.unassignedReason) {
+        case "blocked":
+          return t("channel_target_blocked", "Disabled for this input");
+        case "nameMismatch":
+          return t("channel_target_name_mismatch", "Different field name — select explicitly");
+        case "ambiguous":
+          return `${t("channel_target_ambiguous", "Choose an assignment")}: ${target.candidateChannels?.join(", ")}`;
+        default:
+          return t("channel_target_available", "Available for assignment");
+      }
   }
 }
 
@@ -399,7 +433,7 @@ function reason(target: ChannelTarget): string {
 interface ClusterRow {
   inputName: string;
   inputLabel: string;
-  /** The channel name currently picked for this input, if any. */
+  /** The source currently picked for this input, if any. */
   chosen: string | null;
 }
 
@@ -467,7 +501,7 @@ function openCluster(nodeId: string | number, type: string): void {
     if (!row || taken.has(channel.name)) continue;
     if (isBlocked(receiver, row.inputName, channel.name)) continue;
     if (String(channel.origin_id) === String(receiver.id)) continue;
-    row.chosen = channel.name;
+    row.chosen = channelIdentity(channel);
     taken.add(channel.name);
   }
 
@@ -475,13 +509,14 @@ function openCluster(nodeId: string | number, type: string): void {
   clusterOpen.value = true;
 }
 
-function chooseClusterChannel(row: ClusterRow, channelName: string): void {
+function chooseClusterChannel(row: ClusterRow, channel: WirelessChannel): void {
+  const source = channelIdentity(channel);
   // A channel lands on one input of the cluster: picking it here takes it
   // back wherever another row had it. Clicking the picked chip clears it.
   for (const other of clusterRows.value) {
-    if (other !== row && other.chosen === channelName) other.chosen = null;
+    if (other !== row && other.chosen === source) other.chosen = null;
   }
-  row.chosen = row.chosen === channelName ? null : channelName;
+  row.chosen = row.chosen === source ? null : source;
 }
 
 type ClusterOptionState = "chosen" | "taken" | "blocked" | "selfLoop" | "free";
@@ -489,8 +524,9 @@ type ClusterOptionState = "chosen" | "taken" | "blocked" | "selfLoop" | "free";
 function clusterOptionState(row: ClusterRow, channel: WirelessChannel): ClusterOptionState {
   const receiver = clusterReceiver.value;
   if (!receiver) return "free";
-  if (row.chosen === channel.name) return "chosen";
-  if (clusterRows.value.some((r) => r !== row && r.chosen === channel.name)) return "taken";
+  const source = channelIdentity(channel);
+  if (row.chosen === source) return "chosen";
+  if (clusterRows.value.some((r) => r !== row && r.chosen === source)) return "taken";
   if (isBlocked(receiver, row.inputName, channel.name)) return "blocked";
   if (String(channel.origin_id) === String(receiver.id)) return "selfLoop";
   return "free";
@@ -504,7 +540,7 @@ function clusterOptionReason(row: ClusterRow, channel: WirelessChannel): string 
     case "blocked":
       return t("channel_cluster_blocked", "excluded from this input");
     case "selfLoop":
-      return t("channel_target_self", "feeds this channel");
+      return t("channel_target_self", "would create a dependency cycle");
     default:
       return "";
   }
@@ -513,9 +549,10 @@ function clusterOptionReason(row: ClusterRow, channel: WirelessChannel): string 
 function confirmCluster(): void {
   const receiver = clusterReceiver.value;
   if (!receiver) return;
-  const assignments = clusterRows.value
-    .filter((row): row is ClusterRow & { chosen: string } => row.chosen !== null)
-    .map((row) => ({ inputName: row.inputName, channelName: row.chosen }));
+  const assignments = clusterRows.value.flatMap((row) => {
+    const channel = clusterCandidates.value.find((candidate) => channelIdentity(candidate) === row.chosen);
+    return channel ? [{ inputName: row.inputName, channelName: channel.name, channel }] : [];
+  });
   if (assignments.length === 0) return;
 
   assignCluster(receiver, assignments);
@@ -649,9 +686,9 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
 
 <template>
   <div class="fil-channel-panel">
-    <div v-if="channels.length === 0" class="fil-channel-empty-box">
+    <div v-if="plan?.disabled || channels.length === 0" class="fil-channel-empty-box">
       <span class="fil-channel-empty-icon">📡</span>
-      <span class="fil-channel-empty-text">{{ emptyHint }}</span>
+      <span class="fil-channel-empty-text">{{ plan?.disabled ? t("channel_disabled", "Wireless channels are disabled") : emptyHint }}</span>
     </div>
 
     <div
@@ -671,7 +708,7 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
         @blur="commitRename"
       />
       <span v-else class="fil-channel-name" :title="channelTooltip(channel)">{{ channel.name }}</span>
-      <span class="fil-channel-count">{{ receivers(channel.name) }}</span>
+      <span v-if="!plan?.disabled" class="fil-channel-count">{{ receivers(channel.name) }}</span>
       <button
         v-if="renamingSlot !== channel.slotIndex"
         type="button"
@@ -685,6 +722,7 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
       <button
         type="button"
         class="fil-channel-gear"
+        :disabled="plan?.disabled"
         :title="gearHint"
         :aria-label="gearHint"
         @click="openTargets(channel)"
@@ -698,6 +736,7 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
       :title="`${t('channel_targets_title', 'Channel goes to')} — ${editing?.name ?? ''}`"
       width="460px"
     >
+      <p v-if="editing" class="fil-channel-origin">{{ channelTooltip(editing) }}</p>
       <div v-if="targets.length > 0" class="fil-channel-filter-bar">
         <div class="fil-channel-search-box">
           <FilIcon name="search" :size="13" class="fil-channel-search-icon" />
@@ -751,8 +790,11 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
       <ul v-else class="fil-channel-targets">
         <li v-for="target in filteredTargets" :key="`${target.nodeId}:${target.inputName}`" class="fil-channel-target">
           <span class="fil-channel-target-text">
-            <span class="fil-channel-target-node">{{ target.title }}</span>
-            <span class="fil-channel-target-input">{{ target.inputLabel }}</span>
+            <span class="fil-channel-target-heading">
+              <span class="fil-channel-target-node">{{ target.title }}</span>
+              <span class="fil-channel-target-input">{{ target.inputLabel }}</span>
+            </span>
+            <span class="fil-channel-target-reason">{{ reason(target) }}</span>
           </span>
           <FilToggle
             v-if="target.state === 'wired'"
@@ -761,9 +803,8 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
             model-value="OFF"
             @update:model-value="takeOver(target)"
           />
-          <span v-else-if="target.disabled" class="fil-channel-target-reason">{{ reason(target) }}</span>
           <FilToggle
-            v-else
+            v-else-if="!target.disabled"
             bare
             :model-value="target.checked ? 'ON' : 'OFF'"
             @update:model-value="toggleTarget(target)"
@@ -791,7 +832,7 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
               :disabled="clusterOptionState(row, channel) !== 'free' && clusterOptionState(row, channel) !== 'chosen'"
               :title="clusterOptionReason(row, channel)"
               :style="{ borderColor: clusterOptionState(row, channel) === 'chosen' ? channelColorFor(channel) : undefined }"
-              @click="chooseClusterChannel(row, channel.name)"
+              @click="chooseClusterChannel(row, channel)"
             >
               <span class="fil-channel-dot" :style="{ background: channelColorFor(channel) }" />
               <span class="fil-channel-chip-name">{{ channel.name }}</span>
@@ -861,7 +902,8 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
   flex: 1;
 }
 
-.fil-channel-empty {
+.fil-channel-empty,
+.fil-channel-origin {
   margin: 0;
   padding: 4px 2px;
   font-size: 11px;
@@ -963,9 +1005,16 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
 
 .fil-channel-target-text {
   display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fil-channel-target-heading {
+  display: flex;
   align-items: baseline;
   gap: 6px;
-  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -984,10 +1033,10 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
 }
 
 .fil-channel-target-reason {
-  flex: 0 0 auto;
   font-size: 10px;
   color: var(--fil-muted);
   opacity: 0.8;
+  overflow-wrap: anywhere;
 }
 
 .fil-channel-cluster {

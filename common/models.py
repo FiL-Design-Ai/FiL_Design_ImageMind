@@ -1,13 +1,15 @@
 import hashlib
 import json
 import logging
+import time
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, Optional
 
 from .base import ContentBlockedError, FiLError, InferenceError
 from .brand import BRAND
-from .config import PROVIDERS, get_config
-from .network import HTTPClient, RateLimiter, retry_after_seconds
+from .clean_output import strip_thinking
+from .config import COMFY_LOCAL_PROVIDER, PROVIDERS, get_config
+from .network import HTTPClient, RateLimiter, gemini_quota_payload_exhausted, retry_after_seconds
 from .processing import normalize_model_name
 from .provider_accounts import get_api_key, get_provider_base_url
 from .provider_resilience import (
@@ -20,6 +22,23 @@ from .provider_resilience import (
 from .storage import get_prompt_cache
 
 logger = logging.getLogger(f"{BRAND}.Models")
+
+
+class ModelAnswer(str):
+    """String result with the producing model and provider completion status."""
+
+    model: str
+    truncated: bool
+
+    def __new__(cls, text: str, model: str, *, truncated: bool = False):
+        answer = super().__new__(cls, text)
+        answer.model = model
+        answer.truncated = truncated
+        return answer
+
+
+class TransientGeminiStreamError(InferenceError):
+    """The same model can be retried after a transient failure in its stream."""
 
 
 class TruncatedAnswerError(InferenceError):
@@ -333,6 +352,55 @@ class GoogleStrategy(ModelStrategy):
             "safetySettings": safety_settings,
         }
 
+    def build_interactions_payload(self, model, payload):
+        inputs = []
+        for part in payload["contents"][0]["parts"]:
+            if "text" in part:
+                inputs.append({"type": "text", "text": part["text"]})
+            else:
+                image = part["inline_data"]
+                inputs.append({"type": "image", "mime_type": image["mime_type"], "data": image["data"]})
+        generation = payload["generationConfig"]
+        config = {"temperature": generation["temperature"], "thinking_level": "minimal"}
+        if "seed" in generation:
+            config["seed"] = generation["seed"]
+        if "maxOutputTokens" in generation:
+            config["max_output_tokens"] = generation["maxOutputTokens"]
+        return {"model": model, "input": inputs, "generation_config": config, "stream": True, "store": False}
+
+    def parse_interactions_stream(self, lines):
+        text = []
+        for line in lines:
+            if isinstance(line, bytes):
+                line = line.decode("utf-8")
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            event = json.loads(data)
+            kind = event.get("event_type")
+            if kind == "step.delta":
+                delta = event.get("delta", {})
+                if delta.get("type") == "text":
+                    text.append(delta["text"])
+            elif kind in ("interaction.completed", "interaction.failed", "interaction.incomplete", "error"):
+                interaction = event.get("interaction", {})
+                error = event.get("error") or interaction.get("error") or {}
+                code = str(error.get("code") or "").rsplit("/", 1)[-1].lower()
+                status = interaction.get("status")
+                result = "".join(text).strip()
+                if kind == "interaction.completed" and status == "completed" and result:
+                    return result
+                if status == "incomplete" or kind == "interaction.incomplete":
+                    raise TruncatedAnswerError(
+                        "Gemini Interactions завершил генерацию с неполным ответом.", partial=result,
+                    )
+                if code in {"service_unavailable", "unavailable", "internal", "internal_error", "deadline_exceeded"}:
+                    raise TransientGeminiStreamError(f"Gemini Interactions: {code}.")
+                raise InferenceError(f"Gemini Interactions: ответ не получен ({code or status or kind}).")
+        raise TransientGeminiStreamError("Gemini Interactions: соединение закрылось до завершения ответа.")
+
     def parse_response(self, data):
         if not isinstance(data, dict):
             raise InferenceError(f"Unexpected provider response type: {type(data).__name__}")
@@ -423,6 +491,59 @@ class ModelClient:
             return ""
         return hashlib.md5("".join(images).encode(), usedforsecurity=False).hexdigest()[:16]
 
+    def _request_google_interactions(self, strategy, url, request):
+        proxy = self.config.get("network.proxy.google_interactions_http2")
+        connect, read = request["timeout"]
+        deadline = time.monotonic() + read
+        for attempt in range(5):
+            remaining = max(0.01, deadline - time.monotonic())
+            attempt_request = {**request, "timeout": (min(connect, remaining), remaining)}
+            try:
+                if proxy:
+                    return self._request_google_interactions_http2(strategy, url, attempt_request, proxy)
+                with self.http_client.post(url, stream=True, **attempt_request) as response:
+                    self._note_rate_limit("google", response)
+                    response.raise_for_status()
+                    return strategy.parse_interactions_stream(response.iter_lines(chunk_size=128))
+            except TransientGeminiStreamError as exc:
+                delay = attempt + 1
+                if attempt == 4 or time.monotonic() + delay >= deadline:
+                    raise
+                logger.warning("Gemini Interactions: повтор запроса к той же модели после сбоя (%s).", exc)
+                time.sleep(delay)
+
+    def _request_google_interactions_http2(self, strategy, url, request, proxy):
+        import httpcore
+        import httpx
+
+        from .http2_keepalive import GeminiHTTP2Backend, iter_sse_lines
+
+        connect, read = request["timeout"]
+        tunnel = httpx.Proxy(proxy)
+        headers = {**request["headers"], "Accept-Encoding": "identity"}
+        timeouts = {"connect": connect, "read": read, "write": connect, "pool": connect}
+        try:
+            with httpcore.HTTPProxy(str(tunnel.url), proxy_auth=tunnel.raw_auth,
+                                    proxy_headers=tunnel.headers.raw, http2=True,
+                                    network_backend=GeminiHTTP2Backend(read)) as client:
+                with client.stream("POST", url, headers=headers, content=json.dumps(request["json"]).encode(),
+                                   extensions={"timeout": timeouts}) as response:
+                    status = response.status
+                    if status in (500, 502, 503, 504):
+                        raise TransientGeminiStreamError(f"Gemini Interactions: HTTP {status}.")
+                    if status == 429:
+                        try:
+                            quota = json.loads(response.read())
+                        except ValueError:
+                            quota = {}
+                        if gemini_quota_payload_exhausted(quota):
+                            raise InferenceError("Gemini Interactions: дневная квота проекта исчерпана (429).")
+                    if status >= 400:
+                        raise InferenceError(f"Gemini Interactions: HTTP {status}.")
+                    return strategy.parse_interactions_stream(iter_sse_lines(response.iter_stream()))
+        except (httpcore.NetworkError, httpcore.TimeoutException, httpcore.ProtocolError) as exc:
+            raise TransientGeminiStreamError(f"Gemini Interactions: {type(exc).__name__}.") from exc
+
     def generate(
         self,
         provider: str,
@@ -438,8 +559,24 @@ class ModelClient:
         stream_callback: Optional[Callable[[str], None]] = None,
         timeout: Optional[int] = None,
         rate_limit_ms: Optional[int] = None,
+        single_attempt: bool = False,
+        *,
+        google_interactions: bool = False,
+        allow_partial_text: bool = False,
+        retry_rate_limits: bool = True,
+        transport_retries: int = 0,
     ) -> str:
         provider = provider.strip().lower()
+        if provider == COMFY_LOCAL_PROVIDER:
+            from .local_llm import generate
+
+            model_name = normalize_model_name(model)
+            answer, truncated = generate(
+                model_name, system_prompt, user_prompt, images, temperature, seed, max_tokens, response_format,
+            )
+            if stream_callback is not None:
+                stream_callback(answer)
+            return ModelAnswer(answer, model_name, truncated=truncated)
         strategy = self._strategies.get(provider)
         if not strategy:
             raise FiLError(f"Unknown provider: {provider}", code="UNKNOWN_PROVIDER")
@@ -448,10 +585,20 @@ class ModelClient:
         if not model_name:
             raise FiLError("Model name is required", code="MISSING_MODEL")
 
-        img_hash = self._image_hash(images)
-        use_cache = not stream and seed is not None and seed >= 0
+        base_url = get_provider_base_url(provider)
+        use_interactions = (
+            not single_attempt and google_interactions and isinstance(strategy, GoogleStrategy)
+            and base_url.rstrip("/") == PROVIDERS["google"].base_url
+            and response_format == "text" and not stream and stream_callback is None
+        )
+        cache_provider = "google-interactions" if use_interactions else provider
+        use_cache = not single_attempt and not stream and seed is not None and seed >= 0
+        img_hash = self._image_hash(images) if use_cache else ""
         if use_cache:
-            cached = self._cache.get(provider, model_name, system_prompt, user_prompt, img_hash, seed, temperature)
+            cached = self._cache.get(
+                cache_provider, model_name, system_prompt, user_prompt, img_hash, seed, temperature,
+                max_tokens=max_tokens, response_format=response_format,
+            )
             if cached is not None:
                 logger.debug("[CACHE] Hit %s/%s seed=%s", provider, model_name, seed)
                 return cached
@@ -460,7 +607,10 @@ class ModelClient:
         retry_policy = get_retry_policy(provider)
 
         def _build_and_send(current_model: str):
+            if single_attempt:
+                return _send_once(current_model, max_tokens)
             ladder = _budget_ladder(max_tokens)
+            partial = None
             for position, budget in enumerate(ladder):
                 try:
                     return _send_once(current_model, budget)
@@ -470,7 +620,11 @@ class ModelClient:
                     # sentence. A bigger budget is the only lever that works on
                     # every provider: Groq refuses the reasoning knob on most of
                     # its models, and Cloudflare accepts it without effect.
+                    if allow_partial_text and response_format == "text" and strip_thinking(exc.partial or "").strip():
+                        partial = exc.partial
                     if position == len(ladder) - 1:
+                        if partial:
+                            return ModelAnswer(partial, current_model, truncated=True)
                         raise
                     ladder[position + 1] = _next_budget(ladder[position + 1], exc.spent)
                     logger.warning(
@@ -485,7 +639,7 @@ class ModelClient:
             cfg = {
                 "provider": provider,
                 "model": current_model,
-                "url": get_provider_base_url(provider),
+                "url": base_url,
                 "api_key": get_api_key(provider),
             }
             api_prov_config = PROVIDERS.get(provider)
@@ -499,21 +653,44 @@ class ModelClient:
             )
             chat_url = strategy.get_chat_url(cfg)
             hdrs = strategy.get_headers(cfg)
+            if use_interactions:
+                chat_url = f"{base_url.rstrip('/')}/interactions"
+                pl = strategy.build_interactions_payload(current_model, pl)
+                hdrs["Api-Revision"] = "2026-05-20"
             req_kwargs = {"json": pl, "timeout": resolved_timeout, "headers": hdrs}
-            if retry_policy:
+            if use_interactions:
+                req_kwargs["timeout"] = (min(12, resolved_timeout), resolved_timeout)
+            if single_attempt:
+                # Keep the fresh request's payload and cache policy, even when its transport is retried.
+                if transport_retries and retry_policy:
+                    req_kwargs.update(retry_policy.as_kwargs())
+                    req_kwargs["max_retries"] = transport_retries
+                else:
+                    req_kwargs["max_retries"] = 0
+                req_kwargs["allow_redirects"] = False
+            elif retry_policy:
                 req_kwargs.update(retry_policy.as_kwargs())
+            if not retry_rate_limits and "retry_statuses" in req_kwargs:
+                req_kwargs["retry_statuses"].discard(429)
             self.rate_limiter.wait_if_needed(rate_limit_ms, provider)
             if stream and stream_callback:
                 resp = self.http_client.post(chat_url, stream=True, **req_kwargs)
                 self._note_rate_limit(provider, resp)
                 resp.raise_for_status()
                 return self._handle_stream_response(resp, provider, stream_callback)
-            resp = self.http_client.post(chat_url, **req_kwargs)
-            self._note_rate_limit(provider, resp)
-            resp.raise_for_status()
-            result = strategy.parse_response(resp.json())
-            if use_cache and result and result.strip():
-                self._cache.set(provider, model_name, system_prompt, user_prompt, result, img_hash, seed, temperature)
+            if use_interactions:
+                answer = self._request_google_interactions(strategy, chat_url, req_kwargs)
+            else:
+                resp = self.http_client.post(chat_url, **req_kwargs)
+                self._note_rate_limit(provider, resp)
+                resp.raise_for_status()
+                answer = strategy.parse_response(resp.json())
+            result = ModelAnswer(answer, current_model)
+            if use_cache and current_model == model_name and result.strip():
+                self._cache.set(
+                    cache_provider, model_name, system_prompt, user_prompt, result, img_hash, seed, temperature,
+                    max_tokens=max_tokens, response_format=response_format,
+                )
             return result
 
         # OpenRouter free-model fallback: when a free model is selected and fails with 429,
@@ -523,7 +700,7 @@ class ModelClient:
             and (":free" in model_name or model_name == "openrouter/free" or bool(images))
         )
         if (
-            is_free_openrouter
+            not single_attempt and is_free_openrouter
             and not self.config.get_bool("providers.openrouter.disable_vision_fallback", False)
         ):
             require_vision = bool(images)
@@ -571,7 +748,7 @@ class ModelClient:
         except Exception as exc:
             # Groq 404 -> append "-preview" and retry once.
             if (
-                provider == "groq"
+                not single_attempt and provider == "groq"
                 and ("404" in str(exc) or "not found" in str(exc).lower())
                 and not model_name.endswith("-preview")
             ):

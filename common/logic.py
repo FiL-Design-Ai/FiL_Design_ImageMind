@@ -3,15 +3,12 @@ from typing import Any, Dict, Optional, Tuple
 
 from .data import (
     AGENTS,
-    DIRECTOR_LIFE_INJECTION_INSTRUCTION,
     NONE_AGENT_KEY,
     NONE_FOCUS_KEY,
-    NONE_AGENT_TEMPLATE,
-    TAGS_OUTPUT_INSTRUCTION,
     TAGS_RESPONSE_FORMAT,
     _STYLE_SOURCES,
     clamp_video_duration,
-    get_focus_template,
+    get_effective_response_format,
     is_video_model_type,
     model_uses_positive_constraints,
     resolve_agent_key,
@@ -227,8 +224,13 @@ for _model_type, _guidance in MODEL_TYPE_GUIDANCE.items():
         MODEL_TYPE_GUIDANCE[_model_type] = f"{_guidance} {_NO_ABSENCE_CLAUSE}"
 
 
+_PROFILE_GUIDANCE = {
+    "Timeline (H3)": "MiniMax H3",
+}
+
+
 def build_model_type_guidance(model_type: str) -> str:
-    return MODEL_TYPE_GUIDANCE.get(model_type, "")
+    return MODEL_TYPE_GUIDANCE.get(_PROFILE_GUIDANCE.get(model_type, model_type), "")
 
 
 # Every profile above is a writing template with slots — camera, lens, lighting,
@@ -255,6 +257,14 @@ OBSERVED_ONLY_CLAUSE = (
 # still — so a blanket "describe only what is in the frame" would contradict
 # their own contract. Here the rule binds WHAT is in the shot; motion, camera and
 # sound stay extendable, but along visible evidence rather than free invention.
+IMAGE_SPECIALIZATION_CLAUSE = (
+    "PRIORITY: Apply explicit user choices first. Keep the other source facts or stated text facts intact. "
+    "The agent selects the subject details to emphasize. Focus adds a distinct angle on those details "
+    "within the same length budget. When both use one cue, integrate it in one description. "
+    "Style steers presentation and the output profile steers form. Put identifying details and the "
+    "defining moment before secondary scenery or embellishment."
+)
+
 OBSERVED_ONLY_CLAUSE_VIDEO = (
     "GROUNDING: the source in front of you — the attached image, or the description "
     "you were handed to rewrite — is the only source of facts about WHAT is in the "
@@ -290,7 +300,7 @@ def build_shot_parameters_block(
     """
     if not is_video_model_type(model_type):
         return ""
-    is_h3 = model_type == "MiniMax H3"
+    is_h3 = model_type in ("MiniMax H3", "Timeline (H3)")
     lines: list = []
 
     duration = clamp_video_duration(model_type, video_duration)
@@ -437,6 +447,7 @@ def compute_aspect_ratio_info(width: int, height: int) -> Dict[str, Any]:
         (4 / 3, "4:3"),
         (2 / 3, "2:3"),
         (3 / 2, "3:2"),
+        (1 / 2, "1:2"),
         (21 / 9, "21:9"),
         (9 / 21, "9:21"),
     ]
@@ -556,83 +567,28 @@ class PromptGenerator:
         video_aspect: str = "Auto",
         video_sound: str = "Auto",
         video_camera: str = "Auto",
+        *,
+        intent: str | None = None,
+        from_observations: bool = False,
+        creative_freedom: str = "Auto",
         **style_kwargs,
     ) -> Tuple[str, str, str, str]:
-        resolved_agent = resolve_agent_key(agent_key)
-        agent_template = AGENTS.get(resolved_agent, NONE_AGENT_TEMPLATE)
-        style_block = self.style_manager.build_style_block(**style_kwargs)
-        language_hint = _language_hint(language)
-        detail_hint = _detail_hint(detail_level)
-        model_guidance = build_model_type_guidance(model_type)
-        shot_parameters = build_shot_parameters_block(
-            model_type, video_duration, video_aspect, video_sound, video_camera
+        from .scanner_v3 import build_v3_system_prompt, resolve_v3_intent
+
+        agent = resolve_agent_key(agent_key)
+        style = self.style_manager.build_style_block(**style_kwargs)
+        system = build_v3_system_prompt(
+            agent=agent, focus=focus_key,
+            intent=intent or resolve_v3_intent("auto", has_image, False),
+            detail=detail_level, width=width, height=height, model_type=model_type,
+            response_format=get_effective_response_format(model_type, response_format),
+            video_duration=video_duration, video_aspect=video_aspect,
+            video_sound=video_sound, video_camera=video_camera,
+            from_observations=from_observations, creative_freedom=creative_freedom,
         )
-
-        system_parts = [agent_template]
-        if not has_image:
-            system_parts.append(TEXT_ONLY_INSTRUCTION)
-        system_parts.append(detail_hint)
-        if model_guidance:
-            system_parts.append(model_guidance)
-            # Right after the template it constrains, and before the user-fixed
-            # shot facts below — those are the user's own call and still win.
-            observed_only = build_observed_only_clause(model_type, has_image)
-            if observed_only:
-                system_parts.append(observed_only)
-        # After the guidance on purpose: user-fixed shot facts override the
-        # guidance's defaults, so they must read later than them.
-        if shot_parameters:
-            system_parts.append(shot_parameters)
-
-        focus_block = get_focus_template(focus_key)
-        if focus_block:
-            system_parts.append(focus_block)
-
-        # A locked video aspect widget is the user's explicit framing call —
-        # it wins over whatever ratio the wired width/height sockets derive.
-        # The sockets still apply when the widget is Auto (or the target is an
-        # image model), so nothing changes for existing image workflows.
-        video_aspect_locked = (
-            is_video_model_type(model_type)
-            and str(video_aspect or "Auto").strip().lower() != "auto"
-        )
-        aspect_info = compute_aspect_ratio_info(width, height)
-        if aspect_info["active"] and not video_aspect_locked:
-            system_parts.append(aspect_info["guidance"])
-
-        wants_life = bool(style_block) or (model_type != "Auto/None") or (not has_image)
-        if wants_life:
-            system_parts.append(DIRECTOR_LIFE_INJECTION_INSTRUCTION)
-
-        if style_block:
-            system_parts.append(f"Style overlay:\n{style_block}")
-
-        # Last on purpose: the output shape has to win over any prose-shaped
-        # wording carried by the agent template or the style overlay.
-        if _wants_tags(response_format):
-            system_parts.append(TAGS_OUTPUT_INSTRUCTION)
-
-        # The language rule is deliberately NOT appended here. The node stacks
-        # style overlays (enforcement / NSFW / custom style) on top of this
-        # bundle, and the language rule must be the very last block the model
-        # reads — it is the instruction models drop first (third of eight
-        # blocks it was ignored by 29% of them). Callers append the returned
-        # `language_hint` after their own overlays.
-        system_prompt = "\n\n".join(system_parts)
-        return system_prompt, agent_template, style_block, language_hint
-
-    def _build_base_sections(
-        self,
-        agent_key: str,
-        detail_level: str,
-        language: str,
-        model_type: str,
-    ) -> Tuple[str, str, str, str]:
-        """Return (agent_template, language_hint, detail_hint, model_guidance)."""
-        resolved_agent = resolve_agent_key(agent_key)
-        agent_template = AGENTS.get(resolved_agent, NONE_AGENT_TEMPLATE)
-        language_hint = _language_hint(language)
-        return agent_template, language_hint, _detail_hint(detail_level), build_model_type_guidance(model_type)
+        if style:
+            system = f"{system}\n\nStyle overlay:\n{style}"
+        return system, AGENTS[agent], style, _language_hint(language)
 
     def build_system_prompt_two_stage_bundle(
         self,
@@ -649,82 +605,54 @@ class PromptGenerator:
         video_aspect: str = "Auto",
         video_sound: str = "Auto",
         video_camera: str = "Auto",
+        *,
+        intent: str | None = None,
+        creative_freedom: str = "Auto",
         **style_kwargs,
     ) -> Dict[str, Any]:
-        """Stage 1 = raw description (no style). Stage 2 = styled reformat.
+        """Read the source first, then apply the same output policy as Hybrid."""
+        from .scanner_v3 import build_v3_system_prompt, resolve_v3_intent
 
-        Stage 2 consumes the locked stage-1 result as source truth, so it does
-        NOT re-process the image — it only restyles the stage-1 description.
-        """
-        agent_template, language_hint, detail_hint, model_guidance = self._build_base_sections(
-            agent_key, detail_level, language, model_type
+        stage1_prompt = build_v3_system_prompt(
+            agent=resolve_agent_key(agent_key), focus=focus_key,
+            intent=resolve_v3_intent("auto", has_image, False),
+            detail=detail_level, width=width, height=height, model_type=model_type,
+            video_duration=video_duration, video_aspect=video_aspect,
+            video_sound=video_sound, video_camera=video_camera, source_only=True,
         )
-        style_block = self.style_manager.build_style_block(**style_kwargs)
-        observed_only = build_observed_only_clause(model_type, has_image)
-        shot_parameters = build_shot_parameters_block(
-            model_type, video_duration, video_aspect, video_sound, video_camera
+        stage2_prompt, _, style, language_hint = self.build_system_prompt_bundle(
+            agent_key=agent_key, detail_level=detail_level, language=language,
+            model_type=model_type, width=width, height=height, focus_key=focus_key,
+            has_image=has_image, response_format=response_format, intent=intent,
+            creative_freedom=creative_freedom,
+            from_observations=has_image and resolve_agent_key(agent_key) == "Raw Realism" and not is_video_model_type(model_type),
+            video_duration=video_duration, video_aspect=video_aspect,
+            video_sound=video_sound, video_camera=video_camera, **style_kwargs,
         )
-
-        aspect_info = compute_aspect_ratio_info(width, height)
-        focus_block = get_focus_template(focus_key)
-        # Same priority as the single-stage builder: a locked video aspect
-        # widget outranks the ratio derived from wired width/height sockets.
-        video_aspect_locked = (
-            is_video_model_type(model_type)
-            and str(video_aspect or "Auto").strip().lower() != "auto"
-        )
-
-        def _stage_parts() -> list:
-            parts = [agent_template]
-            # Stage 2 never sees the image either way — it restyles stage 1's
-            # text — so the "no image attached" framing belongs to stage 1 only.
-            parts.append(detail_hint)
-            if model_guidance:
-                parts.append(model_guidance)
-                # Both stages carry it: stage 2 never sees the image, but it
-                # rewrites stage 1's text under the same template and could
-                # invent the camera/lighting slots there just as easily.
-                if observed_only:
-                    parts.append(observed_only)
-            # Same override order as the single-stage builder: user-fixed shot
-            # facts read after the guidance defaults in both stages.
-            if shot_parameters:
-                parts.append(shot_parameters)
-            if focus_block:
-                parts.append(focus_block)
-            if aspect_info["active"] and not video_aspect_locked:
-                parts.append(aspect_info["guidance"])
-            return parts
-
-        stage1_parts = _stage_parts()
-        if not has_image:
-            stage1_parts.insert(1, TEXT_ONLY_INSTRUCTION)
-        stage1_prompt = "\n\n".join(stage1_parts)
-
-        stage2_parts = _stage_parts()
-        stage2_parts.append(DIRECTOR_LIFE_INJECTION_INSTRUCTION)
-        if style_block:
-            stage2_parts.append(f"Style overlay:\n{style_block}")
-        # Only stage 2 produces the answer the user keeps, so the tag-shape
-        # override goes here — stage 1 stays prose for stage 2 to work from.
-        if _wants_tags(response_format):
-            stage2_parts.append(TAGS_OUTPUT_INSTRUCTION)
-        stage2_prompt = "\n\n".join(stage2_parts)
-
-        # The language rule is returned, not embedded: the node stacks style
-        # overlays on top of stage 2 and must append the rule after them — it
-        # is the instruction models drop first, and stage 2 works from stage
-        # 1's text, so English left in stage 2 spreads into the final answer.
         return {
             "stage1": {"prompt": stage1_prompt},
             "stage2": {"prompt": stage2_prompt},
-            "style_block": style_block,
+            "style_block": style,
             "language_hint": language_hint,
         }
 
-    def build_stage1_user_prompt(self, user_prompt: str, has_image: bool) -> str:
+    def build_stage1_user_prompt(self, user_prompt: str, has_image: bool, *, intent=None) -> str:
         if has_image:
             user_request = user_prompt.strip() or "Describe this image in detail."
+            if intent in ("edit", "stylize"):
+                return (
+                    "The image is the source of truth for unchanged details. The following request "
+                    "overrides the corresponding source properties. Describe the final state directly, "
+                    "without the old values or a comparison. Left and right refer to the frame.\n"
+                    f"{user_request}\n"
+                    "Start with the visible artistic medium and rendering technique of the source "
+                    "unless a different treatment is requested. Then describe the subject in its "
+                    "final color and pose, retaining its distinct markings and secondary colors. "
+                    "When the request gives a direction, name the specific part and its position "
+                    "relative to the frame together. Describe the other visible features once. "
+                    "The reader sees only your text. Omit comparisons, edit history and statements "
+                    "about anything remaining unchanged."
+                )
             return (
                 "The image is the source of truth. Preserve its main subject, subject count, "
                 "action, pose, composition, focal anchor, object relationships, and age readability. "
@@ -747,6 +675,13 @@ class PromptGenerator:
             "Keep the core subject identity locked, but infuse dynamic candid life, transitional posture, "
             "atmospheric interaction, and tactile textures."
         )
+        if not is_video_model_type(model_type):
+            instruction = (
+                "Reformat the observations as a standalone generation prompt for the final image. "
+                "The additional request overrides only the corresponding source details. "
+                "Preserve the remaining pose, contacts, counts, directions and visible writing. "
+                "Omit superseded values and the editing instructions."
+            )
         parts = [
             f"[SOURCE DESCRIPTION]\n{stage1_response}",
             instruction,

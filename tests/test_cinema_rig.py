@@ -228,6 +228,34 @@ def test_film_and_digital_cameras_are_both_represented() -> None:
     assert types == {CAMERA_TYPE_FILM, CAMERA_TYPE_DIGITAL}
 
 
+NOLAN = "Christopher Nolan (IMAX 70mm)"
+
+
+@pytest.mark.parametrize("camera", [RIG_DEFAULTS["camera"], "Auto / Neutral"])
+def test_nolan_preset_uses_imax_film_for_an_automatic_camera(camera: str) -> None:
+    prompt, overlay = assemble_rig(
+        scene_prompt="a ferry leaving the harbor",
+        **(RIG_DEFAULTS | {"director_preset": NOLAN, "camera": camera}),
+    )
+    for text in (prompt, overlay):
+        assert text.startswith(FILM_PREFIX.strip().rstrip("."))
+        assert "IMAX MSM 9802 70mm film capture" in text
+        assert "8K" not in text and "sensor" not in text
+
+
+@pytest.mark.parametrize(("setup", "camera"), [
+    (SETUP_PRESET, "Sony Venice 2"),
+    (SETUP_CUSTOM, RIG_DEFAULTS["camera"]),
+])
+def test_nolan_style_respects_an_explicit_digital_camera(setup: str, camera: str) -> None:
+    _, overlay = assemble_rig(
+        **(RIG_DEFAULTS | {"director_preset": NOLAN, "camera": camera, "setup_mode": setup}),
+    )
+    assert overlay.startswith(DIGITAL_PREFIX.strip().rstrip("."))
+    assert camera in overlay and "Christopher Nolan" in overlay
+    assert "IMAX" not in overlay and "celluloid" not in overlay
+
+
 def test_the_scene_follows_the_medium_anchor_and_precedes_the_hardware() -> None:
     """CLIP-L only sees ~77 tokens, so the scene must sit inside that window.
 
@@ -341,27 +369,70 @@ def test_execute_is_deterministic_and_matches_assemble() -> None:
     assert overlay == expected_overlay
 
 
-def test_llm_polish_rewrites_the_rig() -> None:
+def test_llm_polish_only_rewrites_the_look_and_keeps_scene_verbatim() -> None:
     from FiL_Design_ImageMind.nodes import node_cinema_rig
 
-    config = {"provider": "openai", "model": "gpt-4o", "temperature": 0.7, "rate_limit_ms": 50}
-    polished = "A single fluent cinematic sentence."
+    config = {"provider": "openai", "model": "gpt-4o", "timeout": 17, "max_tokens": 320}
+    scene = 'A woman ties a blue scarf to her left wrist.\nThe red case reads «雪 No. 17». No vehicles.'
+    polished = "Practical staging emphasizes scale—foreground and background stay distinct."
+    settings = RIG_DEFAULTS | {"director_preset": NOLAN, "lens": "Panavision C-Series Anamorphic"}
     with patch.object(node_cinema_rig._model_client, "generate", return_value=polished) as gen:
         rigged, overlay = _as_tuple(
             node_cinema_rig.FiLCinemaRig.execute(
-                scene_prompt="a boxer in a smoky gym",
+                scene_prompt=scene,
                 polish_mode=POLISH_LLM,
                 config=config,
-                **RIG_DEFAULTS,
+                **settings,
             )
         )
-    assert rigged == polished
-    # the overlay is the deterministic rig no matter who polished the prompt
-    _, expected_overlay = assemble_rig(scene_prompt="a boxer in a smoky gym", **RIG_DEFAULTS)
+    assert rigged.startswith(FILM_PREFIX.strip())
+    assert rigged.split("\n\n")[1] == scene
+    assert "IMAX MSM 9802 70mm film capture" in rigged
+    assert "cinematography styled after Christopher Nolan" in rigged
+    assert "Panavision C-Series anamorphic lens" in rigged
+    assert polished.rstrip(".") in rigged
+    assert "8K" not in rigged
+    _, expected_overlay = assemble_rig(scene_prompt=scene, **settings)
     assert overlay == expected_overlay
     payload = gen.call_args.kwargs
-    assert "a boxer in a smoky gym" in payload["user_prompt"]
-    assert "ONLY the final raw prompt" in payload["system_prompt"]
+    assert "blue scarf" not in payload["user_prompt"]
+    assert "IMAX MSM 9802" not in payload["user_prompt"]
+    assert payload["timeout"] == 17 and payload["max_tokens"] == 320
+
+
+@pytest.mark.parametrize(("reply", "truncated"), [
+    ("<think>incomplete reasoning", False),
+    ("Shot with a digital 8K sensor.", False),
+    ("Emphasize practical lighting while", True),
+])
+def test_bad_nolan_polish_falls_back_to_the_complete_rig(reply: str, truncated: bool) -> None:
+    from FiL_Design_ImageMind.common.models import ModelAnswer
+    from FiL_Design_ImageMind.nodes import node_cinema_rig
+
+    scene = "A ferryman holds a brass lantern. Keep the pier empty."
+    settings = RIG_DEFAULTS | {"director_preset": NOLAN}
+    answer = ModelAnswer(reply, "qwen3:4b", truncated=truncated)
+    with patch.object(node_cinema_rig._model_client, "generate", return_value=answer):
+        output = node_cinema_rig.FiLCinemaRig.execute(
+            scene_prompt=scene, polish_mode=POLISH_LLM,
+            config={"provider": "ollama", "model": "qwen3:4b"}, **settings,
+        )
+    assert _as_tuple(output) == assemble_rig(scene_prompt=scene, **settings)
+
+
+def test_reshoot_polish_preserves_the_reference_instructions() -> None:
+    from FiL_Design_ImageMind.nodes import node_cinema_rig
+
+    settings = RIG_DEFAULTS | {"director_preset": NOLAN}
+    with patch.object(node_cinema_rig._model_client, "generate", return_value="Intense dramatic realism.") as gen:
+        rigged, overlay = _as_tuple(node_cinema_rig.FiLCinemaRig.execute(
+            scene_prompt="unused scene", mode=MODE_RESHOOT, polish_mode=POLISH_LLM,
+            config={"provider": "ollama", "model": "qwen3:4b"}, **settings,
+        ))
+    assert rigged.startswith(RESHOOT_LOCK)
+    assert "Intense dramatic realism" in rigged and "unused scene" not in rigged
+    assert "Reshoot the reference scene" not in gen.call_args.kwargs["user_prompt"]
+    assert overlay == assemble_rig(mode=MODE_RESHOOT, **settings)[1]
 
 
 def test_llm_polish_failure_falls_back_to_the_deterministic_rig() -> None:

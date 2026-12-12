@@ -33,6 +33,8 @@ import {
 } from "@/stores/settings/wirelessSettings";
 import { channelColor, channelColorFor, soften } from "./channelColor";
 import { livePlan } from "./livePlan";
+import type { WirelessPlan } from "./plan";
+import { createWirelessWidgetSync } from "./widgetLocks";
 import type { LinkToCreate, NodeId, WirelessChannel, WirelessGraph } from "./types";
 
 type Point = [number, number];
@@ -45,11 +47,13 @@ interface CanvasNode {
 }
 
 interface LiteCanvas {
-  graph?: WirelessGraph & { getNodeById?: (id: NodeId) => CanvasNode | null };
+  graph?: CanvasGraph;
   onDrawBackground?: ((ctx: CanvasRenderingContext2D, area: unknown) => void) | null;
   onDrawForeground?: ((ctx: CanvasRenderingContext2D, area: unknown) => void) | null;
   ds?: { scale?: number };
 }
+type CanvasGraph = WirelessGraph & { getNodeById?: (id: NodeId) => CanvasNode | null };
+type LinkMode = ReturnType<typeof wirelessLinkMode>;
 
 /** Below this zoom the labels are unreadable and only add noise, so only the links are drawn. */
 const LABEL_MIN_SCALE = 0.6;
@@ -144,14 +148,7 @@ function linkTouchesSelection(
   );
 }
 
-function drawPlanBackground(ctx: CanvasRenderingContext2D, canvas: LiteCanvas): void {
-  const graph = canvas.graph;
-  if (!graph || !Array.isArray(graph._nodes)) return;
-
-  const mode = wirelessLinkMode();
-  if (mode === LINKS_NEVER) return;
-
-  const plan = livePlan(graph);
+function drawPlanBackground(ctx: CanvasRenderingContext2D, graph: CanvasGraph, mode: LinkMode, plan: WirelessPlan): void {
   if (plan.resolution.links.length === 0) return;
 
   const filterBySelection = mode === LINKS_SELECTED;
@@ -175,20 +172,10 @@ function drawPlanBackground(ctx: CanvasRenderingContext2D, canvas: LiteCanvas): 
   }
 }
 
-function drawPlanForeground(ctx: CanvasRenderingContext2D, canvas: LiteCanvas): void {
-  const graph = canvas.graph;
-  if (!graph || !Array.isArray(graph._nodes)) return;
-
-  const mode = wirelessLinkMode();
-  if (mode === LINKS_NEVER) return;
-  if (!wirelessLabelsShown()) return;
-
-  const plan = livePlan(graph);
+function drawPlanForeground(ctx: CanvasRenderingContext2D, graph: CanvasGraph, mode: LinkMode, plan: WirelessPlan): void {
   if (plan.resolution.links.length === 0) return;
 
   const filterBySelection = mode === LINKS_SELECTED;
-  const scale = canvas.ds?.scale ?? 1;
-  if (scale < LABEL_MIN_SCALE) return;
 
   const channelsByName = new Map((plan.channels as WirelessChannel[]).map((c) => [c.name, c]));
 
@@ -214,13 +201,35 @@ export function installWirelessOverlay(app: ComfyApp): void {
   }
   if ((canvas as { __filWirelessOverlay?: boolean }).__filWirelessOverlay) return;
 
+  const syncWidgets = createWirelessWidgetSync();
+  // Independent of link visibility and selection; idle canvases must unlock too.
+  const timer = setInterval(() => syncWidgets(app.graph as WirelessGraph | undefined), 250);
+  window.addEventListener("pagehide", () => {
+    clearInterval(timer);
+    syncWidgets(null);
+  }, { once: true });
+
+  let background: { graph: CanvasGraph; plan: WirelessPlan } | undefined;
   const previousBg = canvas.onDrawBackground;
   canvas.onDrawBackground = function (this: LGraphNode, ctx: CanvasRenderingContext2D, area: unknown) {
+    background = undefined;
     previousBg?.call(this, ctx, area);
     if (!wirelessEnabled()) return;
+    const graph = canvas.graph;
+    const mode = wirelessLinkMode();
+    if (!graph || !Array.isArray(graph._nodes) || mode === LINKS_NEVER) return;
     try {
       ctx.save();
-      drawPlanBackground(ctx, canvas);
+      const plan = livePlan(graph);
+      if ((canvas.ds?.scale ?? 1) >= LABEL_MIN_SCALE && wirelessLabelsShown()) {
+        const drawn = { graph, plan };
+        background = drawn;
+        // LiteGraph runs both passes synchronously, but can repaint only one.
+        queueMicrotask(() => {
+          if (background === drawn) background = undefined;
+        });
+      }
+      drawPlanBackground(ctx, graph, mode, plan);
     } catch (error) {
       console.warn(`${LOG_TAG} wireless: background overlay failed:`, error);
     } finally {
@@ -230,11 +239,17 @@ export function installWirelessOverlay(app: ComfyApp): void {
 
   const previousFg = canvas.onDrawForeground;
   canvas.onDrawForeground = function (this: LGraphNode, ctx: CanvasRenderingContext2D, area: unknown) {
+    const drawn = background;
+    background = undefined;
     previousFg?.call(this, ctx, area);
     if (!wirelessEnabled()) return;
+    const graph = canvas.graph;
+    const mode = wirelessLinkMode();
+    if (!graph || !Array.isArray(graph._nodes) || mode === LINKS_NEVER) return;
+    if ((canvas.ds?.scale ?? 1) < LABEL_MIN_SCALE || !wirelessLabelsShown()) return;
     try {
       ctx.save();
-      drawPlanForeground(ctx, canvas);
+      drawPlanForeground(ctx, graph, mode, livePlan(graph, drawn?.graph === graph ? drawn.plan : undefined));
     } catch (error) {
       console.warn(`${LOG_TAG} wireless: foreground overlay failed:`, error);
     } finally {

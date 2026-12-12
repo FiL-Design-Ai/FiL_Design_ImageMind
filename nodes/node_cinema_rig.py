@@ -34,7 +34,7 @@ from ..common.cinema_rig import (
     setup_mode_options,
     shot_framing_options,
 )
-from ..common.clean_output import clean_output
+from ..common.clean_output import OutputCleanConfig, clean_output
 from ..common.io_types import FilProviderConfig
 from ..common.models import ModelClient
 from ..common.processing import is_valid_model_name, normalize_model_name
@@ -44,17 +44,10 @@ logger = logging.getLogger(f"{BRAND}.CinemaRig")
 _model_client = ModelClient()
 
 _POLISH_SYSTEM_PROMPT = (
-    "You are an elite cinematographer and prompt engineer specializing in modern generative models "
-    "(Krea 2, FLUX.1, Z-Image, Qwen-Image, SDXL).\n"
-    "Your task is to rewrite the given camera-rig breakdown and scene description into one dense, cohesive, "
-    "highly vivid motion-picture shot prompt.\n\n"
-    "Optimization Rules for Krea 2 & Modern DiT Architecture:\n"
-    "1. PRESERVE ALL RIG FACTS: Keep camera body, lens model, focal length, aperture, camera angle, shot framing, "
-    "camera movement, lighting setup, optics filter, director style, color grade, and medium texture.\n"
-    "2. TACTILE PHYSICAL TRUTH: Focus on material weight, surface reflections, optical falloff, and Z-index spatial depth.\n"
-    "3. ZERO META-NOISE: Never use buzzwords like 'highly detailed', 'appears to be', '4K', 'masterpiece', or meta-descriptions.\n"
-    "4. SPATIAL STACKING: Describe foreground, midground subject, and background depth cleanly.\n"
-    "5. Output ONLY the final raw prompt text. Zero conversational filler, internal reasoning, monologue, or <think> tags."
+    "Copyedit the supplied visual treatment into one short sentence, up to 35 words. "
+    "Keep every visual cue in the input and keep the same level of specificity. "
+    "Leave unspecified light sources, colors, subjects and capture settings unspecified. "
+    "Return only the edited treatment."
 )
 
 
@@ -83,8 +76,8 @@ class FiLCinemaRig(io.ComfyNode):
                     default="",
                     multiline=True,
                     tooltip=(
-                        "What is happening in the frame. The rig wraps this scene without touching it. "
-                        "In Reshoot mode the scene is ignored — the reference image carries it."
+                        "Describe the scene for a new shot. Reshoot ignores this input and writes "
+                        "instructions for a downstream image editor."
                     ),
                 ),
                 io.Combo.Input(
@@ -92,8 +85,8 @@ class FiLCinemaRig(io.ComfyNode):
                     options=RIG_MODES,
                     default=MODE_ORIGINAL,
                     tooltip=(
-                        "Original Shot builds a new frame around the scene. Reshoot locks subject identity, "
-                        "pose, props and background of a reference image and only changes the camera treatment."
+                        "Original Shot builds a prompt around the scene. For Reshoot, send the reference "
+                        "image and rigged_prompt to your image-editing node."
                     ),
                 ),
                 io.Combo.Input(
@@ -101,8 +94,9 @@ class FiLCinemaRig(io.ComfyNode):
                     options=setup_mode_options(),
                     default=RIG_DEFAULTS["setup_mode"],
                     tooltip=(
-                        "Director Preset mode uses signature director visual styles and neutralizes manual hardware controls. "
-                        "Custom Hardware mode enables full manual control of all camera, lens, focal, aperture, and optics controls."
+                        "With a named style, Director Preset omits default camera, lens, focal length, "
+                        "aperture, movement and grade details. Custom Hardware includes them. "
+                        "Changed values apply in both modes."
                     ),
                 ),
                 io.Combo.Input(
@@ -174,15 +168,15 @@ class FiLCinemaRig(io.ComfyNode):
                 io.Boolean.Input(
                     "enable_grading",
                     default=True,
-                    tooltip="Apply the selected color grade. Off keeps the rig to hardware and medium only.",
+                    tooltip="Apply a separate color grade. The director style and medium can still describe color.",
                 ),
                 io.Combo.Input(
                     "polish_mode",
                     options=POLISH_MODES,
                     default=POLISH_DETERMINISTIC,
                     tooltip=(
-                        "Deterministic is pure string assembly — no API call. LLM Polish rewrites the assembled "
-                        "rig into fluent prose through the provider model."
+                        "Deterministic assembles the prompt locally. LLM Polish rewrites the style, light, "
+                        "and color. Scene text and reference instructions are inserted directly."
                     ),
                 ),
             ],
@@ -198,14 +192,9 @@ class FiLCinemaRig(io.ComfyNode):
         )
 
     @classmethod
-    def _polish(cls, config: Optional[dict[str, Any]], rigged_prompt: str) -> str:
-        """LLM rewrite of the assembled rig. Empty string on any failure.
-
-        A failed polish falls back to the deterministic text — unlike a failed
-        reference-image analysis nothing is lost, the rig is already complete —
-        so failures log and return empty instead of poisoning the output.
-        """
-        if not rigged_prompt:
+    def _polish(cls, config: Optional[dict[str, Any]], look: str) -> str:
+        """Return the rewritten look, or an empty string on failure."""
+        if not look:
             return ""
         config_is_dict = isinstance(config, dict) and bool(config.get("provider"))
         model = normalize_model_name(str(config.get("model", ""))) if config_is_dict else ""
@@ -218,18 +207,22 @@ class FiLCinemaRig(io.ComfyNode):
                 provider=provider,
                 model=model,
                 system_prompt=_POLISH_SYSTEM_PROMPT,
-                user_prompt=rigged_prompt,
+                user_prompt=look,
                 temperature=float(config.get("temperature", 0.7)),
                 rate_limit_ms=int(config.get("rate_limit_ms", 100)),
-            ).strip()
+                max_tokens=int(config.get("max_tokens") or 0),
+                timeout=int(config.get("timeout") or 0) or None,
+            )
+            if getattr(polished, "truncated", False):
+                logger.warning("[CinemaRig] LLM Polish was cut off — using the deterministic rig")
+                return ""
         except Exception as exc:
             logger.error("[CinemaRig] LLM Polish failed (%s) — using the deterministic rig", safe_provider_error(exc))
             return ""
-        # Provider Loader's unload switch: the polish is this node's only LLM
-        # call, so a local model may leave memory as soon as it has answered.
-        if bool(config.get("unload_llm", False)):
-            unload_local_model(provider, model)
-        return clean_output(polished).strip()
+        finally:
+            if bool(config.get("unload_llm", False)):
+                unload_local_model(provider, model)
+        return clean_output(polished, OutputCleanConfig(strip_non_latin=False))
 
     @classmethod
     def execute(
@@ -253,6 +246,7 @@ class FiLCinemaRig(io.ComfyNode):
         config: Optional[dict[str, Any]] = None,
         **_kwargs,
     ) -> io.NodeOutput:
+        polish = (lambda look: cls._polish(config, look)) if polish_mode == POLISH_LLM else None
         rigged_prompt, rig_overlay = assemble_rig(
             scene_prompt=scene_prompt,
             camera=camera,
@@ -269,12 +263,8 @@ class FiLCinemaRig(io.ComfyNode):
             enable_grading=bool(enable_grading),
             mode=mode,
             setup_mode=setup_mode,
+            polish=polish,
         )
-
-        if polish_mode == POLISH_LLM:
-            polished = cls._polish(config, rigged_prompt)
-            if polished:
-                rigged_prompt = polished
 
         return io.NodeOutput(rigged_prompt, rig_overlay)
 

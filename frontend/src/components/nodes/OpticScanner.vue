@@ -3,18 +3,46 @@
 import { computed, ref, watch } from "vue";
 import {
   FilChipGrid, FilChipList, FilSegmented, FilSection, FilButton,
-  FilSelect, FilSlider, FilTextArea, FilSeedRow,
+  FilSelect, FilSlider, FilTextArea, FilSeedRow, FilToggle,
 } from "@/components/widgets";
 import StyleBrowser, { type StyleSource } from "@/components/nodes/StyleBrowser.vue";
+import ScannerSceneMap from "@/components/widgets/opticScanner/ScannerSceneMap.vue";
+import type { SceneEffects, SceneOptions } from "@/components/widgets/opticScanner/useSceneConflicts";
 import { toast } from "@/stores/toastStore";
 import { NODE_CONTRACTS, type WidgetSpec } from "@/api/contracts";
-import type { FilNodeState } from "@/nodes2/filState";
+import type { ScannerState } from "@/nodes2/nodes/scanner";
 import { useI18n } from "@/composables/useI18n";
 import { clampSeed, findFilWidget, randomSeed } from "@/nodes2/util";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
 
-const props = defineProps<{ state: FilNodeState }>();
+const props = defineProps<{ state: ScannerState }>();
 const { t } = useI18n();
+
+const creativeLabels = computed<Record<string, string>>(() => ({
+  Auto: t("scn_creative_auto", "Auto"),
+  Exact: t("scn_creative_exact", "Exact"),
+  Develop: t("scn_creative_develop", "Develop"),
+  Reimagine: t("scn_creative_reimagine", "Reimagine"),
+}));
+const creativeTooltips = computed<Record<string, string>>(() => ({
+  Auto: t("tt_creative_freedom", "Choose how much the prompt may add. Auto uses Exact for an image or saved map and Develop for a text idea. Switching levels does not reread a saved map."),
+  Exact: t("scn_creative_exact_tt", "Use visible or stated details. Avoid inventing objects and actions."),
+  Develop: t("scn_creative_develop_tt", "Fill in unspecified visual details while keeping the scene and your instructions. A saved map adds subtle emphasis to depth or texture."),
+  Reimagine: t("scn_creative_reimagine_tt", "Try a bolder visual treatment while keeping the subject and your explicit instructions. A saved map emphasizes contrast."),
+}));
+const creativeFreedom = computed(() => String(getValue("creative_freedom", "Auto")));
+
+const warningLabels = computed<Record<string, string>>(() => ({
+  lettering: t("scn_prompt_check_lettering", "Missing exact lettering"),
+  count: t("scn_prompt_check_count", "Check the count"),
+  direction: t("scn_prompt_check_direction", "Check the direction"),
+  background: t("scn_prompt_check_background", "Check the background color"),
+  command: t("scn_prompt_check_command", "Possible editing command"),
+  conflict: t("scn_prompt_check_conflict", "Conflicting descriptions"),
+  truncated: t("scn_prompt_check_truncated", "The model’s reply was cut short"),
+  unresolved_edit: t("scn_prompt_check_unresolved_edit", "Edit the map manually and remove this command"),
+  missing_change: t("scn_prompt_check_missing_change", "Check the requested change"),
+}));
 
 const contract = NODE_CONTRACTS["FiLOpticScanner"];
 const widgets: WidgetSpec[] = [
@@ -50,6 +78,7 @@ const WIDGET_TOOLTIP_KEYS: Record<string, string> = {
   prompt: "tt_prompt",
   negative_prompt: "tt_neg_prompt",
   detail_level: "tt_detail",
+  creative_freedom: "tt_creative_freedom",
   language: "tt_lang",
   model_type: "tt_model_type",
   prompt_mode: "tt_prompt_mode",
@@ -109,6 +138,8 @@ const SHORT_FIELD_NAMES: Record<string, string> = {
 };
 
 function formatFieldLabel(w: WidgetSpec): string {
+  if (w.name === "creative_freedom") return "✨ " + t("scn_creative_freedom", "Creative freedom");
+  if (w.name === "detail_level") return "🔍 " + t("scn_detail_level", "Detail level");
   if (w.label) return w.label;
   const emoji = FIELD_EMOJIS[w.name] || "";
   const base = SHORT_FIELD_NAMES[w.name] ?? w.name
@@ -145,7 +176,7 @@ function isGrowable(name: string): boolean {
 // already moved over. The counter only arrives because scanner.ts installs
 // `installWidgetSocketSync` — without that, connecting a wire would leave the
 // field looking editable.
-const { setFieldEl, isLinked } = useWidgetSockets(props.state, SOCKET_FIELD_NAMES);
+const { setFieldEl, isLinked } = useWidgetSockets(props.state, [...SOCKET_FIELD_NAMES, "seed"]);
 
 function fieldTooltip(w: WidgetSpec): string {
   if (isLinked(w.name)) return t("scn_field_linked_tt", "Driven by the connected input — disconnect it to type here.");
@@ -255,7 +286,13 @@ function sectionOf(w: WidgetSpec): string {
 
 const grouped = computed(() => {
   const map: Record<string, WidgetSpec[]> = {};
-  for (const w of widgets) ((map[sectionOf(w)] ??= [])).push(w);
+  for (const w of widgets) {
+    if (w.section === "scene-map") continue;
+    const fields = map[sectionOf(w)] ??= [];
+    // Serialized last for compatibility, displayed alongside Detail.
+    if (w.name === "creative_freedom") fields.splice(fields.findIndex(f => f.name === "detail_level") + 1, 0, w);
+    else fields.push(w);
+  }
   const ordered: Record<string, WidgetSpec[]> = {};
   for (const key of SECTION_ORDER) if (map[key]) ordered[key] = map[key];
   for (const key of Object.keys(map)) if (!(key in ordered)) ordered[key] = map[key];
@@ -265,7 +302,7 @@ const grouped = computed(() => {
 /** Sections whose header carries a readout of what is selected inside. */
 const SECTION_SUMMARY_FIELDS: Record<string, string[]> = {
   agent: ["agent", "agent_focus", "model_type"],
-  output: ["detail_level", "language", "prompt_mode"],
+  output: ["detail_level", "creative_freedom", "language", "prompt_mode"],
 };
 
 /** `"⚪ None"` → `"None"`: the chips carry emojis, a one-line readout can't. */
@@ -284,6 +321,8 @@ function sectionSummary(section: string): string {
   return fields
     .map((name) => {
       const spec = widgets.find((w) => w.name === name);
+      if (spec && !isWidgetVisible(spec)) return "";
+      if (name === "creative_freedom") return creativeFreedom.value === "Auto" ? "" : creativeLabels.value[creativeFreedom.value];
       const fallback = spec?.default != null ? String(spec.default) : "";
       return stripLeadingEmoji(String(getValue(name, fallback)));
     })
@@ -298,6 +337,33 @@ function getValue(name: string, fallback: unknown = ""): unknown {
 }
 function setValue(name: string, v: unknown) { props.state.nodeState[name] = v; }
 
+type ScenePreview = { scene_map: string; scene_agent: string; scene_focus: string; creative_freedom?: string; scene_fragments: {field: string; text: string}[][]; scene_effects?: SceneEffects };
+const sceneMode = computed(() => getValue("scene_map_enabled") === true);
+const sceneValue = computed(() => String(getValue("scene_map")));
+const scenePrevious = computed(() => String(props.state.ui.sceneMapBeforeRead ?? ""));
+const sceneAgent = computed(() => stripLeadingEmoji(String(getValue("agent"))));
+const sceneFocus = computed(() => stripLeadingEmoji(String(getValue("agent_focus"))));
+const scenePreview = computed(() => {
+  const preview = props.state.ui.sceneMapPreview as ScenePreview | undefined;
+  return preview?.scene_map === sceneValue.value && preview.scene_agent === sceneAgent.value &&
+    preview.scene_focus === sceneFocus.value && (preview.creative_freedom ?? "Auto") === creativeFreedom.value
+    ? preview : undefined;
+});
+const sceneOptions = computed<SceneOptions | undefined>(() => {
+  // A linked input's queued value can differ from the hidden widget.
+  if ([...SOCKET_FIELD_NAMES, "seed"].some(isLinked)) return undefined;
+  const options: SceneOptions = { seed: seedValue.value, creative_freedom: creativeFreedom.value };
+  for (const name of ["model_type", "response_format", "detail_level", "photo_style", "art_style",
+    "nsfw_photo_style", "nsfw_art_style", ...SOCKET_FIELD_NAMES]) {
+    options[name] = String(getValue(name));
+  }
+  return options;
+});
+function readSceneMap() {
+  if (sceneValue.value && !sceneValue.value.startsWith("read:")) props.state.ui.sceneMapBeforeRead = sceneValue.value;
+  setValue("scene_map", "read:v3:" + crypto.randomUUID());
+}
+
 // Contract-driven visibility: a widget with `visible_when` renders only while
 // the named widget's value matches (`visible_when_value` may be a list). The
 // video shot parameters use it to appear solely for the Video / MiniMax H3
@@ -305,6 +371,7 @@ function setValue(name: string, v: unknown) { props.state.nodeState[name] = v; }
 // them. The backend applies the same gate before injecting anything, so a
 // hidden value can never leak into a non-video run.
 function isWidgetVisible(w: WidgetSpec): boolean {
+  if (w.name === "prompt_mode" && sceneMode.value) return false;
   if (!w.visible_when) return true;
   const current = getValue(w.visible_when, "");
   const expected = w.visible_when_value;
@@ -319,6 +386,7 @@ function isWidgetVisible(w: WidgetSpec): boolean {
 const VIDEO_DURATION_RANGES: Record<string, [number, number]> = {
   "Video": [2, 20],
   "MiniMax H3": [4, 15],
+  "Timeline (H3)": [4, 15],
 };
 function videoDurationBounds(): { min: number; max: number } {
   const range = VIDEO_DURATION_RANGES[String(getValue("model_type", "Auto/None"))];
@@ -404,14 +472,14 @@ watch(seedMode, (mode) => {
 }, { immediate: true });
 
 function setRandomSeed() {
+  // Core draws the next value *after* queueing. Don't send the previous
+  // fixed value on the first random run.
+  seedValue.value = Math.max(0, randomSeed(seedWidget()));
   seedMode.value = "random";
 }
 function useLastSeed() {
-  // After a random queue the last value core drew lives on the native seed
-  // widget; fall back to lastRunSeed for older saved state.
-  const w = seedWidget();
-  const last = w && Number.isFinite(Number(w.value)) ? Number(w.value) : props.state.lastRunSeed;
-  if (last == null || !Number.isFinite(last)) {
+  const last = props.state.lastRunSeed;
+  if (last == null || !Number.isSafeInteger(last) || last < 0) {
     toast.warning(t("sd_no_last_seed", "No last-run seed recorded yet"));
     return;
   }
@@ -427,6 +495,21 @@ function newFixedSeed() {
 
 <template>
   <div class="fil-scanner-root">
+    <aside v-if="state.promptWarnings?.length" class="prompt-check" role="status">
+      <strong>{{ t("scn_prompt_check_title", "Check the last prompt") }}</strong>
+      <ul>
+        <li v-for="(issue, i) in state.promptWarnings" :key="i">
+          <span>{{ t("scn_prompt_check_frame", "Frame") }} {{ issue.frame }} · {{ warningLabels[issue.code] ?? issue.code }}</span>
+          <div v-if="issue.detail" dir="auto">{{ issue.detail }}</div>
+        </li>
+      </ul>
+    </aside>
+    <FilToggle :model-value="sceneMode ? 'ON' : 'OFF'" :label="t('scn_scene_map_toggle', 'Scene Map')"
+      :title="t('scn_map_settings', 'Read in English with Gemini from Provider Loader or with a connected local vision CLIP.')"
+      @update:model-value="setValue('scene_map_enabled', $event === 'ON')" />
+    <ScannerSceneMap v-if="sceneMode" :value="sceneValue" :previous="scenePrevious" :fragments="scenePreview?.scene_fragments ?? []"
+      :agent="sceneAgent" :focus="sceneFocus" :options="sceneOptions" :queued-effects="scenePreview?.scene_effects"
+      @change="setValue('scene_map', $event)" @read="readSceneMap" @restore="setValue('scene_map', scenePrevious)" />
     <template v-for="(specs, section) in grouped" :key="section">
       <div v-if="section !== 'styles'" class="fil-section-block"
         :class="{ 'is-growable': section === 'prompt' }">
@@ -496,6 +579,12 @@ function newFixedSeed() {
             <template v-else-if="w.kind === 'chip_grid'">
               <div class="fil-w-sublabel">{{ formatFieldLabel(w) }}</div>
               <FilChipGrid
+                v-if="w.name === 'creative_freedom'"
+                :options="w.values || []" :model-value="creativeFreedom" :aria-label="formatFieldLabel(w)"
+                :option-labels="creativeLabels" :tooltips="creativeTooltips"
+                style="grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(max-content, 1.4fr)"
+                @update:model-value="(v: string) => setValue(w.name, v)" />
+              <FilChipGrid v-else
                 :options="w.values || []" :model-value="String(getValue(w.name, ''))"
                 :columns="w.columns ?? 3" @update:model-value="(v: string) => setValue(w.name, v)" />
             </template>
@@ -520,10 +609,11 @@ function newFixedSeed() {
 
 
     <FilSeedRow
-      :display="seedDisplay"
+      :disabled="isLinked('seed')"
+      :display="isLinked('seed') ? '🔗' : seedDisplay"
       :mode="seedMode"
       :field-aria-label="t('sd_aria_seed_value', 'Seed value')"
-      :field-title="seedMode === 'fixed' ? t('scn_seed_locked', 'Locked seed') : t('scn_seed_auto_random', 'Auto-random — a new seed is generated each run')"
+      :field-title="isLinked('seed') ? t('fld_linked_tt', 'Driven by the connected input — disconnect it to edit here.') : seedMode === 'fixed' ? t('scn_seed_locked', 'Locked seed') : t('scn_seed_auto_random', 'Auto-random — a new seed is generated each run')"
       :labels="{
         random: t('scn_seed_random', 'Random'),
         useLast: t('scn_seed_use_last', 'Use last'),
@@ -558,6 +648,17 @@ function newFixedSeed() {
   height: 100%;
 }
 .fil-section-block { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.prompt-check {
+  flex: none; padding: 6px 9px; border-left: 2px solid #ffbf63; border-radius: 6px;
+  background: #201a15; color: #fbf1e4; font-size: 12px; line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.prompt-check strong { color: #ffbf63; }
+.prompt-check ul {
+  max-height: 9em; overflow-y: auto; margin: 3px 0 0; padding: 0; list-style: none;
+}
+.prompt-check li + li { margin-top: 4px; }
+.prompt-check li div { color: #dac8b7; white-space: pre-wrap; user-select: text; }
 /* The prompt section and its two textareas share the node's spare height. */
 .fil-section-block.is-growable { flex: 1 1 auto; min-height: 0; }
 .fil-w-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

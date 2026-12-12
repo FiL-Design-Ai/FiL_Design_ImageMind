@@ -98,6 +98,7 @@ export interface WirelessNode {
 }
 
 export interface WirelessGraph {
+  id?: NodeId;
   /** LiteGraph's own flat node list for *this* graph only — a subgraph's nodes live in a separate `WirelessGraph`. */
   _nodes?: WirelessNode[];
   links?: Record<number, WirelessLink | undefined>;
@@ -134,6 +135,8 @@ export interface WirelessGraph {
  */
 export interface WirelessSubscriptions {
   subs?: Record<string, string>;
+  /** Source of each explicit subscription. null means a legacy name could not be resolved safely. */
+  sources?: Record<string, string | null>;
   blocked?: Record<string, string[]>;
 }
 
@@ -143,6 +146,9 @@ export interface WirelessChannel {
   /** Which input of that node — one transmitter carries one channel per wired input. */
   slotIndex: number;
   name: string;
+  sourceKey?: string;
+  /** Display name under the old numbering rules, used only to migrate saved subscriptions. */
+  legacyName?: string;
   type: string;
   origin_id: NodeId;
   origin_slot: number;

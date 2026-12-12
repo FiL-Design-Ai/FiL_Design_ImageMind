@@ -34,6 +34,7 @@ function makeNode(modelList: string): { widgets: FakeWidget[]; inputs: [] } {
     widgets: [
       { name: "model_list", value: modelList },
       { name: "source_mode", value: "Checkpoints" },
+      { name: "reset_token", value: "" },
     ],
     inputs: [],
   };
@@ -56,6 +57,23 @@ function widgetValue(node: { widgets: FakeWidget[] }, name: string): unknown {
 describe("ModelCyclerPanel.vue", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+  });
+
+  it("previews the selected model by hovering over its closed picker", async () => {
+    const list = "modelA.safetensors";
+    const wrapper = mount(ModelCyclerPanel, { props: { state: makeState(makeNode(list), list) as never } });
+    try {
+      await nextTick();
+      const trigger = wrapper.get(".fil-cycler-row .fil-combo-trigger");
+      await trigger.trigger("mouseenter");
+      const preview = document.querySelector(".fil-combo-hover-img");
+      expect(trigger.attributes("aria-expanded")).toBe("false");
+      expect(preview?.getAttribute("src")).toContain("/model_preview/checkpoints?path=modelA.safetensors");
+      await trigger.trigger("mouseleave");
+      expect(document.querySelector(".fil-combo-hover-img")).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it("comments out a row the user switches off, in the state and on the widget", async () => {
@@ -88,6 +106,21 @@ describe("ModelCyclerPanel.vue", () => {
     await nextTick();
 
     expect(wrapper.find(".fil-cycler-queue-btn").text()).toContain("(1)");
+  });
+
+  it("disables Run All for an explicitly cleared queue and resets without queueing", async () => {
+    const list = "modelA.safetensors";
+    const node = makeNode(list);
+    const state = makeState(node, list);
+    const wrapper = mount(ModelCyclerPanel, { props: { state: state as never } });
+    await wrapper.find(".fil-cycler-reset-btn").trigger("click");
+    const first = widgetValue(node, "reset_token");
+    expect(first).toBeTruthy();
+    await wrapper.find(".fil-cycler-reset-btn").trigger("click");
+    expect(widgetValue(node, "reset_token")).not.toBe(first);
+    await wrapper.find('[title="Remove every model from the queue"]').trigger("click");
+    expect(widgetValue(node, "model_list")).toBe("#");
+    expect(wrapper.find(".fil-cycler-queue-btn").attributes("disabled")).toBeDefined();
   });
 
   it("shows which model the last run used, once the node reports it", async () => {
@@ -206,7 +239,7 @@ describe("ModelCyclerPanel.vue", () => {
       .findAll(".fil-row-menu button")
       .map((b) => b.text())
       .join(" ");
-    for (const wanted of ["More info", "Move up", "Move down", "Duplicate", "Disable", "Remove"]) {
+    for (const wanted of ["Model information", "Move up", "Move down", "Duplicate", "Disable", "Remove"]) {
       expect(labels, `"${wanted}" is missing from the row menu`).toContain(wanted);
     }
 

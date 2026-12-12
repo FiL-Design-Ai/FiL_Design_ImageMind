@@ -27,6 +27,8 @@ interface LoraItem {
   enabled: boolean;
   sm: number;
   sc: number;
+  invalidSm?: string;
+  invalidSc?: string;
   /**
    * Show the two weights apart. Panel state only — the saved line already says
    * it by carrying two different numbers, so nothing extra is written out.
@@ -183,24 +185,17 @@ function parseLoraList(raw: string): LoraItem[] {
   return lines.map((line, idx) => {
     const isEnabled = !line.startsWith("#");
     let clean = line.replace(/^#\s*/, "");
-    const parts = clean.split(":");
-    const name = parts[0].trim();
-    let sm = globalSm.value;
-    let sc = globalSc.value;
-
-    if (parts.length >= 2) {
-      const parsedSm = float(parts[1]);
-      if (!isNaN(parsedSm)) {
-        sm = parsedSm;
-        sc = parsedSm;
-      }
+    if (clean.startsWith("<lora:") && clean.endsWith(">")) {
+      clean = clean.slice(6, -1);
     }
-    if (parts.length >= 3) {
-      const parsedSc = float(parts[2]);
-      if (!isNaN(parsedSc)) {
-        sc = parsedSc;
-      }
-    }
+    const [name, modelText, ...clipParts] = clean.split(":").map((part) => part.trim());
+    const clipText = clipParts.length ? clipParts.join(":") : undefined;
+    const parsedSm = parseWeight(modelText);
+    const parsedSc = parseWeight(clipText);
+    const sm = parsedSm ?? globalSm.value;
+    const sc = parsedSc ?? (modelText !== undefined ? sm : globalSc.value);
+    const invalidSm = parsedSm === undefined ? modelText : undefined;
+    const invalidSc = parsedSc === undefined ? clipText : undefined;
 
     return {
       id: `item_${idx}_${Date.now()}`,
@@ -208,16 +203,29 @@ function parseLoraList(raw: string): LoraItem[] {
       enabled: isEnabled,
       sm,
       sc,
-      // A row saved with two different numbers opens showing both, so the
-      // second one is never hidden behind a control the user has to find.
-      split: sm !== sc,
+      invalidSm,
+      invalidSc,
+      // Keep separately supplied weights visible if either needs correcting.
+      split: sm !== sc || (clipText !== undefined && (invalidSm !== undefined || invalidSc !== undefined)),
     };
   });
 }
 
-function float(val: string): number {
-  const n = parseFloat(val);
-  return isNaN(n) ? 1.0 : n;
+function parseWeight(literal: string | undefined): number | undefined {
+  if (literal === undefined || !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(literal)) {
+    return undefined;
+  }
+  const weight = Number(literal);
+  return Number.isFinite(weight) ? weight : undefined;
+}
+
+function formatWeight(weight: number): string {
+  const fixed = weight.toFixed(2);
+  return Number(fixed) === weight ? fixed : String(weight);
+}
+
+function weightTitle(label: string, invalid: string | undefined): string {
+  return invalid === undefined ? label : `${label}: invalid weight ${JSON.stringify(invalid)}`;
 }
 
 /**
@@ -230,7 +238,9 @@ function syncToNodeState() {
   const serialized = loraItems.value
     .filter((item) => item.name.trim())
     .map((item) => {
-      const entry = `${item.name}:${item.sm.toFixed(2)}:${item.sc.toFixed(2)}`;
+      const sm = item.invalidSm ?? formatWeight(item.sm);
+      const sc = item.invalidSc ?? formatWeight(item.sc);
+      const entry = `${item.name}:${sm}:${sc}`;
       return item.enabled ? entry : `# ${entry}`;
     })
     .join("\n");
@@ -346,6 +356,8 @@ function resetAllWeights() {
   for (const item of loraItems.value) {
     item.sm = 1.0;
     item.sc = 1.0;
+    delete item.invalidSm;
+    delete item.invalidSc;
   }
   syncToNodeState();
 }
@@ -567,10 +579,11 @@ function updateItemName(index: number, name: string) {
 }
 
 function updateItemSm(index: number, val: number) {
-  if (loraItems.value[index]) {
-    loraItems.value[index].sm = val;
-    syncToNodeState();
-  }
+  const item = loraItems.value[index];
+  if (!item) return;
+  item.sm = val;
+  delete item.invalidSm;
+  syncToNodeState();
 }
 
 /** The single weight: moves both, which is what the two sliders almost always held. */
@@ -579,6 +592,8 @@ function updateItemWeight(index: number, val: number) {
   if (!item) return;
   item.sm = val;
   item.sc = val;
+  delete item.invalidSm;
+  delete item.invalidSc;
   syncToNodeState();
 }
 
@@ -590,6 +605,7 @@ function toggleItemSplit(index: number) {
   // would keep applying a CLIP strength no longer shown anywhere.
   if (!item.split) {
     item.sc = item.sm;
+    delete item.invalidSc;
     syncToNodeState();
   }
 }
@@ -603,10 +619,11 @@ function updateItemPrimary(index: number, val: number) {
 }
 
 function updateItemSc(index: number, val: number) {
-  if (loraItems.value[index]) {
-    loraItems.value[index].sc = val;
-    syncToNodeState();
-  }
+  const item = loraItems.value[index];
+  if (!item) return;
+  item.sc = val;
+  delete item.invalidSc;
+  syncToNodeState();
 }
 
 function toggleItemEnabled(index: number, enabled: boolean) {
@@ -821,6 +838,7 @@ function onComboClose(index: number) {
               :trigger-label="displayNames[originalIndex]"
               :title="item.name"
               browse-folders
+              preview-selected-on-hover
               preview-mode="loras"
               placeholder="Select LoRA..."
               @close="onComboClose(originalIndex)"
@@ -831,17 +849,21 @@ function onComboClose(index: number) {
           <!-- Wrapped: a label-less FilNumberInput is `display: contents`, so
                without a box of its own its arrows become flex items of this
                row and push the name to nothing. -->
-          <div v-if="item.enabled && item.name.trim()" class="fil-weight-cell">
+          <div
+            v-if="item.enabled && item.name.trim()"
+            class="fil-weight-cell"
+            :class="{ 'has-invalid-weight': item.invalidSm !== undefined }"
+          >
             <FilSlider
-            :model-value="item.sm"
-            :min="STRENGTH.min"
-            :max="STRENGTH.max"
-            :step="STRENGTH.step"
-            :title="item.split ? 'Model strength' : 'Strength applied to both Model and CLIP'"
-            aria-label="Strength"
-            @mousedown.stop
-            @pointerdown.stop
-            @update:model-value="(v: number) => updateItemPrimary(originalIndex, v)"
+              :model-value="item.sm"
+              :min="STRENGTH.min"
+              :max="STRENGTH.max"
+              :step="STRENGTH.step"
+              :title="weightTitle(item.split ? 'Model strength' : 'Strength applied to both Model and CLIP', item.invalidSm)"
+              aria-label="Strength"
+              @mousedown.stop
+              @pointerdown.stop
+              @update:model-value="(v: number) => updateItemPrimary(originalIndex, v)"
             />
           </div>
 
@@ -859,16 +881,19 @@ function onComboClose(index: number) {
           @mousedown.stop
           @pointerdown.stop
         >
-          <div class="fil-weight-cell fil-weight-cell-clip">
+          <div
+            class="fil-weight-cell fil-weight-cell-clip"
+            :class="{ 'has-invalid-weight': item.invalidSc !== undefined }"
+          >
             <FilSlider
-            :model-value="item.sc"
-            :min="STRENGTH.min"
-            :max="STRENGTH.max"
-            :step="STRENGTH.step"
-            label="CLIP"
-            inline-label
-            title="CLIP strength"
-            @update:model-value="(v: number) => updateItemSc(originalIndex, v)"
+              :model-value="item.sc"
+              :min="STRENGTH.min"
+              :max="STRENGTH.max"
+              :step="STRENGTH.step"
+              label="CLIP"
+              inline-label
+              :title="weightTitle('CLIP strength', item.invalidSc)"
+              @update:model-value="(v: number) => updateItemSc(originalIndex, v)"
             />
           </div>
         </div>
@@ -1496,7 +1521,12 @@ function onComboClose(index: number) {
 
 /* Lined up under the Model field, past the toggle that follows it. */
 .fil-weight-cell-clip {
+  width: 124px;
   margin-right: 42px;
+}
+
+.fil-weight-cell.has-invalid-weight :deep(.fil-w-num-wrap) {
+  border-color: var(--fil-warning, #f59e0b);
 }
 
 /* One type size and one control height across the strip. Pixaroma's node reads

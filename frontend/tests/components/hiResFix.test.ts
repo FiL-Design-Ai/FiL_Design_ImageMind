@@ -41,6 +41,22 @@ describe("HiResFix.vue upscale type", () => {
     expect(wrapper.text()).not.toContain("Pixel upscaler");
   });
 
+  it("preserves zero fields and restored denoise when the saved mode changes", async () => {
+    const state = makeState({ nodeState: { upscale_type: "latent", denoise: 0, iterations: 0 } });
+    const wrapper = mount(HiResFixVue, { props: { state: state as never } });
+    const denoise = () => wrapper.get<HTMLInputElement>('input[aria-label*="Denoise"]').element.value;
+    const iterations = () => wrapper.get<HTMLInputElement>(".fil-iterations-row input").element.value;
+
+    expect(denoise()).toBe("0");
+    expect(iterations()).toBe("0");
+
+    Object.assign(state.nodeState, { upscale_type: "both", denoise: 0.18 });
+    await nextTick();
+    expect(denoise()).toBe("0.18");
+    expect(iterations()).toBe("0");
+    expect(state.nodeState.denoise).toBe(0.18);
+  });
+
   it("switches to the pixel upscaler when upscale type is 'pixel'", async () => {
     const wrapper = mount(HiResFixVue, { props: { state: makeState() as never } });
     await segmentedOption(wrapper, "Upscale type", "pixel").trigger("click");

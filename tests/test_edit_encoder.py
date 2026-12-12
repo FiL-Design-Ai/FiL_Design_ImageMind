@@ -71,6 +71,19 @@ def test_schema_identity():
     assert schema.category.startswith("🎨 FiL Design/")
 
 
+def test_widget_contract_matches_schema_requirements_and_resolution_limits():
+    from FiL_Design_ImageMind.common.contracts.nodes.edit_encoder import CONTRACT
+
+    schema_inputs = {field.id: field for field in FiLEditEncoder.GET_SCHEMA().inputs}
+    for spec in CONTRACT.inputs.required:
+        assert not schema_inputs[spec.name].optional, spec.name
+    for spec in CONTRACT.inputs.optional:
+        field = schema_inputs[spec.name]
+        assert field.optional, spec.name
+        if spec.name in {"vision_megapixels", "latent_megapixels"}:
+            assert (spec.min, spec.max, spec.step) == (field.min, field.max, field.step)
+
+
 def test_no_images_is_plain_text_conditioning():
     _, _, result = _execute()
     conditioning = result.args[0]
@@ -1181,6 +1194,9 @@ def test_a_card_that_did_nothing_says_so_on_itself():
     notes = result.ui["fil_edit_encoder"][0]["notes"]
     assert len(notes) == 1
     assert "never shows the references to the text encoder" in notes[0]
+    assert "treatment, strength and sampling window are inactive" in notes[0]
+    assert "role was included as text" in notes[0]
+    assert "the reference roles went into the instruction" in _summary_of(result)
 
 
 def test_a_card_that_landed_carries_no_note():
@@ -1392,6 +1408,31 @@ def test_a_mask_encodes_the_reference_even_in_vision_mode():
     assert _latent_of(result)["samples"] is vae.latents[0]
 
 
+def test_mask_and_latent_preview_take_the_same_center_crop_as_flux2_vae():
+    from comfy.sd import VAE
+
+    class CroppingVae(_FakeVae):
+        crop_input = True
+        output_channels = 3
+        vae_encode_crop_pixels = VAE.vae_encode_crop_pixels
+
+        def spacial_compression_encode(self):
+            return 16
+
+    image = torch.rand(1, 376, 520, 3)
+    mask = torch.zeros(1, 376, 520)
+    mask[:, 36:108, :12] = 1
+    vae = CroppingVae()
+    _, _, result = _execute(
+        vae=vae, reference_mode="latents", images={"image1": image}, mask=mask
+    )
+
+    torch.testing.assert_close(vae.encoded[0], image[:, 4:372, 4:516])
+    torch.testing.assert_close(result.args[2], vae.encoded[0])
+    torch.testing.assert_close(_latent_of(result)["noise_mask"], mask[:, None, 4:372, 4:516])
+    assert "reference 1 at 512x368" in _summary_of(result)
+
+
 def test_the_mask_takes_the_first_reference_not_the_last():
     vae = _FakeVae()
     _, _, result = _execute(clip=_VisionClip(), vae=vae, reference_mode="latents",
@@ -1435,6 +1476,19 @@ def test_the_summary_quotes_what_was_actually_sent():
     assert "Sent to the encoder:" in text
     # Exactly what the tokenizer saw, blocks and all.
     assert clip.prompts[0] in text
+
+
+def test_system_prompt_braces_are_literal_in_the_tokenizer_template():
+    clip = _VisionClip()
+    system_prompt = 'Preserve {texture} and the literal marker {{keep}}.'
+    prompt = "Change the scarf to {blue}."
+    _execute(
+        clip=clip, prompt=prompt, system_prompt=system_prompt, reference_mode="vision",
+        images={"image1": torch.rand(1, 64, 64, 3)},
+    )
+    rendered = clip.templates[0].format(clip.prompts[0])
+    assert f"<|im_start|>system\n{system_prompt}<|im_end|>" in rendered
+    assert prompt in rendered
 
 
 def test_the_quoted_text_includes_the_vision_blocks_when_a_role_is_sent():

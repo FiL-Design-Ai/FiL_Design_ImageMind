@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import os
 import tempfile
+from types import SimpleNamespace
 
+import pytest
 from executor_harness import as_the_executor_calls_it, executor_call
 
+from FiL_Design_ImageMind.nodes import node_lora_loader
 from FiL_Design_ImageMind.nodes.node_lora_loader import (
     FiLLoraLoader,
     _clean_lora_name,
@@ -33,6 +36,51 @@ def test_parse_lora_line_disabled():
     assert spec.enabled is False
     assert spec.strength_model == 0.8
     assert spec.strength_clip == 0.5
+
+
+@pytest.mark.parametrize("weights", ["0.5:nan", "0.5:typo", "0.5:", ":0.5", "0.5:inf", "1e999", "0.5:0.6:0.7"])
+def test_invalid_row_is_rejected_or_skipped_without_loading(weights, monkeypatch):
+    def must_not_load(*_args):
+        pytest.fail("A malformed LoRA row reached the loader")
+
+    monkeypatch.setattr(node_lora_loader, "_apply_single_lora", must_not_load)
+    line = f"broken.safetensors:{weights}"
+    with pytest.raises(ValueError, match="broken.safetensors"):
+        FiLLoraLoader.execute(model="original", lora_list=line, skip_on_error=False)
+
+    result = FiLLoraLoader.execute(model="original", lora_list=line)
+    assert result.result == ("original", None, "", "LoRA Stack: Bypass (None)")
+
+
+def test_reports_only_new_nonzero_patches(monkeypatch):
+    from nodes import LoraLoader
+
+    original_model = SimpleNamespace(patches_uuid=1, object_patches={})
+    original_clip = SimpleNamespace(patcher=SimpleNamespace(patches_uuid=5, object_patches={}))
+    next_clip = SimpleNamespace(patcher=SimpleNamespace(patches_uuid=6, object_patches={}))
+    calls = []
+
+    def load(_self, model, clip, name, sm, sc):
+        calls.append((model, clip, name, sm, sc))
+        if name == "incompatible.safetensors":
+            return SimpleNamespace(**vars(model)), clip
+        return model, next_clip
+
+    monkeypatch.setattr(LoraLoader, "load_lora", load)
+    monkeypatch.setattr(node_lora_loader, "_extract_trigger_words", lambda name: name.split(".")[0])
+    out = FiLLoraLoader.execute(
+        model=original_model,
+        clip=original_clip,
+        lora_list="incompatible.safetensors:1:0\nzero.safetensors:0:0\nactual.safetensors:0:-2.5e-1",
+    )
+    assert out[0] is original_model
+    assert out[1] is next_clip
+    assert out[2] == "actual"
+    assert out[3] == "LoRA Stack [1]: actual (M:0.00, C:-0.25)"
+    assert calls == [
+        (original_model, None, "incompatible.safetensors", 1.0, 0.0),
+        (None, original_clip, "actual.safetensors", 0.0, -0.25),
+    ]
 
 
 def test_clean_lora_name():

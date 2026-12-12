@@ -9,11 +9,13 @@ import type { ComfyNodeData, LGraphNodeType } from "@/types/comfy";
 import { seedNode } from "@/nodes2/nodes/seed";
 import { providerNode } from "@/nodes2/nodes/provider";
 import { scannerNode } from "@/nodes2/nodes/scanner";
+import { photoReconstructionNode } from "@/nodes2/nodes/photo_reconstruction";
 import { cleanerNode } from "@/nodes2/nodes/cleaner";
 import { upscaleNode } from "@/nodes2/nodes/upscale";
 import { upscaleSimpleNode } from "@/nodes2/nodes/upscale_simple";
 import { tileAssemblyNode } from "@/nodes2/nodes/tile_assembly";
 import { ksamplerNode } from "@/nodes2/nodes/ksampler";
+import { twoStageSamplerNode } from "@/nodes2/nodes/two_stage_sampler";
 import { hiresfixNode } from "@/nodes2/nodes/hiresfix";
 import { noiseControlNode } from "@/nodes2/nodes/noise_control";
 import { decomposerNode } from "@/nodes2/nodes/decomposer";
@@ -29,9 +31,12 @@ import { editEncoderNode } from "@/nodes2/nodes/edit_encoder";
 import { promptDirectorNode } from "@/nodes2/nodes/prompt_director";
 import { prompterNode } from "@/nodes2/nodes/prompter";
 import { showAnyNode } from "@/nodes2/nodes/show_any";
+import { pauseNode } from "@/nodes2/nodes/pause";
 import { krea2TiledDiffusionNode } from "@/nodes2/nodes/krea2_tiled_diffusion";
 import { latentUpscaleProNode } from "@/nodes2/nodes/latent_upscale_pro";
 import { loraPrompterNode } from "@/nodes2/nodes/lora_prompter";
+import { ultimateUpscaleNode } from "@/nodes2/nodes/ultimate_upscale";
+import { modelResolutionNode } from "@/nodes2/nodes/model_resolution";
 
 export interface NodeModule {
   id: string;
@@ -42,11 +47,13 @@ const modules: NodeModule[] = [
   seedNode,
   providerNode,
   scannerNode,
+  photoReconstructionNode,
   cleanerNode,
   upscaleNode,
   upscaleSimpleNode,
   tileAssemblyNode,
   ksamplerNode,
+  twoStageSamplerNode,
   hiresfixNode,
   noiseControlNode,
   decomposerNode,
@@ -62,9 +69,12 @@ const modules: NodeModule[] = [
   promptDirectorNode,
   prompterNode,
   showAnyNode,
+  pauseNode,
   krea2TiledDiffusionNode,
   latentUpscaleProNode,
   loraPrompterNode,
+  ultimateUpscaleNode,
+  modelResolutionNode,
 ];
 
 export const NODE_MODULES: Record<string, NodeModule> = Object.fromEntries(

@@ -21,7 +21,7 @@ from ..common.io_types import FilProviderConfig
 from ..common.models import ModelClient
 from ..common.processing import ImageProcessor, is_valid_model_name, normalize_model_name
 from ..common.provider_runtime import safe_provider_error, unload_local_model
-from ..common.validation import numeric_range_error
+from ..common.validation import validate_provider_inputs
 
 logger = logging.getLogger(f"{BRAND}.Decomposer")
 
@@ -131,25 +131,7 @@ class FiLImageDecomposer(io.ComfyNode):
 
     @classmethod
     def validate_inputs(cls, config=None, **kwargs):
-        # First, and regardless of `config`: taking `**kwargs` here switches off
-        # ComfyUI's own min/max check for every input on this node, so the range
-        # the schema declares is only enforced if we do it (common/validation.py).
-        out_of_range = numeric_range_error(cls, kwargs)
-        if out_of_range:
-            return out_of_range
-        if config is None:
-            return True
-        if not isinstance(config, dict):
-            return "Config must be a dict from Provider Loader."
-        if "provider" not in config or "model" not in config:
-            return "Config is missing 'provider' or 'model'. Connect a Provider Loader."
-        provider = config.get("provider", "")
-        model = config.get("model", "")
-        if not provider or not isinstance(provider, str):
-            return "Invalid provider in config."
-        if not is_valid_model_name(model):
-            return f"Invalid or placeholder model ('{model}') in config. Please select a valid model in Provider Loader."
-        return True
+        return validate_provider_inputs(cls, config, kwargs)
 
     @classmethod
     def execute(
@@ -213,12 +195,9 @@ class FiLImageDecomposer(io.ComfyNode):
         except Exception as exc:
             err = safe_provider_error(exc)
             return io.NodeOutput(f"⚠️ Ошибка генерации ({provider}/{model}): {err}", "", "", "", "")
-
-        # Provider Loader's unload switch — the generation above is the only
-        # LLM call this node makes, so the local model can leave memory
-        # before the image generation stage starts.
-        if bool(config.get("unload_llm", False)):
-            unload_local_model(provider, model)
+        finally:
+            if bool(config.get("unload_llm", False)):
+                unload_local_model(provider, model)
 
         cleaned_raw = strip_thinking(result_raw)
         parsed = _parse_decomposition_json(cleaned_raw)

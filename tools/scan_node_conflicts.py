@@ -1,9 +1,8 @@
 """Scan every installed custom_nodes pack for duplicate node registrations.
 
 Two custom-node packs that register the same identifier collide: ComfyUI keeps
-only the one loaded last, silently breaking the other. This offline scanner walks
-the whole ``custom_nodes`` tree and reports every id claimed by more than one pack,
-plus any pack that reuses one of our own FiL ids.
+only one implementation. This offline scanner uses ImageMind's release gate
+for its registered IDs and inspects other packs' sources for potential conflicts.
 
 Usage (from the ComfyUI embedded interpreter or any Python 3.10+):
 
@@ -14,6 +13,7 @@ Exit code is non-zero when a conflict involving this pack is found.
 from __future__ import annotations
 
 import ast
+import runpy
 import warnings
 from collections import defaultdict
 from pathlib import Path
@@ -26,15 +26,10 @@ CUSTOM_NODES_ROOT = PACKAGE_ROOT.parent
 OUR_PACK = PACKAGE_ROOT.name
 
 def _our_ids() -> set[str]:
-    """Our own node ids, read from our own sources.
-
-    Conflict detection never used this — it matches on the pack directory name,
-    so every id we register has always been covered. The list only feeds the
-    "none of our N ids collide" line, and a hand-kept copy drifted: it still
-    said 13 on 2026-07-29, two releases after FiLSignalSwitch and
-    FiLDatasetForge shipped. A count that reports fewer nodes than exist reads
-    like a gap in the scan, which is worse than no count at all.
-    """
+    """Read the release gate without importing ComfyUI or another node pack."""
+    gate = runpy.run_path(str(PACKAGE_ROOT / "common" / "release_gate.py"))
+    if not gate["release_all_enabled"]():
+        return set(gate["RELEASE_NODES"])
     ids: set[str] = set()
     for py in (PACKAGE_ROOT / "nodes").glob("*.py"):
         ids |= _ids_in_source(py.read_text(encoding="utf-8", errors="ignore"))
@@ -65,10 +60,12 @@ def _ids_in_source(source: str) -> set[str]:
 
 
 def scan() -> dict[str, set[str]]:
-    """Map node_id -> set of pack names that register it."""
+    """Map node IDs to the release owner and potential foreign owners."""
     owners: dict[str, set[str]] = defaultdict(set)
+    for node_id in _our_ids():
+        owners[node_id].add(OUR_PACK)
     for pack in sorted(CUSTOM_NODES_ROOT.iterdir()):
-        if not pack.is_dir() or pack.name.startswith((".", "__")) or "worktree" in pack.name.lower():
+        if pack.name == OUR_PACK or not pack.is_dir() or pack.name.startswith((".", "__")) or "worktree" in pack.name.lower():
             continue
         for py in pack.rglob("*.py"):
             if any(part in {"__pycache__", ".git", "node_modules"} for part in py.parts):
@@ -95,16 +92,17 @@ def main() -> int:
     print(f"  duplicate ids total : {len(duplicates)}")
 
     if our_conflicts:
-        print("\n[FAIL] ids we register that another pack also claims:")
+        print("\n[FAIL] registered ImageMind IDs also found in another pack's sources:")
         for nid, packs in sorted(our_conflicts.items()):
             print(f"  {nid}: {', '.join(sorted(packs))}")
     else:
-        print(f"\n[OK] none of our {len(_our_ids())} ids collide with any other pack.")
+        own_count = sum(OUR_PACK in packs for packs in owners.values())
+        print(f"\n[OK] none of our {own_count} ids collide with any other pack.")
 
     if duplicates:
         others = {n: p for n, p in duplicates.items() if n not in our_conflicts}
         if others:
-            print("\n[INFO] duplicate ids between other packs (they conflict with each other):")
+            print("\n[INFO] potential conflicts between other packs (source declarations):")
             for nid, packs in sorted(others.items()):
                 print(f"  {nid}: {', '.join(sorted(packs))}")
 

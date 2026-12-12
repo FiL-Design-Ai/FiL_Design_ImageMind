@@ -174,13 +174,18 @@ def test_the_release_gate_currently_holds_nothing_back(monkeypatch):
     )
 
 
-def test_contracts_use_fil_design_imagemind_categories_and_valid_schema():
+def test_menu_names_and_categories_match_frontend_contracts():
+    from FiL_Design_ImageMind.common.contracts.registry import NODE_SCHEMAS
+
     package = importlib.import_module("FiL_Design_ImageMind")
     ext = asyncio.run(package.comfy_entrypoint())
     node_classes = asyncio.run(ext.get_node_list())
     for node_class in node_classes:
         schema = node_class.GET_SCHEMA()
+        contract = NODE_SCHEMAS[schema.node_id]
         assert schema.category.startswith(f"{CATEGORY_ROOT}/")
+        assert schema.category == contract.category
+        assert schema.display_name == contract.title
 
 
 def test_seed_passthrough():

@@ -128,3 +128,68 @@ describe("getExtraMenuOptions accessor", () => {
     expect(ueItems).toHaveLength(1);
   });
 });
+
+/**
+ * Live defect 27.09.2026 (ComfyUI frontend 1.4.161): 26 FiL nodes registered
+ * with
+ *
+ *   failed to register "FiLSeed": TypeError: Cannot read properties of
+ *   undefined (reading 'color')
+ *     at setTrackedNodeState → set color → nodeStyle.ts → register()
+ *
+ * `registerStyledNode` used to assign `color`/`bgcolor`/`boxcolor` to the node
+ * **type** while `beforeRegisterNodeDef` ran. The new frontend routes those
+ * fields through the node-style store, whose setter needs a tracked node as
+ * `this` — a prototype is not one, so the assignment threw and took the whole
+ * per-node `register()` with it. Plain object prototypes (what the tests above
+ * use) accept the assignment happily, which is why no test caught it.
+ *
+ * This fake reproduces the mechanism: a tracked store that only knows created
+ * nodes, so a prototype-level write throws exactly like the real store.
+ */
+describe("prototype colour fields (tracked node-style store)", () => {
+  type ColourRecord = { color?: string; bgcolor?: string; boxcolor?: string };
+
+  function makeTrackedNodeType() {
+    const nodeType = makeNodeType();
+    const tracked = new WeakMap<object, ColourRecord>();
+    for (const field of ["color", "bgcolor", "boxcolor"] as const) {
+      Object.defineProperty(nodeType.prototype, field, {
+        configurable: true,
+        get(this: object) {
+          return tracked.get(this)?.[field];
+        },
+        set(this: object, value: string) {
+          const record = tracked.get(this);
+          if (!record) {
+            throw new TypeError(`Cannot read properties of undefined (reading '${field}')`);
+          }
+          record[field] = value;
+        },
+      });
+    }
+    return { nodeType, tracked };
+  }
+
+  it("does not write colour fields on the node type (that is where the new store throws)", () => {
+    const { nodeType } = makeTrackedNodeType();
+
+    expect(() => registerStyledNode(nodeType, {})).not.toThrow();
+    expect(nodeType.prototype._filStyled).toBe(true);
+  });
+
+  it("still paints colour per instance, where a tracked node exists", () => {
+    const { nodeType, tracked } = makeTrackedNodeType();
+    registerStyledNode(nodeType, {});
+
+    const node = Object.create(nodeType.prototype) as Record<string, unknown>;
+    tracked.set(node, {});
+    node.properties = {};
+
+    const created = nodeType.prototype.onNodeCreated as (this: unknown, ...a: unknown[]) => unknown;
+    expect(() => created.call(node, {})).not.toThrow();
+    expect(node.color).toBe("#ffffff");
+    expect(node.bgcolor).toEqual(expect.any(String));
+    expect(node.boxcolor).toEqual(expect.any(String));
+  });
+});

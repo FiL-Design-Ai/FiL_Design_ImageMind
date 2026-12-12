@@ -1,14 +1,20 @@
-import { defineAsyncComponent } from "vue";
+import { defineAsyncComponent, reactive } from "vue";
 import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
+import type { FilNodeState } from "@/nodes2/filState";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
-import { type ComfyLikeWidget, createSyncedNodeState, findFilWidget, hideWidget, sanitizeWidgetValue } from "@/nodes2/util";
+import { type ComfyLikeWidget, createSyncedNodeState, findFilWidget, hideWidget, randomSeed, sanitizeWidgetValue } from "@/nodes2/util";
 import { exposeWidgetInputSockets, installWidgetSocketSync } from "@/nodes2/widgetInputSockets";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
 import { FIL_STATE_KEY, installFilStatePersistence, restoreFilState } from "@/nodes2/statePersistence";
 
 const OpticScannerVue = defineAsyncComponent(() => import("@/components/nodes/OpticScanner.vue"));
+
+type PromptWarning = { code: string; detail: string; frame: number };
+export interface ScannerState extends FilNodeState {
+  promptWarnings?: PromptWarning[];
+}
 
 /**
  * Text fields that also accept a link from another node (a prompt builder, a
@@ -21,6 +27,32 @@ export const SCANNER_TEXT_INPUTS = ["prompt", "negative_prompt", "custom_style"]
 
 /** Name of the DOM widget carrying the Vue panel. */
 const VIEW_WIDGET = "fil_scanner_view";
+
+// Order used by workflows saved before `fil_state`, with optional Scene Map
+// widgets and a trailing DOM widget value.
+const POSITIONAL_WIDGETS = [
+  "agent", "agent_focus", "detail_level", "language", "model_type", "video_duration",
+  "video_aspect", "video_sound", "video_camera", "prompt_mode",
+  "photo_style", "nsfw_photo_style", "art_style", "nsfw_art_style",
+  "seed", "control_after_generate", "response_format",
+  "prompt", "negative_prompt", "custom_style", "scene_map", "scene_map_enabled", "creative_freedom",
+] as const;
+
+function readPositionalWidgets(info: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const values = info?.widgets_values;
+  if (info?.[FIL_STATE_KEY] || !Array.isArray(values)) return;
+  const fields = typeof values.at(-1) === "object" ? values.slice(0, -1) : values;
+  if (![20, 22, POSITIONAL_WIDGETS.length].includes(fields.length)) return;
+  const keys = POSITIONAL_WIDGETS.slice(0, fields.length);
+  const valid = keys.every((key, index) => {
+    const value = fields[index];
+    if (key === "response_format") return value === "text" || value === "tags" || value === "json";
+    if (key === "scene_map_enabled") return typeof value === "boolean";
+    if (key === "seed" || key === "video_duration") return typeof value === "number";
+    return typeof value === "string";
+  });
+  if (valid) return Object.fromEntries(keys.map((key, index) => [key, fields[index]]));
+}
 
 /**
  * Hide every native widget so nothing is drawn on the canvas behind the panel —
@@ -56,12 +88,29 @@ export const scannerNode: NodeModule = {
 
     const proto = nodeType as {
       prototype: {
+        configure?: (info: Record<string, unknown>, ...args: unknown[]) => unknown;
         onNodeCreated?: (...a: unknown[]) => unknown;
         onConfigure?: (...a: unknown[]) => unknown;
+        onExecuted?: (...a: unknown[]) => unknown;
         onRemoved?: (...a: unknown[]) => unknown;
       };
     };
     const p = proto.prototype;
+    const originalConfigureNode = p.configure;
+    const positional = new WeakMap<LGraphNode, Record<string, unknown>>();
+    if (originalConfigureNode) {
+      p.configure = function (this: LGraphNode, info, ...args) {
+        // The host can remove two entries for the width and height sockets
+        // before onConfigure sees the array.
+        const values = readPositionalWidgets(info);
+        if (values) positional.set(this, values);
+        try {
+          return originalConfigureNode.call(this, info, ...args);
+        } finally {
+          positional.delete(this);
+        }
+      };
+    }
 
     // Every native widget is hidden — the Vue panel renders all of them,
     // including the three text fields, whose values reach `execute()` through
@@ -73,7 +122,7 @@ export const scannerNode: NodeModule = {
       "prompt_mode", "response_format",
       "video_duration", "video_aspect", "video_sound", "video_camera",
       "photo_style", "nsfw_photo_style", "art_style", "nsfw_art_style",
-      "seed", "control_after_generate"
+      "seed", "control_after_generate", "scene_map", "scene_map_enabled", "creative_freedom"
     ];
 
     const originalCreated = p.onNodeCreated;
@@ -87,13 +136,18 @@ export const scannerNode: NodeModule = {
         const w = findFilWidget(node, name);
         if (!w) continue;
         const isNum = name === "seed" || name === "video_duration";
-        const fallback = isNum ? (name === "video_duration" ? 0 : -1) : "";
-        const value = sanitizeWidgetValue(w, isNum ? "number" : "string", fallback);
+        const isToggle = name === "scene_map_enabled";
+        const fallback = isNum ? (name === "video_duration" ? 0 : -1) : isToggle ? false : "";
+        const value = sanitizeWidgetValue(w, isNum ? "number" : isToggle ? "boolean" : "string", fallback);
         initialValues[name] = value;
         initialNodeState[name] = value;
         hideWidget(w);
       }
       initialNodeState.seed_mode = "random";
+      const seedWidget = findFilWidget(node, "seed");
+      if (seedWidget && Number(seedWidget.value) < 0) {
+        seedWidget.value = initialNodeState.seed = Math.max(0, randomSeed(seedWidget));
+      }
 
       // Also ensure any remaining native widgets are hidden to prevent canvas overlap
       hideNativeWidgets(node);
@@ -105,6 +159,8 @@ export const scannerNode: NodeModule = {
         lastRunSeed: null,
       };
       Object.defineProperty(state, "node", { value: node, enumerable: false, configurable: true });
+      // Keep the last result out of both fil_state and the DOM widget's serialized value.
+      Object.defineProperty(state, "promptWarnings", { value: [], writable: true, configurable: true });
       node._filScannerSeedState = state;
       // `widgets_values` is not a safe channel for this node — see
       // nodes2/statePersistence.ts for what mangles it and why.
@@ -121,7 +177,7 @@ export const scannerNode: NodeModule = {
     p.onConfigure = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalConfigure?.apply(this, args);
       const node = this as LGraphNode & {
-        _filScannerSeedState?: { nodeState: Record<string, unknown>; ui: Record<string, unknown>; lastRunSeed?: number | null };
+        _filScannerSeedState?: ScannerState;
       };
       const state = node._filScannerSeedState;
       if (!state) return result;
@@ -131,12 +187,18 @@ export const scannerNode: NodeModule = {
       // every load of a perfectly good workflow. Without the key, the values
       // below are all there is, and a bad one is worth saying out loud.
       const hasFilState = Boolean((args[0] as Record<string, unknown> | undefined)?.[FIL_STATE_KEY]);
+      const oldValues = positional.get(this);
+      const panel = reactive(state);
+      panel.promptWarnings = [];
       for (const name of allWidgetNames) {
         const w = findFilWidget(node, name);
         if (!w) continue;
         const isNum = name === "seed" || name === "video_duration";
-        const fallback = isNum ? (name === "video_duration" ? 0 : -1) : "";
-        state.nodeState[name] = sanitizeWidgetValue(w, isNum ? "number" : "string", fallback, hasFilState);
+        const isToggle = name === "scene_map_enabled";
+        const fallback = isNum ? (name === "video_duration" ? 0 : -1) : isToggle ? false : "";
+        // Previously the DOM widget's blob occupied the new combo's position.
+        panel.nodeState[name] = oldValues?.[name] ?? (name === "creative_freedom" ? "Auto" : name === "scene_map" ? "" :
+          sanitizeWidgetValue(w, isNum ? "number" : isToggle ? "boolean" : "string", fallback, hasFilState));
         hideWidget(w);
       }
       // The widget values read above are the fallback for workflows saved
@@ -144,10 +206,39 @@ export const scannerNode: NodeModule = {
       // positional array it is there to replace can arrive shifted, and a
       // shifted value has already landed on every widget by this point.
       restoreFilState(state, args[0]);
+      if (panel.nodeState.prompt_mode === "Scene Map") {
+        panel.nodeState.prompt_mode = "Auto";
+        panel.nodeState.scene_map_enabled = true;
+      }
       hideNativeWidgets(node);
       // A loaded workflow replaces `node.inputs` with its own saved array, so
       // the `alwaysVisible` flags set at creation are gone by now.
       exposeWidgetInputSockets(node, SCANNER_TEXT_INPUTS);
+      return result;
+    };
+
+    const originalExecuted = p.onExecuted;
+    p.onExecuted = function (this: LGraphNode, ...args: unknown[]) {
+      const result = originalExecuted?.apply(this, args);
+      const output = args[0] as { fil_scanner?: { seed?: number; prompt_warnings?: PromptWarning[]; scene_request?: string; scene_map?: string; scene_fragments?: unknown[][]; scene_agent?: string; scene_focus?: string }[] };
+      const { prompt_warnings, ...entry } = output?.fil_scanner?.[0] ?? {};
+      const node = this as LGraphNode & {
+        _filScannerSeedState?: ScannerState;
+      };
+      const state = node._filScannerSeedState;
+      if (!state) return result;
+      const panel = reactive(state);
+      panel.promptWarnings = Array.isArray(prompt_warnings) ? prompt_warnings.filter(w =>
+        typeof w?.code === "string" && typeof w.detail === "string" && Number.isSafeInteger(w.frame) && w.frame > 0
+      ) : [];
+      if (typeof entry.seed === "number" && Number.isSafeInteger(entry.seed)) {
+        panel.lastRunSeed = entry.seed >= 0 ? entry.seed : null;
+      }
+      if (typeof entry.scene_map === "string" && Array.isArray(entry.scene_fragments)
+        && state.nodeState.scene_map_enabled === true && (state.nodeState.scene_map ?? "") === entry.scene_request) {
+        panel.nodeState.scene_map = entry.scene_map;
+        panel.ui.sceneMapPreview = entry;
+      }
       return result;
     };
 

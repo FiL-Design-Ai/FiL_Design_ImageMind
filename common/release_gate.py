@@ -15,6 +15,7 @@ no drift check is triggered while nodes are staged.
 
 from __future__ import annotations
 
+import logging
 import os
 
 # Node-ids promoted to the hardened release. Grows as each node passes the gate.
@@ -24,10 +25,12 @@ RELEASE_NODES: set[str] = {
     "FiLUpscaleSimple",
     "FiLTileAssembly",
     "FiLKSampler",
+    "FiLTwoStageSampler",
     "FiLHighResFix",
     "FiLNoiseControl",
     "FiLProviderLoader",
     "FiLOpticScanner",
+    "FiLPhotoReconstruction",
     "FiLNeuroCleaner",
     "FiLImageDecomposer",
     "FiLStyleMixer",
@@ -42,9 +45,12 @@ RELEASE_NODES: set[str] = {
     "FiLPromptDirector",
     "FiLPrompter",
     "FiLShowAny",
+    "FiLPause",
     "FiLKrea2TiledDiffusion",
     "FiLLatentUpscalePro",
     "FiLLoraPrompter",
+    "FiLUltimateUpscale",
+    "FiLModelResolution",
 }
 
 _TRUTHY = {"1", "true", "yes", "on"}
@@ -60,6 +66,9 @@ def _node_id(node_cls: type) -> str | None:
     try:
         return node_cls.define_schema().node_id
     except Exception:
+        logging.getLogger(__name__).exception("Invalid ComfyUI schema for %s", node_cls.__name__)
+        if os.environ.get("FIL_STRICT_SCHEMAS", "").strip().lower() in _TRUTHY:
+            raise
         return None
 
 

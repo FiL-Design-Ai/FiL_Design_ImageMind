@@ -22,6 +22,7 @@
 import type { LGraphNode, LGraphSlot } from "@/types/comfy";
 import { reactive } from "vue";
 import { findFilWidget } from "@/nodes2/util";
+import { isVueNodes } from "@/nodes2/nodes2Adapters";
 
 /** Half of LiteGraph's `NODE_SLOT_HEIGHT` — the offset `_arrangeWidgetInputSlots` adds to `widget.y`. */
 const SLOT_HALF_HEIGHT = 10;
@@ -87,6 +88,10 @@ function installMissingSocketLabels(node: LGraphNode): void {
   const original = n.onDrawForeground;
   n.onDrawForeground = function (this: { flags?: { collapsed?: boolean }; inputs?: SlotLike[] }, ...args: unknown[]) {
     const result = original?.apply(this, args);
+    // Re-measure the panel on every draw of this node. Relayouts that the
+    // observers miss (a node resized by the canvas, a field moved by a sibling)
+    // still repaint the node, so the dots follow their fields.
+    (this as { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets?.();
     const ctx = args[0] as CanvasRenderingContext2D | undefined;
     const lowQuality = Boolean((globalThis as { app?: { canvas?: { low_quality?: boolean } } }).app?.canvas?.low_quality);
     if (!ctx || lowQuality || this.flags?.collapsed) return result;
@@ -225,12 +230,13 @@ function parkSocketsBelow(node: LGraphNode, n: NodeLike, managed: string[], hidd
  * 🎬 Cinema Rig's body, which resolves through `findInputByType` but then wants
  * a registered slot layout and finds none.
  *
- * The fix is to let the host keep drawing the row and take the field's own
+ * The fix is to let the host keep drawing the row in Vue mode and take the field's own
  * control back out of it in CSS (`styles/vueNodeSkin.ts`), leaving a labelled
  * socket — the shape ComfyUI's own "convert widget to input" used to have. That
- * is why this clears `options.hidden` while leaving `widget.hidden` set: the
- * canvas renderer must go on hiding the field, because there the panel's own
- * dots (the rows above) are what the user connects to.
+ * is why `options.hidden` follows the renderer. On current ComfyUI widgets,
+ * `widget.hidden` is backed by `options.hidden`; setting the latter to false
+ * unconditionally also reveals the native textarea on the canvas. The getter
+ * keeps existing nodes correct when the user switches renderer modes.
  *
  * `hideInPanel` keeps the re-exposed field out of the right-side properties
  * panel, where it would otherwise show up as a second copy of a control the
@@ -250,7 +256,12 @@ function keepVueSocketRow(node: LGraphNode, name: string): void {
   const w = findFilWidget(node, name);
   if (!w) return;
   if (!w.options) w.options = {};
-  w.options.hidden = false;
+  Object.defineProperty(w.options, "hidden", {
+    configurable: true,
+    enumerable: true,
+    get: () => !isVueNodes(),
+    set: () => undefined,
+  });
   w.options.advanced = false;
   w.options.hideInPanel = true;
 }
@@ -310,7 +321,11 @@ export function anchorWidgetInputSockets(node: LGraphNode, anchors: WidgetSocket
     const rect = el.getBoundingClientRect();
     if (rect.height === 0) continue; // collapsed section, or hidden by hideOnZoom
     const centerY = (rect.top + rect.height / 2 - view.canvasTop) / view.scale - view.offsetY - nodeY;
-    if (centerY < 0 || centerY > nodeHeight) continue; // mid-relayout — keep the last row
+    // Above the node's top edge means the panel is mid-relayout — keep the last
+    // row. Below `nodeHeight` is fine: LiteGraph's node size lags the panel
+    // when a field sits low in a tall panel, and skipping such fields left
+    // their dots on the fallback row for good.
+    if (centerY < 0) continue;
     const y = Math.round(centerY - SLOT_HALF_HEIGHT);
     if (w.y !== y) {
       w.y = y;
@@ -370,17 +385,17 @@ export function installWidgetSocketSync(prototype: unknown, names: string[], sta
   };
 }
 
-import { subscribedChannel } from "@/nodes2/wireless/subscriptions";
-import type { WirelessNode } from "@/nodes2/wireless/types";
+import { wirelessDrivenInputs } from "@/nodes2/wireless/widgetLocks";
+import type { WirelessGraph, WirelessNode } from "@/nodes2/wireless/types";
 
 export function readLinkedInputs(node: LGraphNode, names: string[]): Record<string, boolean> {
   const n = node as NodeLike & WirelessNode;
+  const driven = n.graph ? wirelessDrivenInputs(n.graph as WirelessGraph).get(n) : undefined;
   const linked: Record<string, boolean> = {};
   for (const name of names) {
     const slot = n.inputs?.find((i) => i.name === name);
     const hasPhysicalLink = slot?.link != null;
-    const hasExplicitSub = Boolean(subscribedChannel(n, name));
-    linked[name] = hasPhysicalLink || hasExplicitSub;
+    linked[name] = hasPhysicalLink || Boolean(driven?.has(name));
   }
   return linked;
 }

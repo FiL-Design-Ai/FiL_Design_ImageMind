@@ -1,5 +1,5 @@
-import { defineAsyncComponent } from "vue";
-import type { ComfyApp, ComfyNodeData, LGraphLink, LGraphNode, LGraphNodeType, LGraphSlot } from "@/types/comfy";
+import { defineAsyncComponent, toRaw } from "vue";
+import type { ComfyApp, ComfyNodeData, LGraphLike, LGraphLink, LGraphNode, LGraphNodeType, LGraphSlot } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
@@ -13,6 +13,11 @@ import { FIL_SLOT_COLORS } from "@/nodes2/slotTypeColors";
 const ShowAnyVue = defineAsyncComponent(() => import("@/components/nodes/ShowAnyPanel.vue"));
 
 export const SHOW_ANY_SOCKET_INPUTS = ["source", "text"];
+
+type ShowAnyNode = LGraphNode & {
+  _filShowAnyState?: { ui: Record<string, unknown> };
+  imgs?: unknown[];
+};
 
 const CORE_TYPE_COLORS: Readonly<Record<string, string>> = {
   IMAGE: "#64B5F6",
@@ -105,11 +110,8 @@ export function resolveShowAnyType(node: LGraphNode): ResolvedShowAnyType {
   }
 
   // Fallback 1: runtime data_type from executed backend
-  const selfState = (
-    node as LGraphNode & { _filShowAnyState?: { ui?: { data_type?: string } } }
-  )._filShowAnyState;
-  const selfRuntimeType = selfState?.ui?.data_type;
-  if (selfRuntimeType && selfRuntimeType !== "*" && selfRuntimeType !== "UNKNOWN") {
+  const selfRuntimeType = (node as ShowAnyNode)._filShowAnyState?.ui.data_type;
+  if (typeof selfRuntimeType === "string" && !["*", "UNKNOWN", "STANDALONE"].includes(selfRuntimeType)) {
     return {
       type: selfRuntimeType,
       color: getKnownSlotColor(selfRuntimeType),
@@ -189,6 +191,104 @@ export function updateDynamicShowAnySocket(node: LGraphNode): void {
   node.graph?.setDirtyCanvas?.(true, true);
 }
 
+function updateShowAnyOutput(node: ShowAnyNode, message: unknown): void {
+  const ui = node._filShowAnyState?.ui;
+  if (!ui || !message || typeof message !== "object") return;
+  const payload = message as Record<string, unknown>;
+  const output = (payload.output ?? payload.ui ?? payload) as Record<string, unknown>;
+  const text = Array.isArray(output.text) ? output.text[0] : output.text;
+  const dataType = Array.isArray(output.data_type) ? output.data_type[0] : output.data_type;
+  if (typeof dataType !== "string") return;
+  ui.text = typeof text === "string" ? text : "";
+  ui.data_type = dataType;
+  ui.images = Array.isArray(output.images) ? output.images : [];
+  updateDynamicShowAnySocket(node);
+}
+
+export function restoreShowAnyOutputs(graph: LGraphLike, outputs: Record<string, unknown>): void {
+  // The host restores the owning workflow's results when its tab becomes active.
+  for (const [locator, output] of Object.entries(outputs)) {
+    if (!(output as { data_type?: unknown } | null)?.data_type) continue;
+    const split = locator.lastIndexOf(":");
+    const owner = split < 0 ? graph : graph.subgraphs?.get(locator.slice(0, split));
+    const node = owner?.getNodeById?.(locator.slice(split + 1));
+    if (node) updateShowAnyOutput(node, output);
+  }
+}
+
+type OutputMessage = {
+  prompt_id?: string;
+  node?: string;
+  display_node?: string;
+  output?: { data_type?: unknown };
+};
+
+const promptOwners = new WeakMap<object, Map<string, ShowAnyNode>>();
+
+export function rememberShowAnyPrompt(prompt: unknown, graph: LGraphLike | null): void {
+  if (!graph || !prompt || typeof prompt !== "object") return;
+  const output = (prompt as { output?: Record<string, { class_type?: string }> }).output;
+  if (!output) return;
+  const owners = new Map<string, ShowAnyNode>();
+  for (const [executionId, entry] of Object.entries(output)) {
+    if (entry?.class_type !== "FiLShowAny") continue;
+    const path = executionId.split(":");
+    const leaf = path.pop();
+    if (!leaf) continue;
+    let owner: LGraphLike | undefined = graph;
+    for (const parentId of path) {
+      const parent = owner?.getNodeById?.(parentId) as { subgraph?: LGraphLike } | null | undefined;
+      owner = parent?.subgraph;
+    }
+    const node = toRaw(owner?.getNodeById?.(leaf));
+    if (node) owners.set(executionId, node);
+  }
+  if (owners.size) promptOwners.set(prompt, owners);
+}
+
+export function installShowAnyEarlyResults(app: ComfyApp): void {
+  const api = app.api as (NonNullable<ComfyApp["api"]> & {
+    queuePrompt?: (...args: unknown[]) => Promise<{ prompt_id?: string }>;
+  }) | undefined;
+  const nativeQueue = api?.queuePrompt;
+  if (!api?.addEventListener || !nativeQueue) return;
+
+  // Fast jobs can emit results before the host has the queue acknowledgement.
+  // Hold them only while a Show Any submission is awaiting its prompt ID.
+  let awaiting = 0;
+  const early = new Map<string, OutputMessage[]>();
+  api.addEventListener("executed", (event) => {
+    if (!awaiting) return;
+    const message = (event as CustomEvent<OutputMessage>).detail;
+    if (!message?.prompt_id || !message.output?.data_type) return;
+    const messages = early.get(message.prompt_id) ?? [];
+    messages.push(message);
+    early.set(message.prompt_id, messages);
+  });
+
+  api.queuePrompt = async function (...args: unknown[]) {
+    const submitted = args[1];
+    const owners = submitted && typeof submitted === "object" ? promptOwners.get(submitted) : undefined;
+    if (!owners) return nativeQueue.apply(this, args);
+    awaiting++;
+    try {
+      const result = await nativeQueue.apply(this, args);
+      if (result?.prompt_id) {
+        for (const message of early.get(result.prompt_id) ?? []) {
+          const node = owners.get(String(message.display_node ?? message.node));
+          if (node?.id != null && toRaw(node.graph?.getNodeById?.(node.id)) === node) {
+            updateShowAnyOutput(node, message.output);
+          }
+        }
+        early.delete(result.prompt_id);
+      }
+      return result;
+    } finally {
+      if (--awaiting === 0) early.clear();
+    }
+  };
+}
+
 export const showAnyNode: NodeModule = {
   id: "FiLShowAny",
   register(nodeType: LGraphNodeType, _nodeData: ComfyNodeData): void {
@@ -257,9 +357,17 @@ export const showAnyNode: NodeModule = {
     };
 
     const originalConnectionsChange = p.onConnectionsChange;
-    p.onConnectionsChange = function (this: LGraphNode, ...args: unknown[]) {
+    p.onConnectionsChange = function (this: ShowAnyNode, ...args: unknown[]) {
       const result = originalConnectionsChange?.apply(this, args);
-      updateDynamicShowAnySocket(this as LGraphNode);
+      const [side, index] = args;
+      const input = typeof index === "number" ? this.inputs?.[index] : undefined;
+      const ui = this._filShowAnyState?.ui;
+      if (side === 1 && input?.name && SHOW_ANY_SOCKET_INPUTS.includes(input.name) && ui) {
+        delete ui.text;
+        delete ui.data_type;
+        delete ui.images;
+      }
+      updateDynamicShowAnySocket(this);
       return result;
     };
 
@@ -358,48 +466,14 @@ export const showAnyNode: NodeModule = {
         : null;
     };
 
-      const originalExecuted = p.onExecuted;
-    p.onExecuted = function (this: LGraphNode, message: unknown, ...args: unknown[]) {
+    // ComfyUI delivers the standard result to the workflow that owns the prompt.
+    const originalExecuted = p.onExecuted;
+    p.onExecuted = function (this: ShowAnyNode, message: unknown, ...args: unknown[]) {
       const result = originalExecuted?.apply(this, [message as Record<string, unknown>, ...args]);
-      const node = this as LGraphNode & {
-        _filShowAnyState?: {
-          nodeState: Record<string, unknown>;
-          ui: Record<string, unknown>;
-        };
-        imgs?: unknown[];
-        imageIndex?: number;
-      };
 
       // Suppress ComfyUI core canvas image duplication (ShowAnyPanel renders it in DOM Vue)
-      if (node.imgs) {
-        delete node.imgs;
-      }
-
-      const state = node._filShowAnyState;
-      if (!state || !message || typeof message !== "object") return result;
-
-      const msg = message as Record<string, unknown>;
-      const textRaw = msg.text ?? (msg.output as Record<string, unknown>)?.text ?? (msg.ui as Record<string, unknown>)?.text;
-      if (textRaw !== undefined && textRaw !== null) {
-        const textVal = Array.isArray(textRaw) ? textRaw[0] : textRaw;
-        if (typeof textVal === "string") {
-          state.nodeState.text = textVal;
-        }
-      }
-
-      const dtRaw = msg.data_type ?? (msg.output as Record<string, unknown>)?.data_type ?? (msg.ui as Record<string, unknown>)?.data_type;
-      if (dtRaw !== undefined && dtRaw !== null) {
-        const dtVal = Array.isArray(dtRaw) ? dtRaw[0] : dtRaw;
-        if (typeof dtVal === "string") {
-          state.ui.data_type = dtVal;
-          updateDynamicShowAnySocket(this as LGraphNode);
-        }
-      }
-
-      const imgRaw = msg.images ?? (msg.output as Record<string, unknown>)?.images ?? (msg.ui as Record<string, unknown>)?.images;
-      if (Array.isArray(imgRaw)) {
-        state.ui.images = imgRaw;
-      }
+      if (this.imgs) delete this.imgs;
+      updateShowAnyOutput(this, message);
       return result;
     };
 
@@ -431,42 +505,3 @@ export const showAnyNode: NodeModule = {
     applyFxComposables(nodeType as { prototype?: unknown });
   },
 };
-
-if (typeof window !== "undefined") {
-  const tryAttachWs = () => {
-    const app = (globalThis as unknown as { app?: ComfyApp }).app;
-    const api = app?.api;
-    if (typeof api?.addEventListener === "function") {
-      api.addEventListener("fil_show_any_update", (event: Event) => {
-        const detail = (event as CustomEvent<{ node?: string | number; text?: string; data_type?: string; images?: unknown[] }>).detail;
-        if (!detail || !detail.node) return;
-        const graph = app?.graph as { getNodeById?: (id: number) => LGraphNode | null } | undefined;
-        if (!graph || typeof graph.getNodeById !== "function") return;
-        const node = graph.getNodeById(Number(detail.node)) as (LGraphNode & {
-          _filShowAnyState?: {
-            nodeState: Record<string, unknown>;
-            ui: Record<string, unknown>;
-          };
-        }) | null;
-        if (node?._filShowAnyState) {
-          if (typeof detail.text === "string") {
-            node._filShowAnyState.nodeState.text = detail.text;
-          }
-          if (typeof detail.data_type === "string") {
-            node._filShowAnyState.ui.data_type = detail.data_type;
-            updateDynamicShowAnySocket(node);
-          }
-          if (Array.isArray(detail.images)) {
-            node._filShowAnyState.ui.images = detail.images;
-          }
-        }
-      });
-      return true;
-    }
-    return false;
-  };
-
-  if (!tryAttachWs()) {
-    setTimeout(tryAttachWs, 500);
-  }
-}

@@ -27,14 +27,17 @@ from .nodes.decomposer import CONTRACT as DECOMPOSER
 from .nodes.edit_encoder import CONTRACT as EDIT_ENCODER
 from .nodes.hiresfix import CONTRACT as HIRESFIX
 from .nodes.ksampler import CONTRACT as KSAMPLER
+from .nodes.two_stage_sampler import CONTRACT as TWO_STAGE_SAMPLER
 from .nodes.lora_loader import CONTRACT as LORA_LOADER
 from .nodes.model_cycler import CONTRACT as MODEL_CYCLER
 from .nodes.noise_control import CONTRACT as NOISE_CONTROL
 from .nodes.prompt_director import CONTRACT as PROMPT_DIRECTOR
 from .nodes.prompter import CONTRACT as PROMPTER
 from .nodes.show_any import CONTRACT as SHOW_ANY
+from .nodes.pause import CONTRACT as PAUSE
 from .nodes.provider import CONTRACT as PROVIDER
 from .nodes.scanner import CONTRACT as SCANNER
+from .nodes.photo_reconstruction import CONTRACT as PHOTO_RECONSTRUCTION
 from .nodes.seed import CONTRACT as SEED
 from .nodes.style_mixer import CONTRACT as STYLE_MIXER
 from .nodes.switch import CONTRACT as SWITCH
@@ -44,6 +47,8 @@ from .nodes.upscale_simple import CONTRACT as UPSCALE_SIMPLE
 from .nodes.krea2_tiled_diffusion import CONTRACT as KREA2_TILED_DIFFUSION
 from .nodes.lora_prompter import CONTRACT as LORA_PROMPTER
 from .nodes.latent_upscale_pro import CONTRACT as LATENT_UPSCALE_PRO
+from .nodes.ultimate_upscale import CONTRACT as ULTIMATE_UPSCALE
+from .nodes.model_resolution import CONTRACT as MODEL_RESOLUTION
 from .schema import NodeContract
 
 NODE_SCHEMAS: dict[str, NodeContract] = {
@@ -52,11 +57,13 @@ NODE_SCHEMAS: dict[str, NodeContract] = {
         SEED,
         PROVIDER,
         SCANNER,
+        PHOTO_RECONSTRUCTION,
         CLEANER,
         UPSCALE,
         UPSCALE_SIMPLE,
         TILE_ASSEMBLY,
         KSAMPLER,
+        TWO_STAGE_SAMPLER,
         HIRESFIX,
         NOISE_CONTROL,
         DECOMPOSER,
@@ -72,9 +79,12 @@ NODE_SCHEMAS: dict[str, NodeContract] = {
         PROMPT_DIRECTOR,
         PROMPTER,
         SHOW_ANY,
+        PAUSE,
         KREA2_TILED_DIFFUSION,
         LATENT_UPSCALE_PRO,
         LORA_PROMPTER,
+        ULTIMATE_UPSCALE,
+        MODEL_RESOLUTION,
     )
 }
 
@@ -99,9 +109,17 @@ UI_ONLY_WIDGETS: dict[str, set[str]] = {
 # for a whole feature's worth of work while its contract knew seven widgets of
 # nine. See tests/test_node_contracts.py.
 SCHEMA_ONLY_WIDGETS: dict[str, set[str]] = {
+    # Transient argument for the panel's Regenerate and Continue actions.
+    "FiLPause": {"action"},
     # Provider-side generation seed. Advanced, rarely touched, and the scanner
     # panel is already the largest in the pack — it stays a native widget.
     "FiLOpticScanner": {"seed"},
+    # FiLUpscaleTileCalc in-place diffusion parameters stay native ComfyUI widgets
+    # while the Vue panel handles the interactive SVG grid HUD and geometry.
+    "FiLUpscaleTileCalc": {
+        "denoise", "seed", "steps", "cfg", "sampler_name", "scheduler",
+        "traversal_mode", "seam_fix_mode", "seam_fix_denoise", "seam_fix_width", "batch_size",
+    },
 }
 
 # NOTE: no hand-written id list guards this module any more. A duplicated list

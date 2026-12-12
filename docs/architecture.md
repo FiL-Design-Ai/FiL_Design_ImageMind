@@ -7,17 +7,17 @@
 Canonical node ids:
 
 - `FiLProviderLoader`, `FiLOpticScanner`, `FiLPromptDirector`, `FiLPrompter` — LLM
-- `FiLImageDecomposer` — Analysis
+- `FiLImageDecomposer`, `FiLPhotoReconstruction` — Analysis
 - `FiLStyleMixer`, `FiLCinemaRig` — Styling
-- `FiLKSampler`, `FiLHighResFix`, `FiLNoiseControl`, `FiLKrea2TiledDiffusion` — Sampling
-- `FiLUpscaleTileCalc`, `FiLUpscaleSimple`, `FiLTileAssembly`, `FiLColorWizard`, `FiLLatentUpscalePro` — Image
+- `FiLKSampler`, `FiLTwoStageSampler`, `FiLHighResFix`, `FiLNoiseControl`, `FiLKrea2TiledDiffusion` — Sampling
+- `FiLUpscaleTileCalc`, `FiLUpscaleSimple`, `FiLUltimateUpscale`, `FiLTileAssembly`, `FiLColorWizard`, `FiLLatentUpscalePro`, `FiLModelResolution` — Image
 - `FiLDatasetForge` — Dataset
 - `FiLSeed` — Values
-- `FiLNeuroCleaner`, `FiLSignalSwitch`, `FiLChannel`, `FiLShowAny`, `FiLLoraPrompter` — Tools
+- `FiLNeuroCleaner`, `FiLSignalSwitch`, `FiLChannel`, `FiLShowAny`, `FiLPause`, `FiLLoraPrompter` — Tools
 - `FiLModelCycler`, `FiLLoraLoader` — Sampling
 - `FiLEditEncoder` — Conditioning
 
-Twenty-six in all. Nothing here is maintained by hand: `tools/preflight_check.py`
+The preflight check in `tools/preflight_check.py`
 derives the list from `__init__.py`, and `tests/test_node_contracts.py` proves
 every node has a contract, a frontend module and a place in the release gate.
 
@@ -35,7 +35,7 @@ This is a new public contract. Workflows created for the former backup implement
 - `common/contracts/nodes/<node>.py`: one module per node holding its `CONTRACT` —
   ids, titles, categories and the widget layer the frontend renders.
   `common/contracts/widgets.py` holds the builders they share.
-- `common/contracts/registry.py`: collects those twenty-five contracts and nothing
+- `common/contracts/registry.py`: collects the node contracts and nothing
   else. It may not build a `NodeContract` itself
   (`tests/test_contract_generation.py`), and it may not import from the running
   host: a contract that is different on a machine with ComfyUI installed cannot
@@ -148,6 +148,16 @@ Finally restart ComfyUI and verify every node under `🎨 FiL Design/...`.
 Tests that require `torch` use `pytest.importorskip("torch")` so the suite stays green without the framework installed.
 
 ---
+
+## Photo Reconstruction
+
+`FiLPhotoReconstruction` uses three Gemini calls with the same reference. It drafts a
+live-action shoot, reads the visual landmarks without seeing that draft, then reviews both
+against the reference. The reader chooses three phrases for the view, surface detail, and
+lighting. For a hard band crossing the subject, the node derives its slope from the two
+frame-relative endpoint heights. It checks that the final prompt contains the locked phrases
+and requests one repair if any are missing. A separate output exposes the draft, landmarks
+and corrections.
 
 ## Optic Scanner Architecture
 

@@ -3,7 +3,44 @@ from __future__ import annotations
 import sys
 import types
 
+import pytest
+
 from FiL_Design_ImageMind.common import sampling
+
+
+@pytest.mark.parametrize("eta,expected", [
+    (0.0, [0.017221421, 0.248364389, 0.344048083, -0.090818763]),
+    (0.98, [0.230100576, 0.210237954, 0.126893949, 0.177932338]),
+])
+def test_linear_euler_matches_reference_flow_trajectory(eta, expected):
+    import torch
+    from comfy.model_sampling import CONST
+    from FiL_Design_ImageMind.common.linear_euler import sample_linear_euler
+
+    flow = CONST()
+    flow.sigma_min = torch.tensor(0.015)
+    flow.sigma_max = torch.tensor(1.0)
+    predictions = []
+
+    def model(x, sigma, **kwargs):
+        prediction = x * 0.42 + 0.124
+        predictions.append(prediction)
+        return prediction
+
+    model.inner_model = types.SimpleNamespace(inner_model=types.SimpleNamespace(model_sampling=flow))
+    latent = torch.randn(1, 4, 8, 7, generator=torch.Generator().manual_seed(7))
+    schedule = torch.tensor([0.72, 0.54, 0.33, 0.15, 0.0])
+    callbacks = []
+    result = sample_linear_euler(model, latent, schedule, extra_args={"seed": 18}, eta=eta, callback=callbacks.append)
+    assert result.flatten()[:4].tolist() == pytest.approx(expected, abs=1e-6)
+    assert len(callbacks) == len(predictions) == 4
+    assert torch.equal(callbacks[-1]["denoised"], predictions[-1])
+
+    short_tail = torch.tensor([0.72, 0.015, 0.01, 0.005, 0.0])
+    canonical = torch.tensor([0.72, 0.015, 0.0])
+    short_result = sample_linear_euler(model, latent, short_tail, extra_args={"seed": 18}, eta=eta)
+    canonical_result = sample_linear_euler(model, latent, canonical, extra_args={"seed": 18}, eta=eta)
+    assert torch.equal(short_result, canonical_result)
 
 
 def _install_fake_common_ksampler(monkeypatch, spy):
@@ -316,6 +353,30 @@ def test_eta_reaches_extra_options_for_eta_sampler(monkeypatch):
     assert captured["extra_options"] == {"eta": 0.42}
 
 
+@pytest.mark.parametrize("sampler_name", ["sa_solver", "sa_solver_pece"])
+@pytest.mark.parametrize("eta", [0.0, 0.42, 1.0])
+def test_sa_solver_eta_uses_stock_sde_interval(monkeypatch, sampler_name, eta):
+    captured: dict = {}
+    model = _patch_sample_core_comfy(monkeypatch, captured)
+    model_sampling = types.SimpleNamespace(percent_to_sigma=lambda percent: 100 * (1 - percent))
+    model.get_model_object = {"model_sampling": model_sampling}.__getitem__
+
+    sampling._sample_core(
+        model, seed=1, steps=5, cfg=1.0, sampler_name=sampler_name, scheduler="normal",
+        positive=None, negative=None, latent={"samples": "L"}, denoise=1.0, eta=eta,
+    )
+
+    assert captured["sampler_name"] == sampler_name
+    options = captured["extra_options"]
+    if eta == 1.0:
+        assert options == {}
+    else:
+        assert set(options) == {"tau_func"}
+        assert options["tau_func"](50.0) == eta
+        assert options["tau_func"](90.0) == 0.0
+        assert options["tau_func"](10.0) == 0.0
+
+
 def test_eta_is_not_sent_to_deterministic_samplers(monkeypatch):
     """Deterministic samplers have no eta parameter — sending it would raise
     TypeError when KSAMPLER.sample() unpacks extra_options."""
@@ -382,8 +443,6 @@ def test_special_samplers_dispatch_like_the_stock_ksampler():
     them through sampler_object() instead. FiLKSampler always samples through
     _sample_core (eta defaults to 1.0), so the raw lookup crashed every ddim
     run live (comfyui.log, 2026-08-10). Regression for that dispatch."""
-    import pytest
-
     import comfy.samplers
 
     # The trap the old code fell into: the raw table has no entry for them.
@@ -464,14 +523,19 @@ def test_sampler_option_support_reflects_installed_samplers():
     import comfy.samplers
 
     support = sampling.sampler_option_support()
-    installed = set(comfy.samplers.KSampler.SAMPLERS)
+    installed = set(comfy.samplers.KSampler.SAMPLERS) | {"linear/euler"}
     assert set(support["eta"]) <= installed
     assert set(support["bongmath"]) <= installed
     # Stochastic stock samplers in, deterministic ones out.
     assert "euler_ancestral" in support["eta"]
     assert "dpmpp_2m_sde" in support["eta"]
     assert "euler" not in support["eta"]
+    assert "linear/euler" in support["eta"]
+    assert "linear/euler" not in support["bongmath"]
     assert "dpmpp_2m" not in support["eta"]
+    installed_sa_solvers = {"sa_solver", "sa_solver_pece"} & installed
+    assert installed_sa_solvers <= set(support["eta"])
+    assert installed_sa_solvers.isdisjoint(support["bongmath"])
     # Without RES4LYF imported (the test process never loads it) no stock
     # sampler reads BONGMATH.
     if "rk_beta" not in installed:

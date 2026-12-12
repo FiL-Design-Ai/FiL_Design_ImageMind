@@ -1,0 +1,112 @@
+{
+  "minimax_h3_image": {
+    "label": "MiniMax H3 Image",
+    "default_mp": 8,
+    "min_mp": 4,
+    "max_mp": 20,
+    "quick_mp": [4, 8, 12, 16],
+    "multiple": 32,
+    "min_side": 32,
+    "max_side": 16384,
+    "latent": "h3_image"
+  },
+  "krea_2_turbo": {
+    "label": "Krea 2 (Turbo)",
+    "default_mp": 1,
+    "min_mp": 1,
+    "max_mp": 4,
+    "quick_mp": [1, 2, 3, 4],
+    "multiple": 16,
+    "min_side": 512,
+    "max_side": 4096,
+    "latent": "wan21"
+  },
+  "krea_2_raw": {
+    "label": "Krea 2 RAW",
+    "default_mp": 1,
+    "min_mp": 0.5,
+    "max_mp": 1,
+    "quick_mp": [0.5, 0.64, 0.81, 1],
+    "multiple": 16,
+    "min_side": 384,
+    "max_side": 2048,
+    "latent": "wan21"
+  },
+  "z_image": {
+    "label": "Z-Image / Turbo",
+    "default_mp": 1,
+    "min_mp": 0.5,
+    "max_mp": 2.25,
+    "quick_mp": [0.5, 1, 1.56, 2.25],
+    "multiple": 16,
+    "min_side": 384,
+    "max_side": 3072,
+    "latent": "sd3"
+  },
+  "qwen_image": {
+    "label": "Qwen-Image",
+    "default_mp": 1.68,
+    "min_mp": 0.75,
+    "max_mp": 2.25,
+    "quick_mp": [0.75, 1, 1.68, 2.25],
+    "multiple": 16,
+    "min_side": 384,
+    "max_side": 3072,
+    "latent": "wan21"
+  },
+  "sdxl": {
+    "label": "SDXL",
+    "default_mp": 1,
+    "min_mp": 0.5,
+    "max_mp": 2,
+    "quick_mp": [0.5, 1, 1.5, 2],
+    "multiple": 64,
+    "min_side": 384,
+    "max_side": 3072,
+    "latent": "sdxl"
+  },
+  "flux_1": {
+    "label": "FLUX.1",
+    "default_mp": 1,
+    "min_mp": 0.5,
+    "max_mp": 2,
+    "quick_mp": [0.5, 1, 1.5, 2],
+    "multiple": 16,
+    "min_side": 384,
+    "max_side": 3072,
+    "latent": "sd3"
+  },
+  "flux_2": {
+    "label": "FLUX.2",
+    "default_mp": 1,
+    "min_mp": 0.5,
+    "max_mp": 4,
+    "quick_mp": [0.5, 1, 2, 4],
+    "multiple": 16,
+    "min_side": 384,
+    "max_side": 4096,
+    "latent": "flux2"
+  },
+  "wan_21": {
+    "label": "Wan 2.1 / 2.2 14B",
+    "default_mp": 0.38,
+    "min_mp": 0.25,
+    "max_mp": 0.88,
+    "quick_mp": [0.25, 0.38, 0.64, 0.88],
+    "multiple": 16,
+    "min_side": 256,
+    "max_side": 2048,
+    "latent": "wan21"
+  },
+  "hidream_i1_dev": {
+    "label": "HiDream I1 Dev",
+    "default_mp": 1,
+    "min_mp": 0.5,
+    "max_mp": 1.5,
+    "quick_mp": [0.5, 0.75, 1, 1.5],
+    "multiple": 16,
+    "min_side": 384,
+    "max_side": 2560,
+    "latent": "sd3"
+  }
+}

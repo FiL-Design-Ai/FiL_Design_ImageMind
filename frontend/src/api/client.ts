@@ -61,6 +61,8 @@ export interface ProviderModelsResponse {
   vision_models?: string[];
   nsfw_models?: string[];
   verified_models?: string[];
+  audio_models?: string[];
+  model_sizes_bytes?: Record<string, number>;
 }
 
 /** `probe_provider` returns `{status, message, latency_ms}`. */
@@ -70,9 +72,8 @@ export interface ProbeResponse {
   latency_ms?: number;
 }
 
-/** POST /fil_design_imagemind/director_assist request body — the Prompt
- * Director's instruction rewrite buttons. `provider`/`model` (and the two
- * optional dials) are read off the connected Provider Loader by the panel. */
+/** Rewrite request from Prompt Director or Prompter. The provider, model,
+ * runtime dials and unload preference come from the connected Provider Loader. */
 export interface DirectorAssistRequest {
   operation: "rephrase" | "densify" | "expand";
   text: string;
@@ -80,6 +81,7 @@ export interface DirectorAssistRequest {
   model: string;
   temperature?: number;
   rate_limit_ms?: number;
+  unload_llm?: boolean;
   context?: "instruction" | "prompt";
   style?: "neutral" | "photorealism" | "cinematic" | "anime" | "precise" | "creative" | "minimal";
   length?: "concise" | "balanced" | "detailed" | "targeted" | "comprehensive";

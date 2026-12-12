@@ -18,10 +18,14 @@
  * links there would write invented wires into the user's file.
  */
 
-import type { ComfyApp, LGraphNode } from "@/types/comfy";
+import type { ComfyApp, LGraphLike, LGraphNode } from "@/types/comfy";
 import { LOG_TAG } from "@/constants/brand";
+import { useI18n } from "@/composables/useI18n";
+import { toast } from "@/stores/toastStore";
+import { activeCyclerWorkflow, CYCLER_BATCH, prepareCyclerPrompt, type CyclerBatch } from "@/nodes2/modelCyclerQueue";
+import { rememberShowAnyPrompt } from "@/nodes2/nodes/show_any";
 import { wirelessEnabled, wirelessWidgetFeedsEnabled } from "@/stores/settings/wirelessSettings";
-import { applyWirelessTree, type WirelessPlan, type WirelessTreePlan } from "./plan";
+import { applyWirelessTree, type AppliedWirelessTree, type WirelessPlan, type WirelessTreePlan } from "./plan";
 import type { WirelessGraph } from "./types";
 import { widgetFeeds } from "./widgetFeeds";
 
@@ -86,6 +90,44 @@ function injectWidgetFeeds(prompt: unknown, treePlan: WirelessTreePlan): void {
   }
 }
 
+interface SerializedGraph {
+  id?: string;
+  links?: Array<[number, ...unknown[]] | { id: number }>;
+  nodes?: Array<{
+    inputs?: Array<{ link?: number | null }>;
+    outputs?: Array<{ links?: number[] | null }>;
+  }>;
+  definitions?: { subgraphs?: SerializedGraph[] };
+}
+
+/** Strip the execution-only wires from the native workflow sent to PNG/history. */
+function stripTemporaryLinks(prompt: unknown, root: WirelessGraph, applied: AppliedWirelessTree): void {
+  const workflow = (prompt as { workflow?: SerializedGraph } | null)?.workflow;
+  if (!workflow) return;
+  const definitions = new Map<string, Set<string>>();
+  for (const [graph, ids] of applied.temporaryLinks) {
+    if (graph !== root && graph.id != null) definitions.set(String(graph.id), ids);
+  }
+  function clean(graph: SerializedGraph, ids?: Set<string>): void {
+    if (ids) {
+      if (graph.links) graph.links = graph.links.filter((link) =>
+        !ids.has(String(Array.isArray(link) ? link[0] : link.id)));
+      for (const node of graph.nodes ?? []) {
+        for (const input of node.inputs ?? []) {
+          if (input.link != null && ids.has(String(input.link))) input.link = null;
+        }
+        for (const output of node.outputs ?? []) {
+          if (!output.links?.some((id) => ids.has(String(id)))) continue;
+          const realLinks = output.links.filter((id) => !ids.has(String(id)));
+          output.links = realLinks.length ? realLinks : null;
+        }
+      }
+    }
+    for (const child of graph.definitions?.subgraphs ?? []) clean(child, definitions.get(String(child.id)));
+  }
+  clean(workflow, applied.temporaryLinks.get(root));
+}
+
 export function installWirelessPromptBridge(app: ComfyApp): void {
   if (state.installed) return;
   const originalGraphToPrompt = app.graphToPrompt;
@@ -95,24 +137,70 @@ export function installWirelessPromptBridge(app: ComfyApp): void {
     return;
   }
 
-  app.queuePrompt = async function (this: LGraphNode, ...args: unknown[]) {
+  const nativeJobs = new Set<Promise<unknown>>();
+  let batchTail: Promise<unknown> | null = null;
+  let cyclerBatch: CyclerBatch | null = null;
+
+  async function queueNative(context: LGraphNode, args: unknown[]) {
     state.queueDepth += 1;
     try {
-      return await originalQueuePrompt?.apply(this, args);
+      return await originalQueuePrompt?.apply(context, args);
     } finally {
       state.queueDepth -= 1;
+    }
+  }
+
+  app.queuePrompt = async function (this: LGraphNode, ...args: unknown[]) {
+    const batch = (args[3] as { [CYCLER_BATCH]?: CyclerBatch } | undefined)?.[CYCLER_BATCH];
+    const workflow = activeCyclerWorkflow(app);
+    if (batch) {
+      // The host serializes an entire batch internally, while its serializer
+      // has no request id argument. Reserve that interval for the batch.
+      const before = batchTail ?? Promise.allSettled([...nativeJobs]);
+      const job = before.catch(() => {}).then(async () => {
+        if (workflow !== activeCyclerWorkflow(app)) return false;
+        cyclerBatch = batch;
+        try {
+          return await queueNative(this, args.slice(0, 3));
+        } finally {
+          cyclerBatch = null;
+        }
+      });
+      batchTail = job;
+      try {
+        return await job;
+      } finally {
+        if (batchTail === job) batchTail = null;
+      }
+    }
+    if (batchTail) {
+      await batchTail.catch(() => {});
+      if (workflow !== activeCyclerWorkflow(app)) return false;
+      return await app.queuePrompt!.apply(this, args);
+    }
+    const job = queueNative(this, args);
+    nativeJobs.add(job);
+    try {
+      return await job;
+    } finally {
+      nativeJobs.delete(job);
     }
   };
 
   app.graphToPrompt = async function (this: LGraphNode, ...args: unknown[]) {
-    if (!queueingPrompt() || !wirelessEnabled()) {
+    if (!queueingPrompt()) {
       return await originalGraphToPrompt.apply(this, args);
     }
 
     const graph = targetGraph(args, app);
-    if (!graph) return await originalGraphToPrompt.apply(this, args);
+    if (!graph || !wirelessEnabled()) {
+      const prompt = await originalGraphToPrompt.apply(this, args);
+      prepareCyclerPrompt(prompt, app, graph, cyclerBatch);
+      rememberShowAnyPrompt(prompt, graph as LGraphLike | null);
+      return prompt;
+    }
 
-    let applied: { restore: () => void } | null = null;
+    let applied: AppliedWirelessTree | null = null;
     let treePlan: WirelessTreePlan | null = null;
     try {
       const result = applyWirelessTree(graph);
@@ -128,7 +216,14 @@ export function installWirelessPromptBridge(app: ComfyApp): void {
 
     try {
       const prompt = await originalGraphToPrompt.apply(this, args);
+      if (applied) stripTemporaryLinks(prompt, graph.rootGraph ?? graph, applied);
       if (treePlan && wirelessWidgetFeedsEnabled()) injectWidgetFeeds(prompt, treePlan);
+      prepareCyclerPrompt(prompt, app, graph, cyclerBatch);
+      rememberShowAnyPrompt(prompt, graph as LGraphLike);
+      if (treePlan?.entries.some(({ plan }) => plan.resolution.selfLoop.length)) {
+        const { t } = useI18n();
+        toast.warning(t("channel_cycle_skipped", "Channel skipped links that would create a dependency cycle"));
+      }
       return prompt;
     } finally {
       // Not conditional on success: a serializer that throws must still leave

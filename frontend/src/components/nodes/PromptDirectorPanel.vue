@@ -11,6 +11,7 @@
 import { computed } from "vue";
 import { FilTextArea, FilSegmented, FilNumberInput, FilSelect, AssistColumn } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
+import { toast } from "@/stores/toastStore";
 import { findFilWidget } from "@/nodes2/util";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
 import { DIRECTOR_SOCKET_INPUTS } from "@/nodes2/nodes/prompt_director";
@@ -19,7 +20,7 @@ import type { FilNodeState } from "@/nodes2/filState";
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
 
-const { setFieldEl, isLinked } = useWidgetSockets(props.state, DIRECTOR_SOCKET_INPUTS);
+const { setFieldEl, isLinked } = useWidgetSockets(props.state, DIRECTOR_SOCKET_INPUTS, ["seed", "control_after_generate"]);
 const linkedTip = (name: string, own: string) =>
   isLinked(name) ? t("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : own;
 
@@ -72,6 +73,9 @@ const cameraMotionOptions = computed(() => comboOptions("camera_motion", [
   "Handheld Shaky-cam",
 ]));
 const isVideoMode = computed(() => mode.value.toLowerCase().includes("video"));
+function warnInvalidSeed() {
+  toast.warning(t("pdp_seed_range", "Enter an integer from 0 to 9007199254740991."));
+}
 // Two-letter codes are what the widget stores and what the backend interpolates
 // into the language rule; the flags are display only.
 const LANGUAGE_LABELS: Record<string, string> = { en: "🇬🇧 English", ru: "🇷🇺 Русский", zh: "🇨🇳 中文" };
@@ -108,13 +112,17 @@ const LANGUAGE_LABELS: Record<string, string> = { en: "🇬🇧 English", ru: "�
       :title="t('pdp_language_tt', 'Language of the finished prompt.')" />
 
     <FilNumberInput :ref="(el: unknown) => setFieldEl('seed', el)"
-      v-model="seed" :min="0" :max="0xFFFFFFFFFFFFFFFF" :step="1" inline-label
+      v-model="seed" :min="0" :max="Number.MAX_SAFE_INTEGER" :step="1" inline-label safe-integer
+      :disabled="isLinked('seed')"
+      @invalid-integer="warnInvalidSeed"
       :label="t('pdp_seed', '🌱 Seed')"
-      :title="t('pdp_seed_tt', 'Fixed seed reuses the cached answer (instant, no API call); a new seed asks the model for a fresh variant.')" />
+      :title="linkedTip('seed', t('pdp_seed_tt', 'Fixed seed reuses the cached answer (instant, no API call); a new seed asks the model for a fresh variant.'))" />
 
-    <FilSelect v-model="controlAfterGenerate" :options="controlOptions" inline-label
+    <FilSelect :ref="(el: unknown) => setFieldEl('control_after_generate', el)"
+      v-model="controlAfterGenerate" :options="controlOptions" inline-label
+      :disabled="isLinked('control_after_generate')"
       :label="t('pdp_after_generate', '🔁 After generate')"
-      :title="t('pdp_after_generate_tt', 'What ComfyUI does to the seed once the run finishes.')" />
+      :title="linkedTip('control_after_generate', t('pdp_after_generate_tt', 'What ComfyUI does to the seed once the run finishes.'))" />
   </div>
 </template>
 

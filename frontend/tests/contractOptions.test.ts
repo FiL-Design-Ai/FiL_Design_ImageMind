@@ -41,9 +41,13 @@ const NODE_ID_BY_FILE: Record<string, string> = {
   "PromptDirectorPanel.vue": "FiLPromptDirector",
   "PrompterPanel.vue": "FiLPrompter",
   "ShowAnyPanel.vue": "FiLShowAny",
+  "PausePanel.vue": "FiLPause",
   "Krea2TiledDiffusionPanel.vue": "FiLKrea2TiledDiffusion",
   "LatentUpscaleProPanel.vue": "FiLLatentUpscalePro",
   "LoraPrompterPanel.vue": "FiLLoraPrompter",
+  "TwoStageSamplerPanel.vue": "FiLTwoStageSampler",
+  "UltimateUpscalePanel.vue": "FiLUltimateUpscale",
+  "ModelResolution.vue": "FiLModelResolution",
 };
 
 /**
@@ -53,6 +57,9 @@ const NODE_ID_BY_FILE: Record<string, string> = {
  * common/contracts/registry.py.
  */
 const UI_ONLY_LITERALS = new Set(["ON", "OFF"]);
+const PANEL_ONLY_LITERALS: Record<string, ReadonlySet<string>> = {
+  "ModelResolution.vue": new Set(["landscape", "portrait"]),
+};
 
 /**
  * Files in this folder that are not node panels.
@@ -113,7 +120,7 @@ describe("node panel option literals match the backend contract", () => {
     it(`${file}: no :options literal outside the contract's enum`, () => {
       const source = readFileSync(resolve(NODES_DIR, file), "utf-8");
       const literals = hardcodedOptionLiterals(source).filter(
-        (v) => !UI_ONLY_LITERALS.has(v),
+        (v) => !UI_ONLY_LITERALS.has(v) && !PANEL_ONLY_LITERALS[file]?.has(v),
       );
       if (literals.length === 0) return; // derived from the contract — nothing to check
 

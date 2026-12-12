@@ -14,7 +14,10 @@
  * patch on the host, and the next list length is what makes it visible.
  */
 import { describe, it, expect, vi } from "vitest";
+import { reactive } from "vue";
 import { modelCyclerNode } from "@/nodes2/nodes/model_cycler";
+import { prepareCyclerPrompt } from "@/nodes2/modelCyclerQueue";
+import type { ComfyApp, LGraphNode } from "@/types/comfy";
 import { createApp, createNode } from "./fakes/comfyHost";
 
 // A real Vue panel is not what is under test, and the async component would
@@ -111,4 +114,36 @@ describe("FiLModelCycler run feedback", () => {
 
     expect((node as unknown as { _filCyclerLastRun?: unknown })._filCyclerLastRun).toBeUndefined();
   });
+});
+
+it("isolates tab scopes and applies a batch only to the selected node in its subgraph", () => {
+  const nested = { _nodes: [] as Array<{ id: number }> };
+  const target = { id: 1, graph: nested };
+  nested._nodes.push(target);
+  const root = { _nodes: [{ id: 1 }, { id: 8, subgraph: nested }] };
+  const workflow = { activeWorkflow: { instanceId: "tab-a" } };
+  const app = { extensionManager: { workflow } } as unknown as ComfyApp;
+  const prompt = () => ({
+    workflow: { id: "original", extra: {} as Record<string, unknown> },
+    output: {
+      "1": { class_type: "FiLModelCycler", inputs: {} },
+      "8:1": { class_type: "FiLModelCycler", inputs: {} },
+    },
+  });
+  const first = prompt();
+  const batch = { node: reactive(target) as unknown as LGraphNode, index: 0, modelList: "a\nb", sourceMode: "Checkpoints" };
+  prepareCyclerPrompt(first, app, root, batch);
+  expect(first.output["1"].inputs).toEqual({});
+  expect(first.output["8:1"].inputs).toEqual({ batch_index: 0, model_list: "a\nb", source_mode: "Checkpoints" });
+
+  const second = prompt();
+  prepareCyclerPrompt(second, app, root, batch);
+  expect(second.output["8:1"].inputs).toMatchObject({ batch_index: 1 });
+  expect(second.workflow.extra.fil_cycler_scope).toBe(first.workflow.extra.fil_cycler_scope);
+
+  workflow.activeWorkflow = { instanceId: "tab-b" };
+  const other = prompt();
+  prepareCyclerPrompt(other, app, root);
+  expect(other.workflow.extra.fil_cycler_scope).not.toBe(first.workflow.extra.fil_cycler_scope);
+  expect(other.output["8:1"].inputs).toEqual({});
 });

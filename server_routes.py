@@ -3,11 +3,13 @@ FiL_Design_ImageMind API Routes — минимальные REST-эндпоинт
 """
 
 import asyncio
+import json
 import logging
-import os
+from functools import lru_cache
 
 from aiohttp import web
 
+from .common.lora_presets import presets
 from .common.brand import ROUTE_SLUG, BRAND, VERSION
 from .common.provider_runtime import fetch_models_with_status, invalidate_model_cache, probe_provider
 from .common.provider_accounts import (
@@ -534,47 +536,142 @@ def load_template_workflow_data(template_id: str) -> dict[str, Any] | None:
         return None
 
 
+@lru_cache(maxsize=1)
+def _contract_bytes() -> bytes:
+    return json.dumps(public_node_contracts_v2(), ensure_ascii=False).encode("utf-8")
+
+
+def _attach_routes(routes, router):
+    """Fill missing method/path pairs for hosts whose route table is already live."""
+    if router.frozen:
+        logger.debug("ComfyUI router already frozen")
+        return
+    existing = {(r.method, r.resource.canonical) for r in router.routes()}
+    for route in routes:
+        if not isinstance(route, web.RouteDef) or not route.path.startswith(f"/{ROUTE_SLUG}/"):
+            continue
+        for path in (route.path, "/api" + route.path):
+            key = (route.method, path)
+            if key not in existing:
+                try:
+                    router.add_route(route.method, path, route.handler)
+                except (RuntimeError, ValueError):
+                    logger.exception("Could not register %s %s", *key)
+                else:
+                    existing.add(key)
+
+
+async def _preset_response(name=None, loras=None):
+    try:
+        items = await asyncio.to_thread(presets, name, loras)
+    except (OSError, ValueError, RecursionError):
+        logger.exception("LoRA preset storage error")
+        return web.json_response({"error": "Could not read or update LoRA presets"}, status=500)
+    payload = {"presets": items}
+    if name is not None:
+        payload["status"] = "success"
+    return web.json_response(payload)
+
+
+def _register_preset_routes(routes):
+    path = f"/{ROUTE_SLUG}/lora_cycler_presets"
+
+    @routes.get(path)
+    async def get_lora_cycler_presets(request):
+        return await _preset_response()
+
+    @routes.post(path)
+    async def save_lora_cycler_preset(request):
+        if _reject_cross_site(request):
+            return web.json_response({"error": "cross-site request blocked"}, status=403)
+        try:
+            data = await request.json()
+        except ValueError:
+            return web.json_response({"error": "invalid JSON"}, status=400)
+        if not isinstance(data, dict) or not isinstance(data.get("name"), str):
+            return web.json_response({"error": "invalid preset"}, status=400)
+        name = data["name"].strip()
+        loras = data.get("loras")
+        if not name or not isinstance(loras, list):
+            return web.json_response({"error": "invalid preset"}, status=400)
+        return await _preset_response(name, loras)
+
+    @routes.delete(path + "/{name}")
+    async def delete_lora_cycler_preset(request):
+        if _reject_cross_site(request):
+            return web.json_response({"error": "cross-site request blocked"}, status=403)
+        name = request.match_info.get("name", "").strip()
+        if not name:
+            return web.json_response({"error": "missing preset name"}, status=400)
+        return await _preset_response(name)
+
+
 def register_routes():
     global _ROUTES_REGISTERED
-    diag_file = os.path.join(os.path.dirname(__file__), "routes_diag.log")
-    try:
-        with open(diag_file, "a", encoding="utf-8") as df:
-            df.write(f"register_routes called. _ROUTES_REGISTERED={_ROUTES_REGISTERED}\n")
-    except Exception:
-        pass
-
     if _ROUTES_REGISTERED:
         return
     try:
         from server import PromptServer
-    except Exception as exc:
-        try:
-            with open(diag_file, "a", encoding="utf-8") as df:
-                df.write(f"Failed to import PromptServer: {exc}\n")
-        except Exception:
-            pass
-        return
-
-    if not hasattr(PromptServer, "instance") or PromptServer.instance is None:
-        try:
-            with open(diag_file, "a", encoding="utf-8") as df:
-                df.write("PromptServer.instance is None or missing!\n")
-        except Exception:
-            pass
-        return
-
-    server = PromptServer.instance
-    try:
-        with open(diag_file, "a", encoding="utf-8") as df:
-            df.write(f"PromptServer.instance found! server.app={hasattr(server, 'app')}\n")
     except Exception:
-        pass
+        logger.debug("PromptServer not ready", exc_info=True)
+        return
+    server = getattr(PromptServer, "instance", None)
+    if server is None:
+        return
 
     set_log_level(get_config().get("logging.console.level", "WARNING"))
 
     @server.routes.get(f"/{ROUTE_SLUG}/health")
     async def health(request):
         return web.json_response({"status": "ok", "version": VERSION})
+
+    @server.routes.post(f"/{ROUTE_SLUG}/scanner/conflicts")
+    async def scanner_conflicts(request):
+        if _reject_cross_site(request):
+            return web.json_response({"error": "forbidden"}, status=403)
+        from .common.data import AGENT_FOCUSES, resolve_agent_key, resolve_focus_key
+        from .common.scanner_conflicts import scene_conflicts
+        from .common.scanner_evidence_map import ROLE_KINDS
+        from .common.scanner_scene_map import parse_scene_json
+        from .common.scanner_scene_map_profiles import StoredSceneMap
+
+        # Reuse the saved-map compiler. No image read, provider or Queue.
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or not isinstance(body.get("scene_map"), str):
+                raise ValueError
+            if len(body["scene_map"]) > 1_000_000:
+                raise ValueError
+            agent = resolve_agent_key(body.get("agent", "None"))
+            focus = resolve_focus_key(body.get("focus", "None"))
+            if agent not in ROLE_KINDS or focus not in AGENT_FOCUSES:
+                raise ValueError
+            saved = parse_scene_json(body["scene_map"], StoredSceneMap)
+            issues = scene_conflicts(saved, agent, focus)
+        except (ValueError, TypeError, RecursionError):
+            return web.json_response({"error": "invalid Scene Map"}, status=400)
+        result = {"issues": issues}
+        # Older clients and nodes with wired text inputs ask only for conflicts.
+        # Compare final prompts with the same formatting, styles and direction.
+        if "options" in body:
+            from .common.scanner_scene_runtime import scene_effects
+            from .common.scanner_creativity import CREATIVE_LEVELS
+
+            options = body["options"]
+            fields = ("model_type", "response_format", "detail_level", "custom_style", "prompt", "negative_prompt",
+                      "creative_freedom")
+            styles = ("photo_style", "art_style", "nsfw_photo_style", "nsfw_art_style")
+            if (not isinstance(options, dict)
+                    or any(not isinstance(options.get(k, ""), str) for k in (*fields, *styles))
+                    or options.get("creative_freedom", "Auto") not in CREATIVE_LEVELS
+                    or type(options.get("seed", 0)) is not int):
+                return web.json_response({"error": "invalid Scene Map options"}, status=400)
+            result["effects"] = scene_effects(
+                saved, agent, focus, seed=options.get("seed", 0),
+                style_selections={k: options[k] for k in styles if k in options},
+                **{k: options[k] for k in fields if k in options},
+            )
+        return web.json_response(result)
 
     @server.routes.post(f"/{ROUTE_SLUG}/log_level")
     async def set_log_level_route(request):
@@ -625,9 +722,17 @@ def register_routes():
             body = await request.json()
         except Exception:
             return web.json_response({"error": "invalid JSON"}, status=400)
-        prompt = body.get("prompt", body) if isinstance(body, dict) else {}
-        from .common.wireless_resolver import resolve_wireless_prompt
-        resolved = resolve_wireless_prompt(prompt)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "invalid prompt"}, status=400)
+        prompt = body.get("prompt", body)
+        workflow = body.get("workflow") if "prompt" in body else None
+        if not isinstance(prompt, dict) or (workflow is not None and not isinstance(workflow, dict)):
+            return web.json_response({"error": "invalid prompt or workflow"}, status=400)
+        from .common.wireless_resolver import WirelessResolutionError, resolve_wireless_prompt
+        try:
+            resolved = resolve_wireless_prompt(prompt, workflow)
+        except WirelessResolutionError as error:
+            return web.json_response({"error": error.client_message}, status=400)
         return web.json_response({"status": "ok", "prompt": resolved})
 
     @server.routes.get(f"/{ROUTE_SLUG}/auth")
@@ -708,6 +813,7 @@ def register_routes():
             length,
             target_language,
             timeout,
+            unload_llm=data.get("unload_llm") is True,
         )
         if "error" in result:
             return web.json_response(result, status=502)
@@ -853,118 +959,22 @@ def register_routes():
         sorted_raw = [x["raw"] for x in meta_list]
         return web.json_response({"sorted_models": sorted_raw})
 
-    @server.routes.get(f"/{ROUTE_SLUG}/lora_cycler_presets")
-    async def get_lora_cycler_presets(request):
-        import json
-        import os
-        preset_file = os.path.join(os.path.dirname(__file__), "common", "data", "lora_cycler_presets.json")
-        if not os.path.isfile(preset_file):
-            return web.json_response({"presets": []})
-        try:
-            with open(preset_file, "r", encoding="utf-8") as f:
-                return web.json_response({"presets": json.load(f).get("presets", [])})
-        except Exception as err:
-            logger.warning("Failed to read lora cycler presets: %s", err)
-            return web.json_response({"presets": []})
-
-    @server.routes.post(f"/{ROUTE_SLUG}/lora_cycler_presets")
-    async def save_lora_cycler_preset(request):
-        if _reject_cross_site(request):
-            return web.json_response({"error": "cross-site request blocked"}, status=403)
-        try:
-            data = await request.json()
-        except Exception:
-            return web.json_response({"error": "invalid JSON"}, status=400)
-        name = str(data.get("name", "")).strip()
-        loras = data.get("loras", [])
-        if not name or not isinstance(loras, list):
-            return web.json_response({"error": "invalid preset"}, status=400)
-        import json
-        import os
-        data_dir = os.path.join(os.path.dirname(__file__), "common", "data")
-        os.makedirs(data_dir, exist_ok=True)
-        preset_file = os.path.join(data_dir, "lora_cycler_presets.json")
-        presets = []
-        if os.path.isfile(preset_file):
-            try:
-                with open(preset_file, "r", encoding="utf-8") as f:
-                    presets = json.load(f).get("presets", [])
-            except Exception:
-                presets = []
-        presets = [p for p in presets if p.get("name") != name]
-        presets.append({"name": name, "loras": loras})
-        with open(preset_file, "w", encoding="utf-8") as f:
-            json.dump({"presets": presets}, f, ensure_ascii=False, indent=2)
-        return web.json_response({"status": "success", "presets": presets})
-
-    @server.routes.delete(f"/{ROUTE_SLUG}/lora_cycler_presets/{{name}}")
-    async def delete_lora_cycler_preset(request):
-        if _reject_cross_site(request):
-            return web.json_response({"error": "cross-site request blocked"}, status=403)
-        name = request.match_info.get("name", "").strip()
-        if not name:
-            return web.json_response({"error": "missing preset name"}, status=400)
-        import json
-        import os
-        preset_file = os.path.join(os.path.dirname(__file__), "common", "data", "lora_cycler_presets.json")
-        if not os.path.isfile(preset_file):
-            return web.json_response({"status": "success", "presets": []})
-        try:
-            with open(preset_file, "r", encoding="utf-8") as f:
-                presets = json.load(f).get("presets", [])
-        except Exception:
-            presets = []
-        presets = [p for p in presets if p.get("name") != name]
-        with open(preset_file, "w", encoding="utf-8") as f:
-            json.dump({"presets": presets}, f, ensure_ascii=False, indent=2)
-        return web.json_response({"status": "success", "presets": presets})
+    _register_preset_routes(server.routes)
 
     @server.routes.get(f"/{ROUTE_SLUG}/node_contracts")
     async def node_contracts(request):
         # `node_ids` and `settings_prefix` are preserved for the legacy
         # frontend; `schemas` (Pydantic JSON Schemas per node) is consumed
         # by the new Vue 3 + TS frontend and by scripts/gen_contracts.
-        return web.json_response(public_node_contracts_v2())
+        return web.Response(body=await asyncio.to_thread(_contract_bytes), content_type="application/json")
 
     _ROUTES_REGISTERED = True
 
-    # If server.app is already created (e.g. dynamic reload or V3 async load),
-    # register routes directly with the running aiohttp application router.
-    if hasattr(server, "app") and server.app is not None:
-        try:
-            existing = {getattr(r.resource, "canonical", "") for r in server.app.router.routes()}
-            new_routes = [
-                r for r in server.routes
-                if isinstance(r, web.RouteDef) and r.path.startswith(f"/{ROUTE_SLUG}") and r.path not in existing
-            ]
-            if new_routes:
-                added_count = 0
-                for r in new_routes:
-                    try:
-                        if r.path not in existing:
-                            server.app.router.add_route(r.method, r.path, r.handler)
-                            existing.add(r.path)
-                            added_count += 1
-                    except Exception as err_single:
-                        logger.debug("Skip route %s: %s", r.path, err_single)
-                    try:
-                        api_path = "/api" + r.path
-                        if api_path not in existing:
-                            server.app.router.add_route(r.method, api_path, r.handler)
-                            existing.add(api_path)
-                    except Exception as err_api:
-                        logger.debug("Skip api route %s: %s", r.path, err_api)
-                try:
-                    with open(diag_file, "a", encoding="utf-8") as df:
-                        df.write(f"Directly added {added_count} routes (+api) to server.app.router!\n")
-                except Exception:
-                    pass
-        except Exception as err:
-            logger.debug("Direct server.app route registration notice: %s", err)
-            try:
-                with open(diag_file, "a", encoding="utf-8") as df:
-                    df.write(f"Direct server.app registration error: {err}\n")
-            except Exception:
-                pass
+    # On a normal startup ComfyUI adds both route tables after loading
+    # extensions. Only backfill a running host that already mounted its API.
+    if getattr(server, "app", None) is not None:
+        router = server.app.router
+        if any(route.resource.canonical.startswith("/api/") for route in router.routes()):
+            _attach_routes(server.routes, router)
 
     logger.info(f"[{BRAND}] API routes registered: /{ROUTE_SLUG}/*")

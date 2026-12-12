@@ -8,6 +8,9 @@
  * closes on anything that is not a click on itself.
  */
 import { FilIcon } from "@/components/widgets";
+import { useI18n } from "@/composables/useI18n";
+
+const { t } = useI18n();
 
 defineProps<{
   /** Panel-local offsets of the click that opened it. */
@@ -48,30 +51,30 @@ function act(run: () => void) {
       @contextmenu.prevent.stop
     >
       <button class="fil-row-menu-item" @click="act(() => $emit('info'))">
-        <FilIcon class="fil-row-menu-icon" name="info" :size="12" /> More info
+        <FilIcon class="fil-row-menu-icon" name="info" :size="12" /> {{ t("cycler_row_info", "Model information") }}
       </button>
       <button
         class="fil-row-menu-item"
         :disabled="index === 0"
         @click="act(() => $emit('move', -1))"
       >
-        <FilIcon class="fil-row-menu-icon" name="arrowUp" :size="12" /> Move up
+        <FilIcon class="fil-row-menu-icon" name="arrowUp" :size="12" /> {{ t("cycler_row_up", "Move up") }}
       </button>
       <button
         class="fil-row-menu-item"
         :disabled="index >= total - 1"
         @click="act(() => $emit('move', 1))"
       >
-        <FilIcon class="fil-row-menu-icon" name="arrowDown" :size="12" /> Move down
+        <FilIcon class="fil-row-menu-icon" name="arrowDown" :size="12" /> {{ t("cycler_row_down", "Move down") }}
       </button>
       <button class="fil-row-menu-item" @click="act(() => $emit('duplicate'))">
-        <FilIcon class="fil-row-menu-icon" name="copy" :size="12" /> Duplicate
+        <FilIcon class="fil-row-menu-icon" name="copy" :size="12" /> {{ t("cycler_row_duplicate", "Duplicate") }}
       </button>
       <button class="fil-row-menu-item" @click="act(() => $emit('toggle-enabled'))">
-        <FilIcon class="fil-row-menu-icon" name="power" :size="12" /> {{ enabled ? "Disable" : "Enable" }}
+        <FilIcon class="fil-row-menu-icon" name="power" :size="12" /> {{ enabled ? t("cycler_row_disable", "Disable") : t("cycler_row_enable", "Enable") }}
       </button>
       <button class="fil-row-menu-item danger" @click="act(() => $emit('remove'))">
-        <FilIcon class="fil-row-menu-icon" name="close" :size="12" /> Remove
+        <FilIcon class="fil-row-menu-icon" name="close" :size="12" /> {{ t("cycler_row_remove", "Remove") }}
       </button>
     </div>
   </div>

@@ -13,11 +13,9 @@ export const providerNode: NodeModule = {
   id: "FiLProviderLoader",
   register(nodeType: LGraphNodeType, _nodeData: ComfyNodeData): void {
     registerStyledNode(nodeType, {
-      // Height kept LOW on purpose — computeSize() (~350px real content)
-      // always wins via Math.max in domWidgetHost.ts, so a buffer above it
-      // here would just be dead space at the bottom. Width is the actual
-      // reason this floor exists (computeSize()'s own width guess ignores it).
-      minSize: [300, 250],
+      // The panel measures its own height after mount; this floor is only for
+      // the initial frame and must not leave a large blank area below it.
+      minSize: [300, 180],
       initialWidth: 300,
       family: "llm",
       description: "Provider and model runtime configuration.",

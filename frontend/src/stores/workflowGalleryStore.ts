@@ -6,7 +6,10 @@
  */
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { getJson } from "@/api/client";
+import { ROUTE_PREFIX } from "@/constants/brand";
 import type { ComfyApp } from "@/types/comfy";
+import { appendWorkflow, type SerializedWorkflow } from "./workflowAppend";
 
 export interface WorkflowTemplate {
   id: string;
@@ -34,9 +37,7 @@ export const useWorkflowGalleryStore = defineStore("filWorkflowGallery", () => {
     loading.value = true;
     error.value = null;
     try {
-      const res = await fetch("/fil/workflows/templates");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await getJson<{ templates?: WorkflowTemplate[] }>(`${ROUTE_PREFIX}/workflows/templates`);
       templates.value = Array.isArray(data.templates) ? data.templates : [];
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
@@ -63,11 +64,9 @@ export const useWorkflowGalleryStore = defineStore("filWorkflowGallery", () => {
     }
 
     try {
-      const res = await fetch(`/fil/workflows/templates/${encodeURIComponent(id)}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const workflowData = await res.json();
+      const workflowData = await getJson<SerializedWorkflow>(`${ROUTE_PREFIX}/workflows/templates/${encodeURIComponent(id)}`);
 
-      const graph = app.graph as { _nodes?: Array<{ pos?: [number, number]; size?: [number, number] }> } | undefined;
+      const graph = app.graph as { _nodes?: unknown[]; serialize?: () => SerializedWorkflow } | undefined;
       const existingNodes = graph?._nodes;
 
       if (mode === "replace") {
@@ -77,24 +76,9 @@ export const useWorkflowGalleryStore = defineStore("filWorkflowGallery", () => {
         }
         await app.loadGraphData(workflowData);
       } else {
-        // Append mode: calculate horizontal offset to lay out alongside existing nodes
-        const nodesList = existingNodes ?? [];
-        let maxX = 0;
-        for (const n of nodesList) {
-          const right = (n.pos?.[0] ?? 0) + (n.size?.[0] ?? 300);
-          if (right > maxX) maxX = right;
-        }
-        const offsetX = maxX > 0 ? maxX + 120 : 0;
-
-        const cloned = JSON.parse(JSON.stringify(workflowData));
-        if (offsetX > 0 && Array.isArray(cloned.nodes)) {
-          for (const node of cloned.nodes) {
-            if (Array.isArray(node.pos)) {
-              node.pos[0] += offsetX;
-            }
-          }
-        }
-        await app.loadGraphData(cloned, false);
+        const current = graph?.serialize?.();
+        if (!current) throw new Error("Cannot serialize the current workflow.");
+        await app.loadGraphData(appendWorkflow(current, workflowData), false);
       }
 
       isOpen.value = false;

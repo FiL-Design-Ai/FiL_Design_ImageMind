@@ -18,10 +18,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from tempfile import mkdtemp
+from threading import Lock
+from typing import Any, Iterable, Iterator
 
 from PIL import Image
 
@@ -31,14 +35,73 @@ CAPTION_EXTENSIONS: tuple[str, ...] = (".txt", ".caption")
 IMAGE_FORMATS: tuple[str, ...] = ("png", "jpg")
 
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+_DATASET_SUFFIXES = _IMAGE_SUFFIXES | set(CAPTION_EXTENSIONS)
 # Filenames `write_dataset` produces — the `%05d` stem and nothing else.
-_OWNED_STEM = re.compile(r"\d+")
+_OWNED_STEM = re.compile(r"[0-9]{5,}")
 # Dataset/folder names land in a filesystem path, so they are restricted to a
 # conservative allowlist rather than merely having ".." stripped.
 _NAME_ALLOWED = re.compile(r"[^A-Za-z0-9._-]+")
 # Trigger/class tokens additionally allow spaces — kohya's own folder
 # convention is `10_ohwx woman`.
 _TOKEN_ALLOWED = re.compile(r"[^A-Za-z0-9._\- ]+")
+_WRITE_LOCK = Lock()
+
+
+@contextmanager
+def dataset_write(dataset_dir: Path, image_dir: Path, *, dry_run: bool) -> Iterator[Path]:
+    """Keep the plan and publication consistent with other Forge runs in this process."""
+    with _WRITE_LOCK:
+        relative = image_dir.relative_to(dataset_dir)
+        directory = dataset_dir
+        for part in ("", *relative.parts):
+            directory /= part
+            is_junction = getattr(directory, "is_junction", None)
+            if directory.is_symlink() or (is_junction and is_junction()):
+                raise OSError(f"Dataset directory cannot be a link: {directory}")
+            if directory.exists() and not directory.is_dir():
+                raise NotADirectoryError(directory)
+        if dry_run:
+            yield dataset_dir
+            return
+
+        dataset_dir.parent.mkdir(parents=True, exist_ok=True)
+        parent = dataset_dir.parent.resolve()
+        workspace = Path(mkdtemp(prefix=".fil-dataset-", dir=parent))
+        try:
+            yield workspace / "new"
+        finally:
+            if workspace.resolve().parent == parent and not (workspace / "recovery-required").exists():
+                shutil.rmtree(workspace, ignore_errors=True)
+
+
+def publish_dataset(staged: Path, dataset_dir: Path, old_files: list[Path]) -> None:
+    """Install complete staged files, restoring the previous version if any move fails."""
+    prepared = sorted(path for path in staged.rglob("*") if path.is_file())
+    destinations = [dataset_dir / path.relative_to(staged) for path in prepared]
+    backup = staged.parent / "backup"
+    displaced: list[tuple[Path, Path]] = []
+    installed: list[Path] = []
+    try:
+        for target in dict.fromkeys([*old_files, *destinations]):
+            if target.is_file() or target.is_symlink():
+                saved = backup / target.relative_to(dataset_dir)
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                target.replace(saved)
+                displaced.append((saved, target))
+        for source, target in zip(prepared, destinations, strict=True):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.replace(target)
+            installed.append(target)
+    except BaseException:
+        try:
+            for target in reversed(installed):
+                target.unlink()
+            for saved, target in reversed(displaced):
+                saved.replace(target)
+        except OSError as error:
+            (staged.parent / "recovery-required").touch()
+            raise RuntimeError(f"Dataset rollback failed; recover the previous files from {backup}") from error
+        raise
 
 
 def sanitize_name(name: str, fallback: str = "dataset") -> str:
@@ -142,7 +205,7 @@ def next_index(image_dir: Path) -> int:
     highest = 0
     if image_dir.is_dir():
         for path in image_dir.iterdir():
-            if path.is_file() and path.suffix.lower() in _IMAGE_SUFFIXES:
+            if path.is_file() and path.suffix.lower() in _DATASET_SUFFIXES:
                 match = re.match(r"^(\d+)", path.stem)
                 if match:
                     highest = max(highest, int(match.group(1)))
@@ -248,6 +311,55 @@ def build_dataset_toml(
     return "\n".join(lines) + "\n"
 
 
+def _read_manifest(dataset_dir: Path) -> dict[str, Any]:
+    path = dataset_dir / "manifest.json"
+    if path.is_symlink() or not path.is_file():
+        return {}
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def _manifest_items(manifest: dict[str, Any], image_dir: Path) -> list[dict[str, Any]]:
+    items = manifest.get("items")
+    if not isinstance(items, list):
+        return []
+    return [
+        item for item in items
+        if isinstance(item, dict)
+        and isinstance(name := item.get("file"), str)
+        and name and Path(name).name == name
+        and (image_dir / name).is_file()
+    ]
+
+
+def destination_conflict(dataset_dir: Path, image_dir: Path, caption_extension: str, *, overwrite: bool) -> str | None:
+    """Keep the one manifest/TOML attached to a single image folder and caption format."""
+    manifest = _read_manifest(dataset_dir)
+    if manifest.get("generator") != "FiL Design ImageMind / FiLDatasetForge":
+        return None
+    try:
+        relative = Path(manifest["image_dir"]).relative_to(Path(manifest["dataset_dir"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if ".." in relative.parts:
+        return None
+    previous_dir = dataset_dir / relative
+    previous = _manifest_items(manifest, previous_dir)
+    if previous and previous_dir != image_dir:
+        return "DATASET_FOLDER_CONFLICT"
+    if not overwrite and any(
+        (sidecar := item.get("caption_file")) and isinstance(sidecar, str)
+        and Path(sidecar).name == sidecar and Path(sidecar).suffix.lower() != caption_extension
+        and (previous_dir / sidecar).is_file()
+        for item in previous
+    ):
+        return "CAPTION_EXTENSION_CONFLICT"
+    return None
+
+
 def load_previous_records(dataset_dir: Path, image_dir: Path, new_files: set[str]) -> list[dict[str, Any]]:
     """Records from an earlier run that are still on disk.
 
@@ -256,20 +368,7 @@ def load_previous_records(dataset_dir: Path, image_dir: Path, new_files: set[str
     a dataset of 40 images reporting `image_count: 3`. Entries whose image is
     gone (or that this run just replaced) are dropped.
     """
-    manifest_path = dataset_dir / "manifest.json"
-    if not manifest_path.is_file():
-        return []
-    try:
-        previous = json.loads(manifest_path.read_text(encoding="utf-8")).get("items", [])
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [
-        item
-        for item in previous
-        if isinstance(item, dict)
-        and item.get("file") not in new_files
-        and (image_dir / str(item.get("file", ""))).is_file()
-    ]
+    return [item for item in _manifest_items(_read_manifest(dataset_dir), image_dir) if item["file"] not in new_files]
 
 
 def build_manifest(

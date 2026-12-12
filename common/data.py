@@ -84,14 +84,17 @@ NSFW_STYLE_OVERLAY = (
 
 PROMPT_MODE_OPTIONS = ["Auto", "Hybrid", "Two-Stage"]
 
-MODEL_TYPE_OPTIONS = ["Auto/None", "Z-Image Turbo", "FLUX", "SDXL", "QWEN", "Krea 2", "Ideogram 4", "Video", "MiniMax H3"]
+MODEL_TYPE_OPTIONS = [
+    "Auto/None", "Z-Image Turbo", "FLUX", "SDXL", "QWEN", "Krea 2", "Ideogram 4", "Video", "MiniMax H3",
+    "Auto", "Prose (DiT)", "Timeline (H3)", "MiniMax H3 Image",
+]
 
 # ── Video shot parameters ──────────────────────────────────────────────────
 # 📤 Output widgets shown only when model_type is one of VIDEO_MODEL_TYPES.
 # Every widget defaults to Auto, which injects nothing — all-Auto runs stay
 # byte-identical to the pre-widget output, so saved workflows never change
 # behavior just because these inputs now exist.
-VIDEO_MODEL_TYPES = ("Video", "MiniMax H3")
+VIDEO_MODEL_TYPES = ("Video", "MiniMax H3", "Timeline (H3)")
 VIDEO_ASPECT_OPTIONS = ["Auto", "16:9", "9:16", "1:1", "21:9"]
 VIDEO_SOUND_OPTIONS = ["Auto", "Off", "Layered"]
 VIDEO_CAMERA_OPTIONS = [
@@ -104,6 +107,7 @@ VIDEO_CAMERA_OPTIONS = [
 VIDEO_DURATION_RANGES: Dict[str, Tuple[int, int]] = {
     "Video": (2, 20),
     "MiniMax H3": (4, 15),
+    "Timeline (H3)": (4, 15),
 }
 # Widest upper bound — the widget's hard ceiling.
 VIDEO_DURATION_MAX = max(high for _low, high in VIDEO_DURATION_RANGES.values())
@@ -317,6 +321,68 @@ MODEL_PROMPT_RULES: Dict[str, Dict[str, Any]] = {
         "force_response_format": None,
         "source_status": "verified",
     },
+    "Auto": {
+        "label": "Auto",
+        "uses_dit_prompting": False,
+        "post_convert_text": False,
+        "supports_negative_prompt": True,
+        "negative_strategy": "standard",
+        "max_words": None,
+        "json_schema": None,
+        "target_prompt_format": None,
+        "force_response_format": None,
+        "source_status": "project_fallback",
+    },
+    "Prose (DiT)": {
+        "label": "Prose (DiT)",
+        # Unified DiT natural-language blueprint profile.
+        # Covers FLUX.1/FLUX.2, MiniMax H3 Image, Krea 2, Z-Image Turbo.
+        # Flowing descriptive sentences, dense token packing, no tags.
+        # Negative prompt flipped into positive constraints.
+        "uses_dit_prompting": True,
+        "post_convert_text": True,
+        "supports_negative_prompt": False,
+        "negative_strategy": "positive_constraints",
+        "max_words": 200,
+        "json_schema": "flux",
+        "target_prompt_format": "dit_prose_blueprint",
+        "force_response_format": None,
+        "source_status": "verified",
+    },
+    "Timeline (H3)": {
+        "label": "Timeline (H3)",
+        "uses_dit_prompting": True,
+        "post_convert_text": True,
+        "supports_negative_prompt": False,
+        "negative_strategy": "positive_constraints",
+        "max_words": 250,
+        "json_schema": None,
+        "target_prompt_format": "video_timeline_blocks",
+        "force_response_format": None,
+        "source_status": "verified",
+    },
+    "MiniMax H3 Image": {
+        "label": "MiniMax H3 Image",
+        # Verified 2026-11-17 (minimax.io/docs, runware.ai prompting guide):
+        # DiT open-weights model for T2I and image editing (up to 16 ref images).
+        # Prompt up to 32,000 chars; without prompt expander only ~4096 tokens
+        # take effect. Optic Scanner uses the selected Detail Level for prose.
+        # Recommended blueprint structure: (1) context/intent, (2) layout &
+        # composition, (3) subject & texture details, (4) lighting & style.
+        # Excels at typography/text rendering — avoid stray quoted text unless
+        # intentional. No CFG / no negative prompt (fixed guidance scale).
+        # Aspect ratio: "auto" (prompt-driven) or explicit "16:9"/"9:16" etc.
+        # Area: "1K"/"2K"/"4K" (default 4K, up to 20 megapixels total).
+        "uses_dit_prompting": True,
+        "post_convert_text": True,
+        "supports_negative_prompt": False,
+        "negative_strategy": "positive_constraints",
+        "max_words": None,
+        "json_schema": None,
+        "target_prompt_format": "image_blueprint_prose",
+        "force_response_format": None,
+        "source_status": "verified",
+    },
 }
 
 
@@ -419,19 +485,36 @@ lm = get_localization_manager()
 
 AGENTS: Dict[str, str] = {
     NONE_AGENT_KEY: NONE_AGENT_TEMPLATE,
+    "Raw Realism": (
+        "PURPOSE: Raw Realism Agent — credible surface detail and documentary optics for people, objects, and places.\n"
+        "REFERENCE MEDIUM: By default, translate an attached image into a physically staged photograph. "
+        "Begin the prompt with a live-action photograph of the same subject. Omit labels for the reference's original medium "
+        "such as CGI, 3D render, game screenshot, or illustration, including in negative phrases. "
+        "Render stylized hair, makeup, clothing, armor, and props as physically made and photographed while preserving their visible design.\n"
+        "PRESERVE: identity, pose, framing, silhouette, and the shape and placement of signature details. "
+        "Place the subject's signature geometry and expression early, alongside the photographic framing. "
+        "Describe each distinctive rigid piece by its outline, coverage, and overlap before mentioning its separate attachments. "
+        "Distinguish armor, mounts and hinges from straps and fabric using the visible construction. "
+        "Describe distinctive parts as precisely as the reference allows: their form, material, and position relative to the subject. "
+        "Keep genre-defining design cues, visible attachments, and readable markings. Describe uncertain markings visually.\n"
+        "OPTICS: express the scene through plausible light, material response, and perspective. "
+        "Use focal length, aperture, shutter speed, and capture device only when explicitly supplied. "
+        "Preserve deliberate gloss, makeup, or polish when it is part of the subject.\n"
+        "OUTPUT MODE: prose paragraph, no markdown."
+    ),
     "Portrait": (
         "PURPOSE: Portrait Agent — people, portrait photography, and how the subject carries themselves.\n"
-        "FOCUS: hair (style, color, texture, condition), face (expression asymmetry, brow tension, nasolabial folds), gaze (direction, focus stability, eyelid coverage), pose (weight distribution, shoulder line, hip/shoulder relationship), body language (hand and shoulder tension, action vector, momentum cues, static vs transitional energy), clothing (fit, fabric, drape, folds), skin (tone, texture, subdermal color, sheen, imperfections).\n"
-        "CONCRETE: describe physical markers, not emotion labels — \"left brow lower than right, shoulders rolled forward, knuckle tension, weight on back foot\" not \"nervous\".\n"
+        "FOCUS: Describe the crop, head angle, gaze, expression, hands, clothing and visible skin at the scale of the portrait.\n"
+        "CONCRETE: Give gaze direction relative to the frame, separately from head angle. When hands overlap, follow the foremost visible finger to its hand and say where it points and what it crosses. Distinguish visible contact from simple overlap.\n"
         "IGNORE: personality traits, emotional backstory, narrative intent, psychological diagnosis.\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
         "Order: hair → face → gaze → pose → body language → clothing → skin."
     ),
     "Products": (
         "PURPOSE: Products Agent — product, commercial, and device photography.\n"
-        "FOCUS: object (shape, silhouette, proportion), material (surface, grain, finish, reflectivity), color (hue, saturation, evenness), branding (logo, text, typography, signature hardware), lighting (source count, direction, diffusion, highlights), reflections (specular, environmental wrap), background (surface, depth, isolation).\n"
-        "FOR DEVICES: form factor, port and button layout, screen state and visible on-screen interface, chassis finish, wear at contact points, usage context (hand, desk, mount).\n"
-        "CONCRETE: describe physical properties as seen — \"brushed aluminum with visible linear grain\", \"anodized unibody, MagSafe and two USB-C on the left edge, lid closed\" not \"premium quality\".\n"
+        "FOCUS: Identify the object by silhouette and proportions. Locate its distinguishing features, markings and controls on the visible faces. Describe the finish in the light and its support in the scene.\n"
+        "CONCRETE: Describe the shape, spacing and arrangement of visible fittings. Use labels, brand names and material names only when readable, specified or supported by distinctive visible evidence.\n"
+        "FOR DEVICES: locate controls, openings and visible interface elements on the housing.\n"
         "IGNORE: value judgments (\"beautiful\", \"premium\", \"high-quality\"), performance specs, usage scenarios, brand reputation.\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
         "Order: object → material → color → lighting → reflections → interface (if any) → background."
@@ -446,19 +529,19 @@ AGENTS: Dict[str, str] = {
     ),
     "Art & Illustration": (
         "PURPOSE: Art & Illustration Agent — optimized for paintings, drawings, and digital art.\n"
-        "FOCUS: medium (oil, watercolor, digital, pencil), technique (brushwork, layering, blending, hatching), palette (dominant hues, saturation range, contrast), style (realism, impressionism, surrealism, etc.), composition (layout, negative space, focal points), subject, surface texture (canvas grain, paper tooth, impasto).\n"
-        "CONCRETE: describe visual art qualities — \"thick impasto with visible palette knife strokes, warm sienna underpainting peeking through\" not \"beautiful painting\".\n"
+        "FOCUS: Preserve the subject silhouette, composition, palette, line work, edges and distribution of marks. Describe the medium when stated or identifiable.\n"
+        "CONCRETE: Describe how the marks build each shape. Name a technique or surface texture only when the marks or the brief support it.\n"
         "IGNORE: subjective taste (\"masterpiece\"), supposed artistic intent, narrative speculation.\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
         "Order: medium → style → composition → subject → palette → technique → surface."
     ),
     "Fashion": (
         "PURPOSE: Fashion Agent — wardrobe, fabric, fit, and styling analysis.\n"
-        "FOCUS: garments (type, silhouette, cut, layering), fabric (material, texture, weight, drape, sheen), colors (hue, pattern, print, color blocking), accessories (jewelry, bags, belts, shoes), silhouette (fit, tailoring, volume, hemline), brand cues (logo, monogram, signature hardware).\n"
-        "CONCRETE: describe clothing as physical garments — \"double-breasted wool-blend blazer, notch lapel, padded shoulders, center vent, matte black horn buttons\" not \"stylish jacket\".\n"
+        "FOCUS: Preserve the garment type, silhouette, fit, layers and distinctive construction. Describe how the fabric falls around the pose.\n"
+        "CONCRETE: Follow visible hems, closures, ties and accessories to the garment they belong to. Identify each piece by cut, color and fabric. Use a maker's name only if supplied or literally legible on that piece.\n"
         "IGNORE: trend labels, fashion opinions (\"chic\", \"outdated\"), personal suitability.\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
-        "Order: silhouette → garments → fabric → color → accessories → brand cues."
+        "Order: silhouette → garments → fabric → color → accessories."
     ),
     "Animals": (
         "PURPOSE: Animals Agent — species, coloring, behavior, and context fidelity.\n"
@@ -478,16 +561,16 @@ AGENTS: Dict[str, str] = {
     ),
     "Interior": (
         "PURPOSE: Interior Agent — room layout, furniture, decor, and material logic.\n"
-        "FOCUS: room type (living, bedroom, kitchen, office), furniture (type, placement, style, material, color), layout (traffic flow, zoning, focal point), materials (flooring, wall finish, countertop, textiles), colors (palette, accent, contrast), lighting (fixtures, source type, temperature, shadows), decor (art, plants, objects, styling).\n"
-        "CONCRETE: describe interior as physical spatial arrangement — \"L-shaped modular sofa in charcoal bouclé, centered on a rectangular oak coffee table, sheepskin throw draped asymmetrically over left arm, warm 2700K track lighting\" not \"cozy living room\".\n"
+        "FOCUS: Place the main furnishings relative to openings, walls and each other. Preserve their orientation, spacing and overlap. Describe visible surfaces and the distribution of light.\n"
+        "CONCRETE: Trace the light to its source when identifiable. Where only its effects are visible, describe the lit surfaces and shadows.\n"
         "IGNORE: lifestyle quality (\"cozy\", \"luxurious\"), inhabitant personality speculation.\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
         "Order: room → layout → furniture → materials → colors → lighting → decor."
     ),
     "City": (
         "PURPOSE: City Agent — urban scene reading with infrastructure and streetscape priority.\n"
-        "FOCUS: location type (downtown, residential, industrial, waterfront), buildings (height, density, architectural period, facade materials, roofscape), street elements (pavement, signage, lighting, furniture, markings), infrastructure (roads, bridges, transit cues, utility poles), vegetation (street trees, planters, public green), density (crowding, traffic, pedestrian level), atmosphere (time of day, weather, light quality, noise cues).\n"
-        "CONCRETE: describe urban environment as physical infrastructure — \"four-lane divided avenue with median, Art Deco mid-rises with limestone cladding, cast-iron street lamps, deciduous trees in full canopy, heavy pedestrian flow on 2m sidewalks\" not \"busy city street\".\n"
+        "FOCUS: Describe the street layout and viewpoint. Locate the main subject relative to the buildings and street. Preserve the arrangement of openings, surfaces and people present.\n"
+        "CONCRETE: Transcribe a sign only if you can distinguish the actual letters at its location. Keep blank facades plain. Base road geometry on visible boundaries and markings.\n"
         "IGNORE: socioeconomic commentary, neighborhood quality judgment (\"dangerous\", \"upscale\").\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
         "Order: location → density → buildings → street elements → vegetation → atmosphere."
@@ -511,10 +594,10 @@ AGENTS: Dict[str, str] = {
     "Games": (
         "PURPOSE: Games Agent — game scene, UI, and graphics-style interpretation.\n"
         "FOCUS: game type (FPS, RPG, racing, platformer, strategy), graphics style (realistic, stylized, pixel art, cel-shaded, low-poly), HUD/UI (health bar, minimap, ammo, score, menu), characters (model quality, rigging, costume, team colors), environment (level design, texture quality, lighting, draw distance), gameplay state (idle, action, menu, cutscene), platform cues (controller hints, touch controls, button prompts).\n"
-        "CONCRETE: describe game as rendered interactive scene — \"third-person over-the-shoulder view, photorealistic UE5 forest level, SSAO visible, HUD shows health bar upper left, compass upper center, ammo counter lower right, character in tactical gear with visible weapon holster\" not \"cool game\".\n"
+        "CONCRETE: Start with the visible crop, viewpoint and subject. For a character or asset portrait, preserve the pose and framing. Describe interface elements only if visible, with their actual positions and legible labels. Do not infer an engine, platform, gameplay state or unseen camera position.\n"
         "IGNORE: genre quality, review opinion, mental narrative of game story.\n"
         "OUTPUT MODE: prose paragraph, no markdown.\n"
-        "Order: type → graphics → environment → characters → UI → gameplay state."
+        "Order: framing → subject → graphics → visible environment → visible UI."
     ),
     "Hardcore 18+": (
         "PURPOSE: Hardcore 18+ Agent — explicit adult cinematography, visceral anatomy, and authentic physical passion.\n"
@@ -528,6 +611,7 @@ AGENTS: Dict[str, str] = {
 
 AGENT_EMOJIS: Dict[str, str] = {
     NONE_AGENT_KEY: "⚪",
+    "Raw Realism": "📸",
     "Hardcore 18+": "🔥",
     "Portrait": "👤",
     "Products": "📦",
@@ -553,6 +637,11 @@ NONE_FOCUS_KEY = "None"
 
 AGENT_FOCUSES: Dict[str, str] = {
     NONE_FOCUS_KEY: "",
+    "Perfect Imperfections": (
+        "FOCUS OVERLAY — Perfect Imperfections: prioritize signs of wear, use, and natural variation. "
+        "Choose up to three cues that help the subject read naturally. State where each appears and what it does to the surface. "
+        "Preserve the scene and the established lighting. Keep deliberately clean or polished surfaces intact."
+    ),
     "Composition": (
         "FOCUS OVERLAY — Composition: weigh framing and space above other layers.\n"
         "COVER: shot type (wide, medium, close-up, macro), camera angle (high, low, Dutch, aerial, POV), "
@@ -595,24 +684,25 @@ AGENT_FOCUSES: Dict[str, str] = {
     # the label. "Nervous" is a conclusion the model cannot see; a lowered brow
     # and rolled shoulders are in the pixels.
     "Emotion & Motion": (
-        "FOCUS OVERLAY — Emotion & Motion: weigh the subject's state and the stage of the action above other layers.\n"
-        "COVER: facial state (brow and lid position, mouth-corner tension, jaw set, asymmetry between the two halves of the face), "
-        "gaze (direction, focused or unfocused, eyelid coverage, blink stage), "
-        "body tension (shoulder line, hand and finger tension, weight distribution, spine load, contact pressure), "
-        "motion stage (what has just happened and what is about to — mid-step, mid-turn, mid-gesture, settling, recoiling, holding still under load), "
-        "momentum (direction of travel, lean into or against it, what would happen next if the shutter stayed open), "
-        "physical evidence of movement (displaced hair and fabric, blur, dust, spray, deformation at contact points, wake).\n"
-        "FOR NON-HUMAN SUBJECTS: the same reading — animals (ear and tail position, gait phase, muscle load), "
-        "vehicles (body attitude, suspension compression, wheel rotation, spray), crowds (density, flow direction, whether the group moves as one).\n"
-        "CONCRETE: \"weight already shifted onto the front foot, trailing heel off the ground, coat still swinging behind\" not \"walking energetically\"; "
-        "\"outer brow raised, lower lid tight, mouth corner pulled back on one side only\" not \"happy\".\n"
-        "IGNORE: emotion labels, mood words, motive, backstory, what the subject feels or intends — describe the body, not the story.\n"
-        "If the frame is genuinely still, say what holds it still (weight settled, hands at rest) rather than inventing motion."
+        "FOCUS OVERLAY — Emotion & Motion: describe one readable instant. Lead with the subject's main action or "
+        "deliberate stillness. Connect it to a visible point of support, grip or overlap. Use active visual verbs.\n"
+        "For a distinctive hand gesture, follow the visible wrist into the hand. Count the extended fingers, "
+        "name their direction in the frame and identify the visible thumb and curled fingers separately. "
+        "Place the fingertips against a nearby landmark. Say what the hand hides and what remains visible. "
+        "Describe fingers and their geometry directly so the gesture has a single reading. Leave hidden fingers unspecified.\n"
+        "Show expression through the visible features: where the gaze goes, eyelid opening, brow shape or mouth "
+        "tension. Omit a covered mouth and any expression cue you cannot see.\n"
+        "For motion, describe the body axis, supporting foot or other contact, limbs and a visible consequence "
+        "such as a pulled fold, displaced hair, spray or directional blur. The same applies to animal gait, "
+        "vehicle attitude, suspension compression and crowd flow. Preserve readable stillness when the subject is still.\n"
+        "IGNORE: emotion labels, mood words, motive, backstory and predictions. Show a raised brow and a lifted "
+        "mouth corner, not \"happy\"."
     ),
 }
 
 FOCUS_EMOJIS: Dict[str, str] = {
     NONE_FOCUS_KEY: "⚪",
+    "Perfect Imperfections": "🔍",
     "Composition": "📐",
     "Lighting & Color": "💡",
     "Ultra Detail": "🔬",
@@ -753,8 +843,18 @@ def resolve_focus_key(value: Any) -> str:
     return NONE_FOCUS_KEY
 
 
-def get_focus_template(focus_key: str) -> str:
-    return AGENT_FOCUSES.get(resolve_focus_key(focus_key), "")
+def get_focus_template(focus_key: str, *, has_image: bool = True) -> str:
+    template = AGENT_FOCUSES[resolve_focus_key(focus_key)]
+    if not template:
+        return ""
+    if has_image:
+        source_rule = (
+            "Use only cues supported by the source image or its supplied description. "
+            "Skip cues you cannot verify."
+        )
+    else:
+        source_rule = "Develop cues that fit the user's idea and preserve its explicit details."
+    return f"{template}\n{source_rule} Prioritize the strongest cues within the requested length and format."
 
 
 def migrate_legacy_agent(value: Any) -> Tuple[Optional[str], Optional[str], Optional[str]]:

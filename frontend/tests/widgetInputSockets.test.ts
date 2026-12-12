@@ -59,6 +59,15 @@ function fieldAt(top: number, height = 24): HTMLElement {
   return el;
 }
 
+function panelAt(top: number): HTMLElement {
+  const host = document.createElement("div");
+  host.className = "fil-vue-host";
+  host.getBoundingClientRect = () =>
+    ({ top, height: 600, bottom: top + 600, left: 0, right: 0, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  document.body.appendChild(host);
+  return host;
+}
+
 function installCanvas(scale = 1, offsetY = 0) {
   const canvas = document.createElement("canvas");
   document.body.appendChild(canvas);
@@ -73,6 +82,20 @@ describe("widget input socket rows", () => {
   });
   afterEach(() => {
     delete (globalThis as { app?: unknown }).app;
+    delete (globalThis as { LiteGraph?: unknown }).LiteGraph;
+  });
+
+  it("hides a panel-owned native field on canvas while retaining its Vue socket row", () => {
+    const node = upscalerNode();
+    const widget = node.widgets[0] as typeof node.widgets[0] & { options?: { hidden?: boolean } };
+    widget.options = { hidden: true };
+    exposeWidgetInputSockets(node, NAMES);
+
+    expect(widget.options.hidden).toBe(true);
+    (globalThis as { LiteGraph?: { vueNodesMode: boolean } }).LiteGraph = { vueNodesMode: true };
+    expect(widget.options.hidden).toBe(false);
+    (globalThis as { LiteGraph?: { vueNodesMode: boolean } }).LiteGraph!.vueNodesMode = false;
+    expect(widget.options.hidden).toBe(true);
   });
 
   it("stacks the fallback rows below the real inputs, never on top of them", () => {
@@ -161,6 +184,60 @@ describe("widget input socket rows", () => {
     anchorWidgetInputSockets(node, [{ name: "tile_size", el: fieldAt(0, 0) }]);
     expect(node.widgets[1].y).toBe(262);
     expect(node.inputs[4].alwaysVisible).toBe(true);
+  });
+
+  it("anchors to the node's top edge, not to a panel that sits below the title bar", () => {
+    // The node's top is at canvas y 100; its title bar takes ~36px, so the
+    // `.fil-vue-host` panel starts at 140. A field centred at 212 is 112 below
+    // the node's top, which is row 102. Measuring from the panel gives 62.
+    const node = upscalerNode();
+    node._filSocketPolicy = "always";
+    node.pos = [0, 100];
+    installCanvas();
+    exposeWidgetInputSockets(node, NAMES);
+    const host = panelAt(140);
+    const field = fieldAt(200);
+    host.appendChild(field);
+    anchorWidgetInputSockets(node, [{ name: "upscale_factor", el: field }]);
+    expect(node.widgets[0].y).toBe(102);
+  });
+
+  it("keeps a field below the node's reported height on its row", () => {
+    // LiteGraph's size lags a tall panel, so a field past size[1] must still
+    // move its dot, not leave it on the fallback row.
+    const node = upscalerNode();
+    node._filSocketPolicy = "always";
+    installCanvas();
+    exposeWidgetInputSockets(node, NAMES);
+    const host = panelAt(0);
+    const field = fieldAt(450);
+    host.appendChild(field);
+    anchorWidgetInputSockets(node, [{ name: "upscale_factor", el: field }]);
+    expect(node.widgets[0].y).toBe(452);
+  });
+
+  it("keeps the last row for a field above the node's top edge", () => {
+    // Above the top edge means a mid-relayout panel, so the dot holds its row.
+    const node = upscalerNode();
+    node._filSocketPolicy = "always";
+    installCanvas();
+    exposeWidgetInputSockets(node, NAMES);
+    node.widgets[0].y = 123;
+    node.pos = [0, 100];
+    anchorWidgetInputSockets(node, [{ name: "upscale_factor", el: fieldAt(40) }]);
+    expect(node.widgets[0].y).toBe(123);
+  });
+
+  it("re-measures the panel on every draw of the node", () => {
+    const node = upscalerNode();
+    installCanvas();
+    exposeWidgetInputSockets(node, NAMES);
+    let syncs = 0;
+    (node as { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets = () => {
+      syncs += 1;
+    };
+    (node as { onDrawForeground?: () => void }).onDrawForeground?.();
+    expect(syncs).toBe(1);
   });
 });
 

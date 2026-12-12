@@ -72,7 +72,8 @@ import type {
   WirelessSlot,
 } from "./types";
 import { allNodes, isChannelNode } from "./graphAccess";
-import { isBlocked, subscriptionsOf } from "./subscriptions";
+import { isBlocked, resolveSubscription, subscriptionsOf } from "./subscriptions";
+import { dependencyCycles } from "./dependencies";
 import { forcedLeftoverMatch, namesEqual, namesMatch, uniqueFullMatch } from "./nameMatch";
 
 function claimKey(nodeId: unknown, inputName: string): string {
@@ -123,9 +124,6 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
   const typeMismatch: TypeMismatchEntry[] = [];
   const unknownChannel: UnknownChannelEntry[] = [];
   const selfLoop: SelfLoopEntry[] = [];
-  const usedChannelNames = new Set<string>();
-
-  const byName = new Map(channels.map((c) => [c.name, c]));
   // Rule 6: a channel is never a receiver — not of itself, not of another channel.
   const receivers = allNodes(graph).filter((n) => !isChannelNode(n));
 
@@ -135,18 +133,19 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
 
   for (const node of receivers) {
     const subs = subscriptionsOf(node).subs ?? {};
-    for (const [inputName, channelName] of Object.entries(subs)) {
+    for (const [inputName, savedName] of Object.entries(subs)) {
       const slotIndex = (node.inputs ?? []).findIndex((s) => s.name === inputName);
       if (slotIndex < 0) continue; // the input this subscription named is gone
       claimed.add(claimKey(node.id, inputName));
       const input = node.inputs![slotIndex];
+      const channel = resolveSubscription(node, inputName, channels);
+      const channelName = channel?.name ?? savedName;
 
       if (input.link != null) {
         dormant.push({ node_id: node.id, input: inputName, channelName });
         continue;
       }
 
-      const channel = byName.get(channelName);
       if (!channel) {
         unknownChannel.push({ node_id: node.id, input: inputName, channelName });
         continue;
@@ -173,7 +172,6 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
         target_id: node.id,
         target_slot: slotIndex,
       });
-      usedChannelNames.add(channel.name);
     }
   }
 
@@ -304,7 +302,6 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
             target_id: node.id,
             target_slot: slotIndex,
           });
-          usedChannelNames.add(paired.name);
           return;
         }
         ambiguous.push({ node_id: node.id, input: input.name, type: input.type, candidates: candidates.map((c) => c.name) });
@@ -319,11 +316,20 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
         target_id: node.id,
         target_slot: slotIndex,
       });
-      usedChannelNames.add(channel.name);
     });
   }
 
+  // Evaluate the complete plan so a reciprocal pair never depends on node order.
+  const dependencies = dependencyCycles(graph, links);
+  const accepted = links.filter((link) => {
+    if (!dependencies.wouldCycle(link.origin_id, link.target_id)) return true;
+    const target = receivers.find((node) => String(node.id) === String(link.target_id));
+    const input = target?.inputs?.[link.target_slot]?.name;
+    if (input) selfLoop.push({ node_id: link.target_id, input, channelName: link.channelName });
+    return false;
+  });
+  const usedChannelNames = new Set(accepted.map((link) => link.channelName));
   const unusedChannels = channels.filter((c) => !usedChannelNames.has(c.name)).map((c) => c.name);
 
-  return { links, dormant, ambiguous, typeMismatch, unknownChannel, selfLoop, unusedChannels };
+  return { links: accepted, dormant, ambiguous, typeMismatch, unknownChannel, selfLoop, unusedChannels };
 }

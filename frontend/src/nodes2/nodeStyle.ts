@@ -31,9 +31,10 @@ const DEFAULT_FAMILY = "fil";
  * A node's declared `badges` (the `opts.badges` this file assigns to the
  * prototype below) never reach LiteGraph's own `drawBadges()`: `LGraphNode`
  * declares `badges: (...)[] = []` as a class field, which — same trap as
- * `color`/`bgcolor` above — runs in every instance's constructor and shadows
- * whatever the prototype holds. `node.badges` reads back `[]` on every node
- * this pack has ever registered a badge for; nothing has ever drawn one.
+ * `color`/`bgcolor` in `registerStyledNode` — runs in every instance's
+ * constructor and shadows whatever the prototype holds. `node.badges` reads
+ * back `[]` on every node this pack has ever registered a badge for; nothing
+ * has ever drawn one.
  * That is a real, separate bug (LiteGraph's built-in badge slot floats
  * *above* the node besides, not inside the title row this reads for) — worth
  * fixing on its own, not silently absorbed into a title-bar treatment. This
@@ -96,9 +97,6 @@ export function registerStyledNode(nodeType: LGraphNodeType, opts: StyledNodeOpt
       onConfigure?: (...a: unknown[]) => unknown;
       getExtraMenuOptions?: (...a: unknown[]) => unknown;
       __filOriginalGetWidgets?: unknown;
-      color?: string;
-      bgcolor?: string;
-      boxcolor?: string;
       onDrawTitleBar?: unknown;
       onDrawTitleText?: unknown;
     };
@@ -113,17 +111,25 @@ export function registerStyledNode(nodeType: LGraphNodeType, opts: StyledNodeOpt
   // One shared accent across every FiL node (advanced guide §14.4) instead
   // of LiteGraph's default per-category hash color, so the whole extension
   // reads as one family at a glance on a graph with many other nodes.
-  // Setting these on the prototype alone isn't enough — LGraphNode's own
-  // constructor assigns `this.color`/`this.bgcolor` as instance properties
-  // (verified against a real ComfyUI instance: the prototype value was
-  // shadowed to `undefined` on every created node), so it must also be
-  // (re)applied per-instance in onNodeCreated.
+  //
+  // Applied per instance in `onNodeCreated` below, NOT on the prototype. Two
+  // reasons, the second fatal:
+  //  1. LGraphNode's own constructor assigns `this.color`/`this.bgcolor` as
+  //     instance properties (verified against a real ComfyUI instance: the
+  //     prototype value was shadowed to `undefined` on every created node),
+  //     so a prototype value never reached the canvas anyway.
+  //  2. Since ComfyUI frontend 1.4.161 these three fields go through the
+  //     node-style store: assigning them to a *node type* — which is what
+  //     `beforeRegisterNodeDef` does — runs the tracked setter with the
+  //     prototype as `this`, and the prototype is not a tracked node, so it
+  //     throws `Cannot read properties of undefined (reading 'color')`. The
+  //     throw aborts the node type's whole `register()`, so its styling and
+  //     everything after this call silently never applied. Live 27.09.2026:
+  //     26 FiL nodes logged "failed to register" for exactly this line.
+  //
   // Note: node.color sets Canvas title text color. Set strictly to crisp #ffffff
   // on EVERY theme so LiteGraph canvas text matches DOM header instead of
   // rendering a duplicate colored drop-shadow offset underneath!
-  p.color = "#ffffff";
-  p.bgcolor = ACTIVE_PALETTE.panelAlt;
-  p.boxcolor = ACTIVE_PALETTE.accent;
   const originalCreated = p.onNodeCreated;
   p.onNodeCreated = function (this: { color?: string; bgcolor?: string; boxcolor?: string; size?: [number, number] }, ...args: unknown[]) {
     const result = originalCreated?.apply(this, args);

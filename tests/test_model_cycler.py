@@ -16,7 +16,7 @@ from FiL_Design_ImageMind.nodes.node_model_cycler import (
     _clean_model_name,
     _clear_vram_cache,
     _filter_models,
-    _unload_all_models,
+    _unload_previous_model,
 )
 
 
@@ -48,7 +48,7 @@ def test_filter_models() -> None:
 
 def test_fingerprint_inputs() -> None:
     fp_fixed = FiLModelCycler.fingerprint_inputs(
-        source_mode="Checkpoints", index=0, auto_advance=False
+        source_mode="Checkpoints", index=0, auto_advance=False, unload_previous=False
     )
     assert fp_fixed == "Checkpoints_0"
 
@@ -226,8 +226,10 @@ def test_skip_on_error(mock_get_ckpts: MagicMock) -> None:
 
 
 def test_vram_cleanup_helpers() -> None:
-    # Verify helper calls execute without raising exceptions
-    _unload_all_models()
+    model = MagicMock()
+    with patch("comfy.model_management.unload_model_and_clones", create=True) as unload:
+        _unload_previous_model(model)
+        unload.assert_called_once_with(model, unload_additional_models=False, all_devices=True)
     _clear_vram_cache()
 
 
@@ -319,6 +321,49 @@ def test_the_node_id_is_what_separates_them() -> None:
         assert _run(_cycler_for("11"), LIST_A) == "a2.safetensors"
 
     assert set(_CYCLE_STATE) == {"11"}
+
+
+def test_same_node_id_is_isolated_across_workflows_and_reset() -> None:
+    def scoped(workflow_id: str):
+        return as_the_executor_calls_it(FiLModelCycler, hidden={
+            io.Hidden.unique_id: "11",
+            io.Hidden.extra_pnginfo: {"workflow": {"id": workflow_id}},
+        })
+
+    _CYCLE_STATE.clear()
+    first, second = scoped("workflow-a"), scoped("workflow-b")
+    with _loaded():
+        assert _run(first, LIST_A) == "a1.safetensors"
+        assert _run(second, LIST_A) == "a1.safetensors"
+        assert _run(first, LIST_A) == "a2.safetensors"
+        assert _run(second, LIST_A, reset_token="reset-b") == "a1.safetensors"
+        assert _run(second, LIST_A, reset_token="reset-b") == "a2.safetensors"
+
+
+def test_all_disabled_never_scans_the_folder() -> None:
+    with patch("FiL_Design_ImageMind.nodes.node_model_cycler._get_checkpoint_names") as scan:
+        out = FiLModelCycler.execute(source_mode="Checkpoints", model_list="# a.safetensors")
+        scan.assert_not_called()
+        assert out.block_execution
+
+
+def test_stop_skips_corrupt_files_without_wrapping_and_batch_preserves_cycle() -> None:
+    _CYCLE_STATE.clear()
+    cycler = _cycler_for("120")
+    names = "a.safetensors\nbad.safetensors\nc.safetensors"
+    mode = "Sequential (Stop)"
+
+    def load(name):
+        if name.startswith("bad"):
+            raise ValueError("corrupt")
+        return MagicMock(), None, None
+
+    with patch("FiL_Design_ImageMind.nodes.node_model_cycler._load_checkpoint", side_effect=load):
+        assert _run(cycler, names, cycle_mode=mode) == "a.safetensors"
+        assert _run(cycler, names, cycle_mode=mode, batch_index=1) == ""
+        assert _run(cycler, names, cycle_mode=mode, batch_index=0) == "a.safetensors"
+        assert _run(cycler, names, cycle_mode=mode) == "c.safetensors"
+        assert _run(cycler, names, cycle_mode=mode) == ""
 
 
 def test_editing_the_list_restarts_the_cycle() -> None:

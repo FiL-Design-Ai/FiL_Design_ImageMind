@@ -175,6 +175,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "values": [
           "ollama",
           "lmstudio",
+          "comfy_local",
           "openai",
           "google",
           "groq",
@@ -368,14 +369,14 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   ],
   "min_size": [
     300,
-    250
+    180
   ],
   "family": "llm"
 },
   "FiLOpticScanner": {
   "id": "FiLOpticScanner",
   "title": "🕵️ Optic Scanner",
-  "category": "🎨 FiL Design/🧠 LLM",
+  "category": "🎨 FiL Design/🔍 Analysis",
   "description": "Image analysis or text-idea expansion into a generation prompt.",
   "inputs": {
     "required": [
@@ -467,6 +468,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "tooltip": null,
         "values": [
           "⚪ None",
+          "📸 Raw Realism",
           "👤 Portrait",
           "📦 Products",
           "🌿 Nature & Landscape",
@@ -501,6 +503,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "tooltip": null,
         "values": [
           "⚪ None",
+          "🔍 Perfect Imperfections",
           "📐 Composition",
           "💡 Lighting & Color",
           "🔬 Ultra Detail",
@@ -534,7 +537,11 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
           "Krea 2",
           "Ideogram 4",
           "Video",
-          "MiniMax H3"
+          "MiniMax H3",
+          "Auto",
+          "Prose (DiT)",
+          "Timeline (H3)",
+          "MiniMax H3 Image"
         ],
         "columns": 3,
         "searchable": null,
@@ -637,7 +644,8 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "visible_when": "model_type",
         "visible_when_value": [
           "Video",
-          "MiniMax H3"
+          "MiniMax H3",
+          "Timeline (H3)"
         ]
       },
       {
@@ -665,7 +673,8 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "visible_when": "model_type",
         "visible_when_value": [
           "Video",
-          "MiniMax H3"
+          "MiniMax H3",
+          "Timeline (H3)"
         ]
       },
       {
@@ -691,7 +700,8 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "visible_when": "model_type",
         "visible_when_value": [
           "Video",
-          "MiniMax H3"
+          "MiniMax H3",
+          "Timeline (H3)"
         ]
       },
       {
@@ -724,7 +734,8 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "visible_when": "model_type",
         "visible_when_value": [
           "Video",
-          "MiniMax H3"
+          "MiniMax H3",
+          "Timeline (H3)"
         ]
       },
       {
@@ -1217,9 +1228,83 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "section": "styles",
         "visible_when": null,
         "visible_when_value": null
+      },
+      {
+        "name": "scene_map",
+        "kind": "string",
+        "label": null,
+        "default": "",
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": true,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": "scene-map",
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "scene_map_enabled",
+        "kind": "boolean",
+        "label": null,
+        "default": false,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": "scene-map",
+        "visible_when": null,
+        "visible_when_value": null
       }
     ],
-    "optional": [],
+    "optional": [
+      {
+        "name": "creative_freedom",
+        "kind": "chip_grid",
+        "label": null,
+        "default": "Auto",
+        "tooltip": null,
+        "values": [
+          "Auto",
+          "Exact",
+          "Develop",
+          "Reimagine"
+        ],
+        "columns": 4,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": "output",
+        "visible_when": "model_type",
+        "visible_when_value": [
+          "Auto/None",
+          "Z-Image Turbo",
+          "FLUX",
+          "SDXL",
+          "QWEN",
+          "Krea 2",
+          "Ideogram 4",
+          "Auto",
+          "Prose (DiT)",
+          "MiniMax H3 Image"
+        ]
+      }
+    ],
     "hidden": []
   },
   "outputs": [
@@ -1240,6 +1325,29 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
     380,
     300
   ],
+  "family": "llm"
+},
+  "FiLPhotoReconstruction": {
+  "id": "FiLPhotoReconstruction",
+  "title": "📷 Photo Reconstruction (Experimental)",
+  "category": "🎨 FiL Design/🔍 Analysis",
+  "description": "Write a photographic prompt from one reference, then check it against the image.",
+  "inputs": {
+    "required": [],
+    "optional": [],
+    "hidden": []
+  },
+  "outputs": [
+    {
+      "name": "prompt",
+      "type": "STRING"
+    },
+    {
+      "name": "review_json",
+      "type": "STRING"
+    }
+  ],
+  "min_size": null,
   "family": "llm"
 },
   "FiLNeuroCleaner": {
@@ -1306,7 +1414,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLUpscaleTileCalc": {
   "id": "FiLUpscaleTileCalc",
   "title": "🧮 Upscaler Advanced",
-  "category": "🎨 FiL Design/🖼️ Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
   "description": "Computes optimal tile grid layout for upscaling.",
   "inputs": {
     "required": [
@@ -1606,7 +1714,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLUpscaleSimple": {
   "id": "FiLUpscaleSimple",
   "title": "🔍 Upscaler Simple",
-  "category": "🎨 FiL Design/🖼️ Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
   "description": "Upscale + tile an image through a required model — same tiling controls as Advanced.",
   "inputs": {
     "required": [
@@ -1842,7 +1950,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLTileAssembly": {
   "id": "FiLTileAssembly",
   "title": "🧩 Tile Assembly",
-  "category": "🎨 FiL Design/🖼️ Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
   "description": "Recombines processed tiles back into one image, feathered across the real overlap zones.",
   "inputs": {
     "required": [
@@ -2166,12 +2274,397 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
     {
       "name": "image",
       "type": "IMAGE"
+    },
+    {
+      "name": "denoised_output",
+      "type": "LATENT"
     }
   ],
   "min_size": [
     300,
     240
   ],
+  "family": "sampling"
+},
+  "FiLTwoStageSampler": {
+  "id": "FiLTwoStageSampler",
+  "title": "🎲 Two-Stage Sampler",
+  "category": "🎨 FiL Design/⚡ Sampling",
+  "description": "Sigma-locked base/refine image sampler.",
+  "inputs": {
+    "required": [
+      {
+        "name": "seed",
+        "kind": "number",
+        "label": "Seed",
+        "default": 0,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 18446744073709552000,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "handoff_percent",
+        "kind": "number",
+        "label": "Handoff position",
+        "default": 16.67,
+        "tooltip": "Manual mode: percent of Stage 1 schedule before handing off. 0 runs only Stage 2; 100 runs only Stage 1.",
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 100,
+        "step": 0.01,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage1_steps",
+        "kind": "number",
+        "label": "Stage 1 schedule steps",
+        "default": 52,
+        "tooltip": "Full schedule length; report shows the executed portion.",
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 2,
+        "max": 10000,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage1_cfg",
+        "kind": "number",
+        "label": "Stage 1 CFG",
+        "default": 4,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 100,
+        "step": 0.1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage1_sampler_name",
+        "kind": "combo",
+        "label": "Stage 1 sampler",
+        "default": "euler",
+        "tooltip": null,
+        "values": [
+          "euler"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage1_scheduler",
+        "kind": "combo",
+        "label": "Stage 1 scheduler",
+        "default": "simple",
+        "tooltip": null,
+        "values": [
+          "normal"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage2_steps",
+        "kind": "number",
+        "label": "Stage 2 schedule steps",
+        "default": 12,
+        "tooltip": "Full schedule length; report shows the executed portion.",
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 2,
+        "max": 10000,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage2_cfg",
+        "kind": "number",
+        "label": "Stage 2 CFG",
+        "default": 1,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 100,
+        "step": 0.1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage2_sampler_name",
+        "kind": "combo",
+        "label": "Stage 2 sampler",
+        "default": "euler",
+        "tooltip": null,
+        "values": [
+          "euler"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "stage2_scheduler",
+        "kind": "combo",
+        "label": "Stage 2 scheduler",
+        "default": "simple",
+        "tooltip": null,
+        "values": [
+          "normal"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "final_width",
+        "kind": "number",
+        "label": "Final width",
+        "default": 0,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 16384,
+        "step": 8,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "final_height",
+        "kind": "number",
+        "label": "Final height",
+        "default": 0,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 16384,
+        "step": 8,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "upscale_method",
+        "kind": "combo",
+        "label": "Latent resize method",
+        "default": "bislerp",
+        "tooltip": null,
+        "values": [
+          "nearest-exact",
+          "bilinear",
+          "area",
+          "bicubic",
+          "bislerp"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "zero_negative_stage2",
+        "kind": "boolean",
+        "label": "Zero Stage 2 negative",
+        "default": false,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "preview_method",
+        "kind": "combo",
+        "label": "Live preview",
+        "default": "auto",
+        "tooltip": null,
+        "values": [
+          "auto",
+          "latent2rgb",
+          "taesd",
+          "none"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "settings_mode",
+        "kind": "combo",
+        "label": "Settings mode",
+        "default": "manual",
+        "tooltip": null,
+        "values": [
+          "manual",
+          "auto"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "auto_profile",
+        "kind": "combo",
+        "label": "Quality profile",
+        "default": "maximum_detail",
+        "tooltip": null,
+        "values": [
+          "fast",
+          "balanced",
+          "maximum_detail"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      }
+    ],
+    "optional": [],
+    "hidden": []
+  },
+  "outputs": [
+    {
+      "name": "latent",
+      "type": "LATENT"
+    },
+    {
+      "name": "stage1_latent",
+      "type": "LATENT"
+    },
+    {
+      "name": "report",
+      "type": "STRING"
+    },
+    {
+      "name": "image",
+      "type": "IMAGE"
+    }
+  ],
+  "min_size": null,
   "family": "sampling"
 },
   "FiLHighResFix": {
@@ -4668,7 +5161,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLColorWizard": {
   "id": "FiLColorWizard",
   "title": "🎨 Color Wizard",
-  "category": "🎨 FiL Design/🖼️ Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
   "description": "Automatically corrects image colours using white balance, LAB contrast enhancement, channel stretching, reference colour matching, and WB picker.",
   "inputs": {
     "required": [
@@ -4852,7 +5345,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "id": "FiLDatasetForge",
   "title": "📚 LoRA Dataset Forge",
   "category": "🎨 FiL Design/📁 Dataset",
-  "description": "Batch → aspect-bucketed images + LLM captions written as a kohya/flat LoRA dataset.",
+  "description": "Image batch or list → checked crops and captions in a kohya/flat LoRA dataset.",
   "inputs": {
     "required": [
       {
@@ -5268,6 +5761,30 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "section": "advanced",
         "visible_when": null,
         "visible_when_value": null
+      },
+      {
+        "name": "caption_source",
+        "kind": "combo",
+        "label": "Caption source",
+        "default": "legacy",
+        "tooltip": null,
+        "values": [
+          "legacy",
+          "auto",
+          "manual",
+          "trigger"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": "settings",
+        "visible_when": null,
+        "visible_when_value": null
       }
     ],
     "hidden": []
@@ -5292,7 +5809,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   ],
   "min_size": [
     350,
-    460
+    300
   ],
   "family": "llm"
 },
@@ -5316,7 +5833,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLModelCycler": {
   "id": "FiLModelCycler",
   "title": "🔄 Model Cycler",
-  "category": "🎨 FiL Design/🧰 Tools",
+  "category": "🎨 FiL Design/🧬 Models & LoRA",
   "description": "Automatically cycles through diffusion models or checkpoints on each generation.",
   "inputs": {
     "required": [
@@ -5526,6 +6043,44 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "section": null,
         "visible_when": null,
         "visible_when_value": null
+      },
+      {
+        "name": "reset_token",
+        "kind": "string",
+        "label": "Reset token",
+        "default": "",
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "batch_index",
+        "kind": "number",
+        "label": "Batch index",
+        "default": -1,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": -1,
+        "max": 99999,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
       }
     ],
     "hidden": []
@@ -5561,7 +6116,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLLoraLoader": {
   "id": "FiLLoraLoader",
   "title": "🧬 LoRA Loader",
-  "category": "🎨 FiL Design/🧰 Tools",
+  "category": "🎨 FiL Design/🧬 Models & LoRA",
   "description": "Dynamic stack loader for combining multiple LoRA adapters with per-item sliders.",
   "inputs": {
     "required": [
@@ -5715,30 +6270,6 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "visible_when_value": null
       },
       {
-        "name": "reference_cards",
-        "kind": "string",
-        "label": "Reference cards",
-        "default": "",
-        "tooltip": "A job for each reference, in slot order, as JSON: [{\"role\": \"lighting\"}, {\"role\": \"palette\", \"window\": \"look\"}]. The role decides what the model takes from that picture and brings the treatment that makes it true; `strength` weighs that one reference (below zero steers away from it) and `window` says when during sampling it speaks — 'whole run', 'layout' for the early steps that settle the framing, 'look' for the later ones that settle the surface. Roles: as is, material, lighting, palette.",
-        "values": [
-          "as is",
-          "material",
-          "lighting",
-          "palette"
-        ],
-        "columns": null,
-        "searchable": null,
-        "multiline": null,
-        "min": null,
-        "max": null,
-        "step": null,
-        "units": null,
-        "options": null,
-        "section": null,
-        "visible_when": null,
-        "visible_when_value": null
-      },
-      {
         "name": "reference_mode",
         "kind": "combo",
         "label": "Reference mode",
@@ -5763,6 +6294,30 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
       }
     ],
     "optional": [
+      {
+        "name": "reference_cards",
+        "kind": "string",
+        "label": "Reference cards",
+        "default": "",
+        "tooltip": "A job for each reference, in slot order, as JSON: [{\"role\": \"lighting\"}, {\"role\": \"palette\", \"window\": \"look\"}]. The role decides what the model takes from that picture and brings the treatment that makes it true; `strength` weighs that one reference (below zero steers away from it) and `window` says when during sampling it speaks — 'whole run', 'layout' for the early steps that settle the framing, 'look' for the later ones that settle the surface. Roles: as is, material, lighting, palette.",
+        "values": [
+          "as is",
+          "material",
+          "lighting",
+          "palette"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
       {
         "name": "reference_treatment",
         "kind": "combo",
@@ -6218,10 +6773,59 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   ],
   "family": "tool"
 },
+  "FiLPause": {
+  "id": "FiLPause",
+  "title": "⏸️ Pause",
+  "category": "🎨 FiL Design/🧰 Tools",
+  "description": "Review an image before continuing with the same image and latent.",
+  "inputs": {
+    "required": [
+      {
+        "name": "mode",
+        "kind": "segmented",
+        "label": null,
+        "default": "pause",
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": [
+          "pause",
+          "pass"
+        ],
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      }
+    ],
+    "optional": [],
+    "hidden": []
+  },
+  "outputs": [
+    {
+      "name": "image",
+      "type": "IMAGE"
+    },
+    {
+      "name": "latent",
+      "type": "LATENT"
+    }
+  ],
+  "min_size": [
+    330,
+    220
+  ],
+  "family": "tool"
+},
   "FiLKrea2TiledDiffusion": {
   "id": "FiLKrea2TiledDiffusion",
   "title": "💎 Krea 2 Tiled Diffusion",
-  "category": "🎨 FiL Design/🖼️ Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
   "description": "High-fidelity one-click AI upscale and detail enhancement with strict original preservation.",
   "inputs": {
     "required": [
@@ -6409,7 +7013,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLLatentUpscalePro": {
   "id": "FiLLatentUpscalePro",
   "title": "📐 Latent Upscaler Pro",
-  "category": "🎨 FiL Design/🖼️ Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
   "description": "Smart latent scaler with artifact-free grid snapping (64/16/8 px), aspect ratio preservation, and pixel dimension outputs.",
   "inputs": {
     "required": [
@@ -6613,7 +7217,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "FiLLoraPrompter": {
   "id": "FiLLoraPrompter",
   "title": "🧬 LoRA Prompter",
-  "category": "🎨 FiL Design/🧰 Tools",
+  "category": "🎨 FiL Design/🧬 Models & LoRA",
   "description": "Dynamic LoRA prompt composer. Displays interactive trigger-word chips from connected LoRA Loader, allowing 1-click toggling and smart prompt assembly.",
   "inputs": {
     "required": [
@@ -6671,6 +7275,428 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
     160
   ],
   "family": "llm"
+},
+  "FiLUltimateUpscale": {
+  "id": "FiLUltimateUpscale",
+  "title": "👑 Ultimate Upscale",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
+  "description": "Pixel upscale with optional masked tile refinement and seam repair. Protected areas retain the pixel-upscale base.",
+  "inputs": {
+    "required": [
+      {
+        "name": "scale_by",
+        "kind": "slider",
+        "label": "Scale by",
+        "default": 2,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 1,
+        "max": 8,
+        "step": 0.05,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "tile_size",
+        "kind": "number",
+        "label": "Tile size",
+        "default": 1024,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 256,
+        "max": 4096,
+        "step": 64,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "overlap",
+        "kind": "number",
+        "label": "Overlap",
+        "default": 64,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 16,
+        "max": 512,
+        "step": 8,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "denoise",
+        "kind": "slider",
+        "label": "Denoise",
+        "default": 0.35,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 1,
+        "step": 0.01,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "steps",
+        "kind": "number",
+        "label": "Steps",
+        "default": 20,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 1,
+        "max": 100,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "cfg",
+        "kind": "number",
+        "label": "CFG",
+        "default": 6,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 30,
+        "step": 0.1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "sampler_name",
+        "kind": "combo",
+        "label": "Sampler",
+        "default": "euler",
+        "tooltip": null,
+        "values": [
+          "euler"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "scheduler",
+        "kind": "combo",
+        "label": "Scheduler",
+        "default": "normal",
+        "tooltip": null,
+        "values": [
+          "normal"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "seed",
+        "kind": "number",
+        "label": "Seed",
+        "default": 0,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 18446744073709552000,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "traversal_mode",
+        "kind": "combo",
+        "label": "Traversal mode",
+        "default": "Linear",
+        "tooltip": null,
+        "values": [
+          "Linear",
+          "Chess"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "seam_fix_mode",
+        "kind": "combo",
+        "label": "Seam fix mode",
+        "default": "None",
+        "tooltip": null,
+        "values": [
+          "None",
+          "Band Pass",
+          "Half Tile"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "seam_fix_denoise",
+        "kind": "slider",
+        "label": "Seam fix denoise",
+        "default": 0.2,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 1,
+        "step": 0.01,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "seam_fix_width",
+        "kind": "number",
+        "label": "Seam fix width",
+        "default": 64,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 16,
+        "max": 256,
+        "step": 8,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "batch_size",
+        "kind": "number",
+        "label": "Batch size",
+        "default": 1,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 1,
+        "max": 8,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "refine_strength",
+        "kind": "slider",
+        "label": "Refinement mix",
+        "default": 1,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 1,
+        "step": 0.01,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      }
+    ],
+    "optional": [],
+    "hidden": []
+  },
+  "outputs": [
+    {
+      "name": "image",
+      "type": "IMAGE"
+    },
+    {
+      "name": "tiles",
+      "type": "IMAGE"
+    }
+  ],
+  "min_size": [
+    370,
+    430
+  ],
+  "family": "image"
+},
+  "FiLModelResolution": {
+  "id": "FiLModelResolution",
+  "title": "📏 Model Resolution",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
+  "description": "Calculate pixel dimensions and an empty latent for the selected model.",
+  "inputs": {
+    "required": [
+      {
+        "name": "profile",
+        "kind": "combo",
+        "label": "Model",
+        "default": "minimax_h3_image",
+        "tooltip": null,
+        "values": [
+          "minimax_h3_image",
+          "krea_2_turbo",
+          "krea_2_raw",
+          "z_image",
+          "qwen_image",
+          "sdxl",
+          "flux_1",
+          "flux_2",
+          "wan_21",
+          "hidream_i1_dev"
+        ],
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "aspect_ratio",
+        "kind": "string",
+        "label": "Aspect ratio",
+        "default": "1:1",
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "megapixels",
+        "kind": "slider",
+        "label": "Target size",
+        "default": 8,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0.25,
+        "max": 20,
+        "step": 0.01,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      }
+    ],
+    "optional": [],
+    "hidden": []
+  },
+  "outputs": [
+    {
+      "name": "width",
+      "type": "INT"
+    },
+    {
+      "name": "height",
+      "type": "INT"
+    },
+    {
+      "name": "latent",
+      "type": "LATENT"
+    }
+  ],
+  "min_size": [
+    284,
+    380
+  ],
+  "family": "image"
 },
 };
 

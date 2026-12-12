@@ -2,28 +2,16 @@ import { test, expect } from "@playwright/test";
 import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
 
 /**
- * A select whose value does not fit says so on hover.
- *
- * Only a real browser can see this. A native <select> clips its own text and
- * reports no overflow — `scrollWidth === clientWidth` however long the value
- * is — so FilSelect measures the string against the box and only then hangs
- * the full value off `title`. jsdom has neither layout nor canvas, so the
- * component suite cannot reach the branch at all.
- *
- * The case that pays for this: `FlowMatchEulerDiscreteScheduler` is 17px too
- * wide for the sampler's row at node width, and 41px too wide once the label
- * is the Russian one. Checkpoint and LoRA names come off the user's disk with
- * no length limit, so no amount of label trimming fixes the class of problem.
- *
- * The other half matters just as much: when the value does fit there must be
- * no title, or it would cover the row's own explanatory tooltip everywhere.
+ * Sampler and scheduler use a searchable list instead of the browser's native
+ * combo popup. This needs a real ComfyUI page because the options come from
+ * the running node schema and the popup is teleported to document.body.
  */
-test.describe("a select too narrow for its value", () => {
+test.describe("searchable sampler and scheduler choices", () => {
   test.afterEach(async ({ page }) => {
     await closeScratchWorkflow(page).catch(() => {});
   });
 
-  test("hangs the full value off the hover, and only when it is cut off", async ({ page }) => {
+  test("filters scheduler options as the user types", async ({ page }) => {
     await page.goto("/");
     await openBlankWorkflow(page);
 
@@ -31,7 +19,11 @@ test.describe("a select too narrow for its value", () => {
       const frames = async (n: number) => {
         for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
       };
-      const node = window.LiteGraph.createNode("FiLKSampler") as { pos: [number, number]; size: [number, number] } | null;
+      const node = window.LiteGraph.createNode("FiLKSampler") as {
+        pos: [number, number];
+        size: [number, number];
+        widgets?: Array<{ name?: string; options?: { values?: string[] } }>;
+      } | null;
       if (!node) throw new Error("FiLKSampler would not instantiate");
       node.pos = [40, 40];
       node.size = [180, node.size[1]];
@@ -43,49 +35,27 @@ test.describe("a select too narrow for its value", () => {
       )[0]?.host;
       if (!host) throw new Error("the sampler mounted no panel");
 
-      const selectFor = (label: string) =>
-        Array.from(host.querySelectorAll<HTMLElement>(".fil-w-select"))
-          .find((el) =>
-            (el.querySelector("label, .fil-w-select-inline-label")?.textContent ?? "").includes(label),
-          )
-          ?.querySelector<HTMLSelectElement>("select");
+      const row = Array.from(host.querySelectorAll<HTMLElement>(".fil-combo"))
+        .find((el) => (el.querySelector(".fil-combo-label")?.textContent ?? "").includes("Scheduler"));
+      const trigger = row?.querySelector<HTMLButtonElement>(".fil-combo-trigger");
+      if (!trigger) throw new Error("no scheduler picker in the panel");
+      trigger.click();
+      await frames(3);
 
-      const scheduler = selectFor("Scheduler");
-      if (!scheduler) throw new Error("no scheduler row in the panel");
-
-      const pick = async (needle: string) => {
-        const option = Array.from(scheduler.options).find((o) => (o.textContent ?? "").includes(needle));
-        if (!option) return null;
-        scheduler.value = option.value;
-        scheduler.dispatchEvent(new Event("change", { bubbles: true }));
-        await frames(12);
-        return { value: option.value, title: scheduler.getAttribute("title") };
-      };
-
-      // Ensure the long scheduler name FlowMatchEulerDiscreteScheduler is tested even on vanilla ComfyUI
-      const longName = "FlowMatchEulerDiscreteScheduler";
-      const hasLong = Array.from(scheduler.options).some((o) => (o.textContent ?? "").includes(longName));
-      if (!hasLong) {
-        scheduler.add(new Option(longName, longName));
-      }
-      const longest = longName;
-      const shortest = Array.from(scheduler.options)
-        .map((o) => (o.textContent ?? "").trim())
-        .filter(Boolean)
-        .sort((a, b) => a.length - b.length)[0];
-
-      return { long: await pick(longest), short: await pick(shortest), longest, shortest };
+      const search = document.body.querySelector<HTMLInputElement>(".fil-combo-search");
+      if (!search) throw new Error("scheduler picker did not open its search field");
+      const scheduler = node.widgets?.find((widget) => widget.name === "scheduler");
+      const values = scheduler?.options?.values ?? [];
+      const needle = values[0];
+      if (!needle) throw new Error("the scheduler has no options");
+      search.value = needle;
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await frames(3);
+      const matches = Array.from(document.body.querySelectorAll<HTMLElement>(".fil-combo-option-label"))
+        .map((option) => option.textContent?.trim());
+      return { needle, matches };
     });
 
-    // The long one is spelled out on hover...
-    expect(result.long, "the longest scheduler name was not selectable").not.toBeNull();
-    expect(result.long!.title, `"${result.longest}" should be readable on hover`).toBe(result.longest);
-
-    // ...and the short one leaves the row's own tooltip alone.
-    expect(result.short, "the shortest scheduler name was not selectable").not.toBeNull();
-    expect(
-      result.short!.title,
-      `"${result.shortest}" fits, so it must not shadow the row's explanation`,
-    ).toBeNull();
+    expect(result.matches).toEqual([result.needle]);
   });
 });

@@ -5,7 +5,7 @@
  * leading `#` for a row switched off. Every edit here ends in `sync()`, because
  * a rewrite the widget never saw is a rewrite the graph loses on reload.
  */
-import { computed, ref, watch, type Ref } from "vue";
+import { computed, onScopeDispose, ref, watch, type Ref } from "vue";
 import { getJson, postJson } from "@/api/client";
 import { ROUTE_PREFIX } from "@/constants/brand";
 import { findFilWidget } from "@/nodes2/util";
@@ -51,7 +51,8 @@ function parseModelList(raw: string): ModelItem[] {
       id: `item_${idx}_${Date.now()}`,
       name: name.replace(/^#\s*/, ""),
       enabled: !name.startsWith("#"),
-    }));
+    }))
+    .filter((item) => item.name);
 }
 
 function rowsFrom(names: string[], tag: string): ModelItem[] {
@@ -64,7 +65,11 @@ function rowsFrom(names: string[], tag: string): ModelItem[] {
 
 export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
   const items = ref<ModelItem[]>([]);
+  const folder = computed(() => folderKey(sourceMode.value));
   const installedModels = ref<string[]>([]);
+  let latestModelsRequest = 0;
+  let latestRefresh = 0;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   const searchFilter = ref("");
   const isRefreshing = ref(false);
   const selectedSort = ref<string>(SORT_OPTIONS[0]);
@@ -83,7 +88,7 @@ export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
     const serialized = items.value
       .filter((item) => item.name.trim())
       .map((item) => (item.enabled ? item.name : `# ${item.name}`))
-      .join("\n");
+      .join("\n") || "#";
     ourLastWrite = serialized;
     state.nodeState["model_list"] = serialized;
     const widget = state.node ? findFilWidget(state.node, "model_list") : null;
@@ -134,20 +139,47 @@ export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
   }
 
   async function loadInstalledModels() {
+    const requestedFolder = folder.value;
+    const request = ++latestModelsRequest;
+    let models: string[] = [];
     try {
       const res = await getJson<{ models: string[] }>(
-        `${ROUTE_PREFIX}/models_list/${folderKey(sourceMode.value)}`
+        `${ROUTE_PREFIX}/models_list/${requestedFolder}`
       );
-      installedModels.value = res?.models ?? [];
+      models = res?.models ?? [];
     } catch {
-      installedModels.value = [];
+      // The current folder has no usable listing when its request fails.
+    }
+    if (request === latestModelsRequest) {
+      installedModels.value = models;
     }
   }
 
+  function resetRefresh() {
+    latestRefresh++;
+    clearTimeout(refreshTimer);
+    isRefreshing.value = false;
+  }
+
+  watch(folder, () => {
+    resetRefresh();
+    installedModels.value = [];
+    void loadInstalledModels();
+  }, { flush: "sync" });
+
+  onScopeDispose(() => {
+    latestModelsRequest++;
+    latestRefresh++;
+    clearTimeout(refreshTimer);
+  });
+
   async function refresh() {
+    const request = ++latestRefresh;
+    clearTimeout(refreshTimer);
     isRefreshing.value = true;
     await loadInstalledModels();
-    setTimeout(() => {
+    if (request !== latestRefresh) return;
+    refreshTimer = setTimeout(() => {
       isRefreshing.value = false;
     }, 500);
   }

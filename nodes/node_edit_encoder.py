@@ -261,13 +261,12 @@ def _slot_index(name: str) -> int:
 _EMPTY_LATENT_CHANNELS = 16
 
 
-def _masked_latent(main_latent, main_geometry, mask):
+def _masked_latent(main_latent, resized_geometry, main_geometry, mask):
     """The `latent` output: the main reference, plus the mask aligned to it.
 
     The alignment is the point. A mask is drawn on the reference at its own
-    size, while the reference reaches the model resized — and this node is the
-    only thing that knows by how much, so pairing them anywhere else means
-    reproducing its arithmetic and getting it wrong on the day it changes.
+    size. First resize it with the reference, then apply the VAE's center crop
+    in the resized reference's coordinates.
 
     Stored at image resolution in `(-1, 1, H, W)`, which is what core's
     `SetLatentNoiseMask` writes; `comfy.sample` scales it to latent size itself.
@@ -277,12 +276,15 @@ def _masked_latent(main_latent, main_geometry, mask):
     latent = {"samples": main_latent}
     if mask is None:
         return latent
-    height, width = main_geometry
+    height, width = resized_geometry
     resized = comfy.utils.common_upscale(
         mask.reshape((-1, 1, mask.shape[-2], mask.shape[-1])),
         width, height, "bilinear", "disabled",
     )
-    latent["noise_mask"] = resized
+    cropped_height, cropped_width = main_geometry
+    top = (height - cropped_height) // 2
+    left = (width - cropped_width) // 2
+    latent["noise_mask"] = resized[..., top:top + cropped_height, left:left + cropped_width]
     return latent
 
 
@@ -322,10 +324,13 @@ def _card_notes(cards, strengths, windows, vl_shapes, can_weigh) -> list[str]:
     for slot in range(len(cards)):
         weight = strengths[slot] if slot < len(strengths) else 1.0
         if not vl_shapes:
-            notes.append(
-                "This mode never shows the references to the text encoder, so this "
-                "card's role and strength did nothing."
+            note = (
+                "This mode never shows the references to the text encoder. "
+                "Image treatment, strength and sampling window are inactive."
             )
+            if edit_roles.inline_prefix([cards[slot]]):
+                note += " The role was included as text in the instruction."
+            notes.append(note)
         elif not can_weigh and (
             weight != 1.0
             or (slot < len(windows) and windows[slot] != edit_roles.DEFAULT_WINDOW)
@@ -680,6 +685,7 @@ class FiLEditEncoder(io.ComfyNode):
                     "system_preset",
                     options=list(SYSTEM_PRESETS),
                     default="none",
+                    optional=True,
                     advanced=True,
                     tooltip=t(
                         "ee_preset",
@@ -710,6 +716,7 @@ class FiLEditEncoder(io.ComfyNode):
                     "reference_treatment",
                     options=reference_prep.TREATMENTS,
                     default="normal",
+                    optional=True,
                     tooltip=t(
                         "ee_treatment",
                         "Legacy: the treatment for every reference that has no role of its own. Roles bring the treatment that matches the job, so this is kept for workflows saved before them and is hidden in the panel. A card's role, or its own 'treatment', wins over it.",
@@ -756,6 +763,7 @@ class FiLEditEncoder(io.ComfyNode):
                     "reference_latents_method",
                     options=_REFERENCE_METHODS,
                     default="index_timestep_zero",
+                    optional=True,
                     advanced=True,
                     tooltip=t(
                         "ee_method",
@@ -863,6 +871,7 @@ class FiLEditEncoder(io.ComfyNode):
         # smuggle a reference into the conditioning that `vision` mode
         # deliberately keeps out of the frame.
         main_latent = None
+        main_resize = None
         main_geometry = None
         images_vl = []
         vl_shapes = []
@@ -910,12 +919,19 @@ class FiLEditEncoder(io.ComfyNode):
                 height = max(8, round(samples.shape[2] * scale_by / 8.0) * 8)
                 scaled = comfy.utils.common_upscale(samples, width, height, "area", "disabled")
                 latent_image = scaled.movedim(1, -1)[:, :, :, :3]
+                # ComfyUI's VAE may center-crop again to its own alignment.
+                # Use its actual crop for previews, reports and the edit mask.
+                crop_pixels = getattr(vae, "vae_encode_crop_pixels", None)
+                if callable(crop_pixels):
+                    latent_image = crop_pixels(latent_image)
+                geometry = (latent_image.shape[1], latent_image.shape[2])
                 encoded = vae.encode(latent_image)
                 if slot == 0:
                     main_latent = encoded
-                    main_geometry = (height, width)
+                    main_resize = (height, width)
+                    main_geometry = geometry
                 if wants_latents:
-                    latent_shapes.append((height, width))
+                    latent_shapes.append(geometry)
                     if not wants_vision:
                         prepared.append(latent_image)
                     ref_latents.append(encoded)
@@ -953,9 +969,10 @@ class FiLEditEncoder(io.ComfyNode):
             text = "".join(
                 _VISION_BLOCK.format(i + 1) for i in range(len(images_vl))
             ) + prompt
-            tokenize_kwargs["llama_template"] = (
-                _TEMPLATE_PREFIX + system_block + _TEMPLATE_SUFFIX
-            )
+            # The tokenizer formats this template with the user instruction.
+            # Braces in the system message are literal text.
+            escaped_system = system_block.replace("{", "{{").replace("}", "}}")
+            tokenize_kwargs["llama_template"] = _TEMPLATE_PREFIX + escaped_system + _TEMPLATE_SUFFIX
         else:
             # No system channel to put them in — FLUX.2's Mistral3 has none, and
             # neither has a run with no pictures for the encoder to look at. The
@@ -1140,7 +1157,7 @@ class FiLEditEncoder(io.ComfyNode):
             conditioning,
             summary,
             reference_prep.as_preview_batch(prepared),
-            _masked_latent(main_latent, main_geometry, mask),
+            _masked_latent(main_latent, main_resize, main_geometry, mask),
             # The report is worth nothing unwired. Every trap this node has is
             # silent by nature, so its warning has to reach someone who does not
             # already know to go looking for it — `execution.py` sends an

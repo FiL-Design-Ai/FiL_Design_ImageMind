@@ -23,10 +23,13 @@ import { installShortcuts } from "@/nodes2/installers/shortcuts";
 import { installWireless } from "@/nodes2/installers/wireless";
 import { installWirelessDashboard } from "@/nodes2/installers/wirelessDashboard";
 import { installWorkflowGalleryModal } from "@/nodes2/installers/workflowGalleryModal";
+import { restorePauseOutputs } from "@/nodes2/nodes/pause";
+import { installShowAnyEarlyResults, restoreShowAnyOutputs } from "@/nodes2/nodes/show_any";
+import { migratePauseWorkflow } from "@/nodes2/pauseWorkflow";
 import { installCanvasMotion } from "@/nodes2/installers/canvasMotion";
 import { installSmartFixNode } from "@/nodes2/installers/smartFixNode";
 import { wirelessBottomPanelTab } from "@/nodes2/installers/wirelessPanel";
-import { beginGraphConfigure, endGraphConfigure } from "@/nodes2/wireless";
+import { beginGraphConfigure, endGraphConfigure, invalidateWirelessPlan, liveTreePlan, type WirelessGraph } from "@/nodes2/wireless";
 import { filCommands, filKeybindings } from "@/composables/useShortcuts";
 import { paletteCommands } from "@/styles/comfyPalette";
 import { ALL_SETTINGS } from "@/stores/settings/allSettings";
@@ -105,7 +108,11 @@ function graphToPromptPreflight(prompt: unknown): unknown {
 }
 
 export function createFilExtension(app: ComfyApp): ComfyExtension {
-  return {
+  // Node types whose FiL module already ran. The catch-up in `setup` and the
+  // `beforeRegisterNodeDef` hook can both reach the same type.
+  const registeredTypes = new WeakSet<object>();
+
+  const extension: ComfyExtension = {
     name: EXTENSION_NAME,
 
     // Declarative settings — registered BEFORE setup so the panel renders
@@ -172,6 +179,7 @@ export function createFilExtension(app: ComfyApp): ComfyExtension {
         // Wraps app.graphToPrompt — the pack's only patch of a host method, and
         // the reason is written out in nodes2/wireless/promptBridge.ts.
         () => installWireless(app),
+        () => installShowAnyEarlyResults(app),
         // Passive listeners on the canvas element only — see the module for why
         // the panels' backdrop blur is worth dropping mid-drag.
         () => installCanvasMotion(app as { canvas?: { canvas?: HTMLCanvasElement } }),
@@ -194,6 +202,26 @@ export function createFilExtension(app: ComfyApp): ComfyExtension {
           console.warn(`${LOG_TAG} installer ${install.name || "anonymous"} failed:`, error);
         }
       }
+      // `beforeRegisterNodeDef` can miss node types that were defined before
+      // this extension loaded: on a fresh page the FiL panels then never mount.
+      // Run the same registration for those types once the page has settled —
+      // running it inside setup itself fails, because the app is not ready yet.
+      setTimeout(() => {
+        const known = (window as unknown as { LiteGraph?: { registered_node_types?: Record<string, object> } })
+          .LiteGraph?.registered_node_types ?? {};
+        for (const nodeType of Object.values(known)) {
+          const nodeData = (nodeType as { nodeData?: ComfyNodeData }).nodeData;
+          if (nodeData && NODE_MODULES[nodeData.name]) {
+            void extension.beforeRegisterNodeDef?.(nodeType as LGraphNodeType, nodeData);
+          }
+        }
+      }, 0);
+    },
+
+    onNodeOutputsUpdated(outputs) {
+      if (!app.graph || !outputs) return;
+      restorePauseOutputs(app.graph, outputs);
+      restoreShowAnyOutputs(app.graph, outputs);
     },
 
     getCustomWidgets(): Record<string, unknown> {
@@ -201,6 +229,7 @@ export function createFilExtension(app: ComfyApp): ComfyExtension {
     },
 
     async beforeRegisterNodeDef(nodeType: LGraphNodeType, nodeData: ComfyNodeData): Promise<void> {
+      if (registeredTypes.has(nodeType)) return;
       const nodeModule = NODE_MODULES[nodeData.name];
       if (!nodeModule) {
         // Someone else's node. It gets a title-bar stripe only if the user set
@@ -217,6 +246,7 @@ export function createFilExtension(app: ComfyApp): ComfyExtension {
       }
       try {
         await nodeModule.register(nodeType, nodeData);
+        registeredTypes.add(nodeType);
       } catch (error) {
         console.warn(`${LOG_TAG} failed to register "${nodeData.name}":`, error);
       }
@@ -233,14 +263,19 @@ export function createFilExtension(app: ComfyApp): ComfyExtension {
     // target-list modal re-pop on every tab switch. `channel.ts` checks
     // `graphBeingConfigured()` before queueing an ambiguity check; these two
     // hooks are what move that counter. See `nodes2/wireless/graphLoadGuard.ts`.
-    async beforeConfigureGraph(): Promise<void> {
+    async beforeConfigureGraph(graphData: unknown): Promise<void> {
+      migratePauseWorkflow(graphData);
       beginGraphConfigure();
     },
 
     async afterConfigureGraph(): Promise<void> {
       endGraphConfigure();
+      // Bind unique legacy names before edits can renumber their transmitters.
+      invalidateWirelessPlan();
+      if (app.graph) liveTreePlan(app.graph as WirelessGraph);
     },
   };
+  return extension;
 }
 
 // Re-exported for tests and introspection.

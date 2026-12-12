@@ -8,7 +8,27 @@
  * null when it does not, and it stays in flow.
  */
 import { FilIcon, FilSegmented, FilSelect } from "@/components/widgets";
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import { useI18n } from "@/composables/useI18n";
+
+const { t } = useI18n();
+const sourceLabels = computed(() => ({
+  "Diffusion Models": t("cycler_source_diffusion", "Diffusion Models"),
+  "Checkpoints": t("cycler_source_checkpoints", "Checkpoints"),
+}));
+const cycleLabels = computed(() => ({
+  "Sequential (Loop)": t("cycler_cycle_loop", "Sequential (Loop)"),
+  "Sequential (Stop)": t("cycler_cycle_stop", "Sequential (Stop)"),
+  "Ping-Pong": t("cycler_cycle_ping_pong", "Ping-Pong"),
+  "Random": t("cycler_cycle_random", "Random"),
+  "Fixed Index": t("cycler_cycle_fixed", "Fixed Index"),
+}));
+const sortLabels = computed(() => ({
+  "Name (A-Z)": t("cycler_sort_asc", "Name (A-Z)"),
+  "Name (Z-A)": t("cycler_sort_desc", "Name (Z-A)"),
+  "Size (Max to Min)": t("cycler_sort_size", "Size (Max to Min)"),
+  "Active first": t("cycler_sort_active", "Active first"),
+}));
 
 defineProps<{
   sourceMode: string;
@@ -21,6 +41,7 @@ defineProps<{
   enabledCount: number;
   totalCount: number;
   activeCount: number;
+  batchPending: boolean;
   /** Absolute offsets when the block is lifted into the strip; null in flow. */
   bandStyle: Record<string, string> | null;
 }>();
@@ -31,6 +52,7 @@ defineEmits<{
   sort: [label: string];
   refresh: [];
   clear: [];
+  reset: [];
   add: [];
   populate: [];
   "toggle-all": [];
@@ -55,14 +77,15 @@ defineExpose({ el });
         <FilSegmented
           :model-value="sourceMode"
           :options="['Diffusion Models', 'Checkpoints']"
+          :option-labels="sourceLabels"
           @update:model-value="(v) => $emit('update:sourceMode', v)"
         />
       </div>
       <button
         class="fil-refresh-models-btn"
         :class="{ spinning: isRefreshing }"
-        title="Re-read the installed models from disk & extra paths"
-        aria-label="Refresh the model list"
+        :title="t('cycler_refresh', 'Refresh the model list')"
+        :aria-label="t('cycler_refresh', 'Refresh the model list')"
         @mousedown.stop
         @click.stop="$emit('refresh')"
       >
@@ -72,44 +95,55 @@ defineExpose({ el });
 
     <!-- How the list is ordered, how the cycle walks it, and emptying it. -->
     <div class="fil-band-line">
-      <div class="fil-sort-select-wrap" title="Sort order of the queue">
+      <div class="fil-sort-select-wrap" :title="t('cycler_sort', 'Sort order of the queue')">
         <FilSelect
           :model-value="sortValue"
           :options="sortOptions"
+          :option-labels="sortLabels"
           @update:model-value="(v) => $emit('sort', v)"
         />
       </div>
-      <div class="fil-cycler-mode-select" title="How the cycle walks the queue">
+      <div class="fil-cycler-mode-select" :title="t('cycler_mode', 'Mode')">
         <FilSelect
           :model-value="cycleMode"
           :options="cycleOptions"
+          :option-labels="cycleLabels"
           @update:model-value="(v) => $emit('update:cycleMode', v)"
         />
       </div>
       <button
+        type="button"
+        class="fil-action-link fil-cycler-reset-btn"
+        :title="t('cycler_reset_hint', 'Restart the cycle at its starting index')"
+        :aria-label="t('cycler_reset', 'Reset cycle')"
+        @click="$emit('reset')"
+      >
+        <FilIcon name="undo" :size="12" />
+      </button>
+      <button
         class="fil-action-link danger"
-        title="Remove every model from the queue"
+        :title="t('cycler_clear_hint', 'Remove every model from the queue')"
         @click="$emit('clear')"
       >
-        Clear
+        {{ t("cycler_clear", "Clear") }}
       </button>
     </div>
 
     <!-- Adding a model, filling the queue from the folder, what the queue
          currently amounts to, and running the lot. -->
     <div class="fil-band-line">
-      <button class="fil-band-add" @click="$emit('add')">+ Add Model</button>
+      <button class="fil-band-add" @click="$emit('add')">+ {{ t("cycler_add", "Add Model") }}</button>
       <button
         class="fil-action-link fil-cycler-populate-btn"
-        title="Fill the queue with every model in the folder"
+        :title="t('cycler_add_all_hint', 'Fill the queue with every model in the folder')"
         @click="$emit('populate')"
       >
-        Add All
+        {{ t("cycler_add_all", "Add All") }}
       </button>
       <button
         v-if="totalCount"
         class="fil-stack-count"
-        :title="enabledCount === totalCount ? 'Switch every model off' : 'Switch every model on'"
+        :title="enabledCount === totalCount ? t('cycler_disable_all', 'Switch every model off') : t('cycler_enable_all', 'Switch every model on')"
         @click="$emit('toggle-all')"
       >
         <span class="fil-stack-switch" :class="{ on: enabledCount > 0 }"></span>
@@ -117,10 +151,11 @@ defineExpose({ el });
       </button>
       <button
         class="fil-action-link fil-cycler-queue-btn"
-        :title="`Queue ${activeCount} runs in ComfyUI to test all active models in order.`"
+        :title="t('cycler_run_all_hint', 'Queue each enabled model once in list order')"
+        :disabled="activeCount === 0 || batchPending"
         @click="$emit('run')"
       >
-        <FilIcon name="play" :size="11" /> Run All ({{ activeCount }})
+        <FilIcon name="play" :size="11" /> {{ t("cycler_run_all", "Run All") }} ({{ activeCount }})
       </button>
     </div>
   </div>
@@ -280,9 +315,14 @@ defineExpose({ el });
   flex-shrink: 0;
 }
 
-.fil-action-link:hover {
+.fil-action-link:hover:not(:disabled) {
   background: color-mix(in srgb, var(--fil-text) 8%, var(--fil-surface-2, #27272a));
   border-color: color-mix(in srgb, var(--fil-text) 35%, transparent);
+}
+
+.fil-action-link:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .fil-action-link.danger {

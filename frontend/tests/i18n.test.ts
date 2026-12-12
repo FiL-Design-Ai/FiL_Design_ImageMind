@@ -60,3 +60,35 @@ describe("useI18n.tPlural", () => {
     expect(tPlural("prov_models", 21, "model", "models", "models")).toBe("models");
   });
 });
+
+describe("useI18n language loading", () => {
+  it("uses the language already applied by ComfyUI on first mount", async () => {
+    vi.resetModules();
+    const fetchLocale = vi.fn(async () => ({ cr_mode_original: "Новый кадр" }));
+    vi.doMock("@/api/client", () => ({ getJson: fetchLocale }));
+    const { setLocale, useI18n } = await import("@/composables/useI18n");
+    const loading = setLocale("Русский");
+    const { t, state } = useI18n();
+    await loading;
+    expect(fetchLocale).toHaveBeenCalledExactlyOnceWith("/fil_design_imagemind/locale/ru");
+    expect(state.lang).toBe("ru");
+    expect(t("cr_mode_original", "New shot")).toBe("Новый кадр");
+  });
+
+  it("discards a locale response that arrives after a newer selection", async () => {
+    vi.resetModules();
+    let finishEnglish!: (data: Record<string, string>) => void;
+    const english = new Promise<Record<string, string>>((resolve) => { finishEnglish = resolve; });
+    vi.doMock("@/api/client", () => ({
+      getJson: vi.fn((route: string) => route.endsWith("/en") ? english : Promise.resolve({ cr_mode_original: "Новый кадр" })),
+    }));
+    const { setLocale, useI18n } = await import("@/composables/useI18n");
+    const oldRequest = setLocale("English");
+    await setLocale("Русский");
+    finishEnglish({ cr_mode_original: "New shot" });
+    await oldRequest;
+    const { t, state } = useI18n();
+    expect(state.lang).toBe("ru");
+    expect(t("cr_mode_original", "New shot")).toBe("Новый кадр");
+  });
+});

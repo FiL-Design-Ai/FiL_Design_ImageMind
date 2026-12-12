@@ -117,8 +117,8 @@ const colorMatchOptions = computed(() => comboOptions("color_match", [...COLOR_M
       </div>
     </div>
 
-    <!-- Row 2: Seed & After Generate (50/50) -->
-    <div class="fil-krea2-grid-2">
+    <!-- Row 2 gives the full seed value more space. -->
+    <div class="fil-krea2-grid-2 fil-krea2-seed-grid">
       <div class="fil-krea2-field">
         <label class="fil-w-label" :title="linkedTip('seed', t('krea2_seed', 'Random seed for diffusion noise.'))">
           {{ t('krea2_p_seed', '🌱 Seed') }}
@@ -130,6 +130,7 @@ const colorMatchOptions = computed(() => comboOptions("color_match", [...COLOR_M
           :max="0xFFFFFFFFFFFFFFFF"
           :step="1"
           :disabled="isLinked('seed')"
+          :aria-label="t('krea2_p_seed', '🌱 Seed')"
         />
       </div>
 
@@ -244,6 +245,10 @@ const colorMatchOptions = computed(() => comboOptions("color_match", [...COLOR_M
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+
+.fil-krea2-seed-grid {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .fil-w-label {

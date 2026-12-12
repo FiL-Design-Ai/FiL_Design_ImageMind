@@ -9,6 +9,8 @@ import { computed } from "vue";
 const props = withDefaults(
   defineProps<{
     options: T[];
+    optionLabels?: Record<string, string>;
+    tooltips?: Record<string, string>;
     columns?: number;
     disabled?: boolean;
   }>(),
@@ -38,10 +40,10 @@ function select(value: T) {
       :class="{ active: opt === modelValue, disabled }"
       :aria-checked="opt === modelValue"
       :disabled="disabled"
-      :title="opt"
+      :title="tooltips?.[opt] ?? opt"
       @click="select(opt)"
     >
-      {{ opt }}
+      {{ optionLabels?.[opt] ?? opt }}
     </button>
   </div>
 </template>

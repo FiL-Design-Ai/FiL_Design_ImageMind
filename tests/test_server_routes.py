@@ -119,6 +119,74 @@ def test_register_routes_declares_the_documented_endpoints(handlers):
         assert name in handlers, f"{name} is not registered: {sorted(handlers)}"
 
 
+@pytest.mark.parametrize("operation", ["rephrase", "densify", "expand"])
+@pytest.mark.parametrize("unload", [{}, {"unload_llm": False}, {"unload_llm": True}])
+def test_prompter_assist_keeps_literal_text_and_honors_unload(handlers, monkeypatch, operation, unload):
+    from FiL_Design_ImageMind.common import director_assist
+
+    model = "qwen.safetensors"
+    result = 'A cream card reads "#42 / CAFÉ – 東京".'
+    calls = []
+
+    def generate(**kwargs):
+        calls.append(("generate", kwargs["provider"], kwargs["model"]))
+        return result
+
+    monkeypatch.setattr(director_assist._model_client, "generate", generate)
+    monkeypatch.setattr(
+        "FiL_Design_ImageMind.common.provider_runtime.local_llm.unload",
+        lambda name: calls.append(("unload", name)),
+    )
+    response = asyncio.run(handlers["director_assist"](_Request({
+        "operation": operation,
+        "context": "prompt",
+        "text": result,
+        "provider": "comfy_local",
+        "model": model,
+        **unload,
+    })))
+
+    assert response.status == 200
+    expected_calls = [("generate", "comfy_local", model)]
+    if unload.get("unload_llm"):
+        expected_calls.append(("unload", model))
+    assert calls == expected_calls
+    assert _body(response) == {"result": result}
+
+
+def test_prompter_assist_unloads_after_generation_fails(handlers, monkeypatch):
+    from FiL_Design_ImageMind.common import director_assist
+    from FiL_Design_ImageMind.common.base import InferenceError
+
+    model = "qwen.safetensors"
+    unloaded = []
+
+    def fail(**_kwargs):
+        raise InferenceError("Generation failed.")
+
+    monkeypatch.setattr(director_assist._model_client, "generate", fail)
+    monkeypatch.setattr("FiL_Design_ImageMind.common.provider_runtime.local_llm.unload", unloaded.append)
+    response = asyncio.run(handlers["director_assist"](_Request({
+        "operation": "expand",
+        "context": "prompt",
+        "text": "A cream card.",
+        "provider": "comfy_local",
+        "model": model,
+        "unload_llm": True,
+    })))
+
+    assert response.status == 502
+    assert _body(response) == {"error": "Generation failed."}
+    assert unloaded == [model]
+
+
+def test_scanner_conflicts_rejects_invalid_maps_without_echoing_private_text(handlers):
+    for data in ([], {"scene_map": "private text"}, {"scene_map": "read:v3:123"}):
+        response = asyncio.run(handlers["scanner_conflicts"](_Request(data)))
+        assert response.status == 400
+        assert _body(response) == {"error": "invalid Scene Map"}
+
+
 def test_sort_models_sorts_by_name(handlers):
     """The case the old test only pretended to cover."""
     response = asyncio.run(handlers["sort_models"](_Request({
@@ -189,6 +257,32 @@ def test_resolve_wireless_route(handlers):
     assert body["prompt"]["3"]["inputs"]["model"] == ["1", 0]
 
 
+def test_resolve_wireless_workflow_resolves_legacy_name_and_rejects_lost_source(handlers):
+    prompt = {
+        "1": {"class_type": "EmptyImage", "inputs": {}},
+        "3": {"class_type": "PreviewImage", "inputs": {}},
+    }
+    wireless = {"subs": {"images": "PHOTO"}}
+    workflow = {
+        "nodes": [
+            {"id": 1, "type": "EmptyImage", "outputs": [{"name": "IMAGE", "type": "IMAGE"}]},
+            {"id": 2, "type": "FiLChannel", "inputs": [{"name": "value.value0", "link": 10, "label": "PHOTO"}]},
+            {"id": 3, "type": "PreviewImage", "inputs": [{"name": "images", "type": "IMAGE"}],
+             "properties": {"fil_wireless": wireless}},
+        ],
+        "links": [[10, 1, 0, 2, 0, "IMAGE"]],
+    }
+    request = _Request({"prompt": prompt, "workflow": workflow})
+    response = asyncio.run(handlers["resolve_wireless"](request))
+    assert response.status == 200
+    assert _body(response)["prompt"]["3"]["inputs"]["images"] == ["1", 0]
+    assert prompt["3"]["inputs"] == {}
+
+    wireless["sources"] = {"images": '["9","20","8",0]'}
+    response = asyncio.run(handlers["resolve_wireless"](request))
+    assert response.status == 400
+    assert "unavailable" in _body(response)["error"]
+
 
 def test_list_template_workflows_returns_templates(handlers):
     response = asyncio.run(handlers["get_workflow_templates"](_Request()))
@@ -225,3 +319,49 @@ def test_check_local_provider_status(handlers):
         assert isinstance(body["local_providers"][prov], bool)
 
 
+def test_preset_routes_preserve_unreadable_data(handlers, tmp_path, monkeypatch):
+    from FiL_Design_ImageMind.common import lora_presets
+
+    path = tmp_path / "presets.json"
+    monkeypatch.setattr(lora_presets, "PRESET_FILE", path)
+    request = _Request({"name": "A", "loras": []})
+    request.match_info["name"] = "A"
+    assert asyncio.run(handlers["save_lora_cycler_preset"](request)).status == 200
+    assert _body(asyncio.run(handlers["get_lora_cycler_presets"](request)))["presets"][0]["name"] == "A"
+    assert asyncio.run(handlers["save_lora_cycler_preset"](_Request([]))).status == 400
+    path.write_bytes(b"{")
+    for action in ("get_lora_cycler_presets", "delete_lora_cycler_preset", "save_lora_cycler_preset"):
+        assert asyncio.run(handlers[action](request)).status == 500
+        assert path.read_bytes() == b"{"
+
+
+def test_live_router_backfills_both_methods_and_aliases():
+    from aiohttp import web
+    from FiL_Design_ImageMind.server_routes import ROUTE_SLUG, _attach_routes, _register_preset_routes
+
+    routes = web.RouteTableDef()
+    _register_preset_routes(routes)
+    router = web.Application().router
+    path = f"/{ROUTE_SLUG}/lora_cycler_presets"
+    router.add_route("GET", path, routes[0].handler)
+    _attach_routes(routes, router)
+    _attach_routes(routes, router)
+    pairs = [(r.method, r.resource.canonical) for r in router.routes()]
+    for base in (path, "/api" + path):
+        for method in ("GET", "POST"):
+            assert pairs.count((method, base)) == 1
+        assert pairs.count(("DELETE", base + "/{name}")) == 1
+
+
+def test_contracts_serialized_once(handlers, monkeypatch):
+    from FiL_Design_ImageMind import server_routes
+
+    calls = []
+    server_routes._contract_bytes.cache_clear()
+    monkeypatch.setattr(server_routes, "public_node_contracts_v2", lambda: calls.append(1) or {"version": 1})
+    try:
+        for _ in range(2):
+            assert _body(asyncio.run(handlers["node_contracts"](_Request()))) == {"version": 1}
+        assert calls == [1]
+    finally:
+        server_routes._contract_bytes.cache_clear()

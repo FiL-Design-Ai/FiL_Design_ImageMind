@@ -657,8 +657,13 @@
                             </tr>
                             <tr>
                                 <td>🕵️ Optic Scanner<span class="node-id">FiLOpticScanner</span></td>
-                                <td><span class="tag">LLM</span></td>
+                                <td><span class="tag">Analysis</span></td>
                                 <td>Analyze images or expand text into a model-tuned prompt</td>
+                            </tr>
+                            <tr>
+                                <td>📷 Photo Reconstruction (Experimental)<span class="node-id">FiLPhotoReconstruction</span></td>
+                                <td><span class="tag">Analysis</span></td>
+                                <td>Write and verify a live-action prompt from one reference with Gemini</td>
                             </tr>
                             <tr>
                                 <td>💬 Prompt Director<span class="node-id">FiLPromptDirector</span></td>
@@ -672,7 +677,7 @@
                             </tr>
                             <tr>
                                 <td>🧬 LoRA Prompter<span class="node-id">FiLLoraPrompter</span></td>
-                                <td><span class="tag">Tools</span></td>
+                                <td><span class="tag">Models &amp; LoRA</span></td>
                                 <td>Interactive trigger-word chips from LoRA Loader for 1-click prompt assembly</td>
                             </tr>
                             <tr>
@@ -697,7 +702,7 @@
                             </tr>
                             <tr>
                                 <td>💎 Krea 2 Tiled Diffusion<span class="node-id">FiLKrea2TiledDiffusion</span></td>
-                                <td><span class="tag">Sampling</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
                                 <td>Edge-aware tiled diffusion engine with high-frequency texture preservation</td>
                             </tr>
                             <tr>
@@ -711,28 +716,43 @@
                                 <td>RNG source and seed-variation script for KSampler</td>
                             </tr>
                             <tr>
+                                <td>🎲 Two-Stage Sampler<span class="node-id">FiLTwoStageSampler</span></td>
+                                <td><span class="tag">Sampling</span></td>
+                                <td>Base/refine sampling with an exact sigma handoff, optional resize and a settings report</td>
+                            </tr>
+                            <tr>
                                 <td>🧮 Upscaler Advanced<span class="node-id">FiLUpscaleTileCalc</span></td>
-                                <td><span class="tag">Image</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
                                 <td>Tile layout, overlap and denoise planning for tiled upscale</td>
                             </tr>
                             <tr>
                                 <td>🔍 Upscaler Simple<span class="node-id">FiLUpscaleSimple</span></td>
-                                <td><span class="tag">Image</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
                                 <td>Same tiling panel — model upscale in, image and tiles out</td>
                             </tr>
                             <tr>
+                                <td>📏 Model Resolution<span class="node-id">FiLModelResolution</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
+                                <td>Model-aligned width, height and an empty latent for the selected aspect ratio and size</td>
+                            </tr>
+                            <tr>
+                                <td>👑 Ultimate Upscale<span class="node-id">FiLUltimateUpscale</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
+                                <td>Seamless tile diffusion upscaler with optional seam fix passes</td>
+                            </tr>
+                            <tr>
                                 <td>🧩 Tile Assembly<span class="node-id">FiLTileAssembly</span></td>
-                                <td><span class="tag">Image</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
                                 <td>Feather processed tiles back into one full-resolution image</td>
                             </tr>
                             <tr>
                                 <td>🎨 Color Wizard<span class="node-id">FiLColorWizard</span></td>
-                                <td><span class="tag">Image</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
                                 <td>Auto colour correction — white balance, LAB contrast, stretch</td>
                             </tr>
                             <tr>
                                 <td>📐 Latent Upscaler Pro<span class="node-id">FiLLatentUpscalePro</span></td>
-                                <td><span class="tag">Image</span></td>
+                                <td><span class="tag">Image &amp; Latent</span></td>
                                 <td>Artifact-free latent scaling with 64/16/8 px grid snapping and aspect ratio locking</td>
                             </tr>
                             <tr>
@@ -762,18 +782,23 @@
                             </tr>
                             <tr>
                                 <td>🔄 Model Cycler<span class="node-id">FiLModelCycler</span></td>
-                                <td><span class="tag">Tools</span></td>
+                                <td><span class="tag">Models &amp; LoRA</span></td>
                                 <td>Automatic diffusion model and checkpoint switcher</td>
                             </tr>
                             <tr>
                                 <td>🧬 LoRA Loader<span class="node-id">FiLLoraLoader</span></td>
-                                <td><span class="tag">Tools</span></td>
+                                <td><span class="tag">Models &amp; LoRA</span></td>
                                 <td>Automatic LoRA adapter cycler and inline weight parser</td>
                             </tr>
                             <tr>
                                 <td>🖥️ Show Any<span class="node-id">FiLShowAny</span></td>
                                 <td><span class="tag">Tools</span></td>
                                 <td>Universal data inspector & pass-through monitor with live stats and 1-click copy</td>
+                            </tr>
+                            <tr>
+                                <td>⏸️ Pause<span class="node-id">FiLPause</span></td>
+                                <td><span class="tag">Tools</span></td>
+                                <td>Review an image before continuing with the captured IMAGE and LATENT</td>
                             </tr>
                             <tr>
                                 <td>🎯 Edit Encoder<span class="node-id">FiLEditEncoder</span></td>

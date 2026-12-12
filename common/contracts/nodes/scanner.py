@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from ..widgets import _chip_grid, _chip_list, _combo, _segmented, _slider, _string
+from ..widgets import _bool, _chip_grid, _chip_list, _combo, _segmented, _slider, _string
 from ..schema import NodeContract, NodeInputs, NodeOutput
-from ...brand import CATEGORY_LLM
+from ...brand import CATEGORY_ANALYSIS
+from ...scanner_creativity import CREATIVE_LEVELS
 from ...data import (
     DETAIL_LEVELS,
     LANGUAGES,
@@ -27,7 +28,7 @@ from ...data import (
 CONTRACT = NodeContract(
     id="FiLOpticScanner",
     title="🕵️ Optic Scanner",
-    category=CATEGORY_LLM,
+    category=CATEGORY_ANALYSIS,
     description="Image analysis or text-idea expansion into a generation prompt.",
     min_size=(380, 300),
     family="llm",
@@ -84,7 +85,7 @@ CONTRACT = NodeContract(
             ),
             _segmented(
                 "prompt_mode",
-                options=list(PROMPT_MODE_OPTIONS),
+                options=PROMPT_MODE_OPTIONS,
                 default="Auto",
                 section="output",
             ),
@@ -154,6 +155,19 @@ CONTRACT = NodeContract(
                 values=get_style_dropdown_options("nsfw_art_style"),
                 default="None",
                 section="styles",
+            ),
+            _string("scene_map", default="", multiline=True, section="scene-map"),
+            _bool("scene_map_enabled", default=False, section="scene-map"),
+        ],
+        optional=[
+            _chip_grid(
+                "creative_freedom",
+                values=list(CREATIVE_LEVELS),
+                default="Auto",
+                columns=4,
+                section="output",
+                visible_when="model_type",
+                visible_when_value=[name for name in MODEL_TYPE_OPTIONS if name not in VIDEO_MODEL_TYPES],
             ),
         ],
         # `width`/`height` are deliberately absent: they are socket-only inputs

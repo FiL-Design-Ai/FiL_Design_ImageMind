@@ -60,7 +60,7 @@ CHECKS: list[Check] = [
     # --- what CI's `test-python` job runs -----------------------------------
     Check("compile", [PYTHON, "-m", "compileall", "-q", "__init__.py", "server_routes.py",
                       "common", "nodes", "tests", "tools"]),
-    Check("pytest", [PYTHON, "-m", "pytest", "tests/", "-q"], ci_steps=("Run Python tests",)),
+    Check("pytest", [PYTHON, "-B", "scripts/run_backend_tests.py", "tests/", "-q"], ci_steps=("Run Python tests",)),
     Check("preflight", [PYTHON, "tools/preflight_check.py"], ci_steps=("Release preflight",)),
     Check("node-conflicts", [PYTHON, "tools/scan_node_conflicts.py"], ci_steps=("Scan for node-id conflicts",)),
 

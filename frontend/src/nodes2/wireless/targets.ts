@@ -18,6 +18,7 @@ import type { WirelessPlan } from "./plan";
 import {
   blockInput,
   isBlocked,
+  resolveSubscription,
   subscribeInput,
   subscribedChannel,
   unblockInput,
@@ -25,6 +26,7 @@ import {
 } from "./subscriptions";
 import { invalidateWirelessPlan } from "./livePlan";
 import { reachable } from "./resolve";
+import { dependencyCycles } from "./dependencies";
 
 /**
  * Why a row looks the way it does. Only `on` and `off` are the user's to
@@ -36,7 +38,8 @@ export type ChannelTargetState =
   | "wired" // a real wire already feeds it — automatics never touch it (rule 1),
   // but the user may take it over explicitly (`takeOverWiredInput`)
   | "otherChannel" // explicitly subscribed to a different channel
-  | "selfLoop"; // this node feeds the channel; connecting it would be a cycle
+  | "selfLoop" // this node feeds the channel; connecting it would be a cycle
+  | "typeMismatch"; // a saved subscription now names a channel of another type
 
 export interface ChannelTarget {
   nodeId: NodeId;
@@ -51,6 +54,10 @@ export interface ChannelTarget {
   disabled: boolean;
   /** Set on `otherChannel` rows, so the panel can say which one took it. */
   otherChannelName?: string;
+  assignment?: "automatic" | "explicit";
+  unassignedReason?: "ambiguous" | "blocked" | "nameMismatch";
+  candidateChannels?: string[];
+  inputType?: string;
 }
 
 function inputLabel(name: string, label?: string): string {
@@ -70,7 +77,8 @@ function receiving(plan: WirelessPlan, channelName: string): Set<string> {
  *
  * Type match is the only filter — an input of another type is not a target the
  * user declined, it is simply not a target, and listing it would bury the real
- * ones (`wireless.md` §4: no silent coercions).
+ * ones (`wireless.md` §4: no silent coercions). A saved subscription to this
+ * channel remains visible after a type change so the panel can explain it.
  */
 export function channelTargets(
   graph: WirelessGraph,
@@ -79,17 +87,26 @@ export function channelTargets(
 ): ChannelTarget[] {
   const fed = receiving(plan, channel.name);
   const targets: ChannelTarget[] = [];
+  const dependencies = dependencyCycles(graph, plan.resolution.links);
 
   for (const node of allNodes(graph)) {
     if (isChannelNode(node)) continue; // a transmitter never receives (rule 6)
 
     (node.inputs ?? []).forEach((input, slotIndex) => {
-      if (!input || input.type !== channel.type) return;
+      if (!input) return;
+      const subscribed = resolveSubscription(node, input.name, plan.channels);
+      if (input.type !== channel.type && subscribed !== channel) return;
 
       const label = inputLabel(input.name, input.label);
       const base = { nodeId: node.id, title: nodeTitle(node), inputName: input.name, inputLabel: label };
 
-      if (String(channel.origin_id) === String(node.id)) {
+      if (input.type !== channel.type) {
+        targets.push({ ...base, state: "typeMismatch", checked: false, disabled: true, inputType: input.type });
+        return;
+      }
+
+      if (dependencies.wouldCycle(channel.origin_id, node.id) || plan.resolution.selfLoop.some((entry) =>
+        String(entry.node_id) === String(node.id) && entry.input === input.name && entry.channelName === channel.name)) {
         targets.push({ ...base, state: "selfLoop", checked: false, disabled: true });
         return;
       }
@@ -98,20 +115,29 @@ export function channelTargets(
         return;
       }
 
-      const subscribed = subscribedChannel(node, input.name);
-      if (subscribed && subscribed !== channel.name) {
+      if (subscribed && subscribed !== channel) {
         targets.push({
           ...base,
           state: "otherChannel",
           checked: false,
           disabled: true,
-          otherChannelName: subscribed,
+          otherChannelName: subscribed.name,
         });
         return;
       }
 
       const on = fed.has(`${String(node.id)}:${slotIndex}`);
-      targets.push({ ...base, state: on ? "on" : "off", checked: on, disabled: false });
+      if (on) {
+        targets.push({ ...base, state: "on", checked: true, disabled: false,
+          assignment: subscribed === channel ? "explicit" : "automatic" });
+        return;
+      }
+      const ambiguous = plan.resolution.ambiguous.find((entry) =>
+        String(entry.node_id) === String(node.id) && entry.input === input.name && entry.candidates.includes(channel.name));
+      const unassignedReason = isBlocked(node, input.name, channel.name) ? "blocked"
+        : !reachable(input, channel) ? "nameMismatch" : ambiguous ? "ambiguous" : undefined;
+      targets.push({ ...base, state: "off", checked: false, disabled: false,
+        unassignedReason, ...(ambiguous ? { candidateChannels: ambiguous.candidates } : {}) });
     });
   }
 
@@ -170,9 +196,10 @@ export function setChannelTarget(
     const needsExplicitChoice =
       channelsOfType(plan, channel.type) > 1 ||
       hasFreeSiblingOfType(node, channel.type, inputName) ||
+      !!subscribedChannel(node, inputName) ||
       (!!input && !reachable(input, channel));
-    if (needsExplicitChoice) subscribeInput(node, inputName, channel.name);
-  } else if (subscribedChannel(node, inputName) === channel.name) {
+    if (needsExplicitChoice) subscribeInput(node, inputName, channel);
+  } else if (resolveSubscription(node, inputName, plan.channels) === channel) {
     unsubscribeInput(node, inputName);
   } else {
     blockInput(node, inputName, channel.name);
@@ -203,11 +230,13 @@ export function isTargetBlocked(node: WirelessNode, inputName: string, channelNa
  * `assignments` is input-name → channel-name. Empty entries are skipped so a
  * half-filled modal writes only the rows the user actually decided.
  */
-export function assignCluster(node: WirelessNode, assignments: ReadonlyArray<{ inputName: string; channelName: string }>): void {
+export function assignCluster(node: WirelessNode, assignments: ReadonlyArray<{
+  inputName: string; channelName: string; channel?: WirelessChannel;
+}>): void {
   let wrote = false;
-  for (const { inputName, channelName } of assignments) {
+  for (const { inputName, channelName, channel } of assignments) {
     if (!inputName || !channelName.trim()) continue;
-    subscribeInput(node, inputName, channelName);
+    subscribeInput(node, inputName, channel ?? channelName);
     wrote = true;
   }
   // The fingerprint deliberately does not watch node properties, so a write
@@ -253,7 +282,7 @@ export function takeOverWiredInput(
   if (slotIndex < 0) return null;
   const input = node.inputs![slotIndex];
   if (input.link == null) return null; // nothing to take over
-  if (String(channel.origin_id) === String(node.id)) return null; // rule 6
+  if (dependencyCycles(graph).wouldCycle(channel.origin_id, node.id)) return null;
   const host = node as { disconnectInput?: (slot: number) => unknown };
   if (typeof host.disconnectInput !== "function") return null;
 
@@ -266,7 +295,7 @@ export function takeOverWiredInput(
   host.disconnectInput(slotIndex);
   if (input.link != null) return null; // the host declined to drop it
 
-  subscribeInput(node, inputName, channel.name);
+  subscribeInput(node, inputName, channel);
   invalidateWirelessPlan();
   return { origin_id, origin_slot, slotIndex, inputName, channelName: channel.name };
 }

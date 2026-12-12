@@ -14,13 +14,14 @@
  * covers the one thing the DOM cannot see — a wire being connected or cut,
  * which the node module bumps from `onConnectionsChange`.
  */
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, toRaw, watch } from "vue";
 import { anchorWidgetInputSockets, readLinkedInputs } from "@/nodes2/widgetInputSockets";
 import type { FilNodeState } from "@/nodes2/filState";
 
-export function useWidgetSockets(state: FilNodeState, names: string[]) {
+export function useWidgetSockets(state: FilNodeState, names: string[], widgetDrivenNames: string[] = []) {
   const els: Record<string, HTMLElement | null> = {};
   const linked = ref<Record<string, boolean>>({});
+  const watchedNames = [...new Set([...names, ...widgetDrivenNames])];
 
   /** Vue hands a component instance for component refs; measure the real node. */
   function setFieldEl(name: string, el: unknown): void {
@@ -28,22 +29,40 @@ export function useWidgetSockets(state: FilNodeState, names: string[]) {
     els[name] = (resolved as HTMLElement | null) ?? null;
   }
 
+  /** A `display: contents` root (FilNumberInput without a label) has no box; the field is the box inside it. */
+  function fieldBox(el: HTMLElement | null): HTMLElement | null {
+    if (!el || getComputedStyle(el).display !== "contents") return el;
+    return (el.firstElementChild as HTMLElement | null) ?? el;
+  }
+
   function isLinked(name: string): boolean {
     return Boolean(linked.value[name]);
   }
 
   function sync(): void {
-    const node = state.node;
+    // `state` is reactive, so `state.node` comes back as a Vue proxy whose
+    // `pos` and `size` read as zero. The anchor needs the real node.
+    const node = toRaw(state.node);
     if (!node) return;
-    anchorWidgetInputSockets(node, names.map((name) => ({ name, el: els[name] })));
-    const now = readLinkedInputs(node, names);
+    anchorWidgetInputSockets(node, names.map((name) => ({ name, el: fieldBox(els[name]) })));
+    const now = readLinkedInputs(node, watchedNames);
+    // Some panels render hidden native widgets (such as Prompt Director's
+    // seed) as Vue controls instead. The channel synchronizer publishes the
+    // active feed names on the node; mirror those into the panel's reactive
+    // linked state so the visible control follows queue behavior without
+    // mistaking a hidden widget's baseline disabled flag for a live link.
+    for (const name of widgetDrivenNames) {
+      const driven = (node as typeof node & { _filWirelessDrivenInputs?: Set<string> })._filWirelessDrivenInputs;
+      if (driven?.has(name)) now[name] = true;
+    }
     // Reassign only on a real change: this feeds a reactive panel.
-    if (names.some((name) => now[name] !== Boolean(linked.value[name]))) linked.value = now;
+    if (watchedNames.some((name) => now[name] !== Boolean(linked.value[name]))) linked.value = now;
   }
 
   let resizeObserver: ResizeObserver | null = null;
   let mutationObserver: MutationObserver | null = null;
   let frame = 0;
+  let wirelessTimer: ReturnType<typeof setInterval> | undefined;
 
   function schedule(): void {
     if (frame) return;
@@ -55,6 +74,12 @@ export function useWidgetSockets(state: FilNodeState, names: string[]) {
 
   onMounted(() => {
     sync();
+    // Canvas draws of the node call this, see `installMissingSocketLabels`.
+    if (state.node) (state.node as { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets = sync;
+    // A channel can change on another node without a connection event here.
+    if (widgetDrivenNames.length > 0) {
+      wirelessTimer = setInterval(schedule, 250);
+    }
     // Reached from a field element, never by querying the document: every FiL
     // panel carries the same host class, so a global lookup would hand back
     // some other node's panel whenever more than one is on the canvas.
@@ -80,6 +105,8 @@ export function useWidgetSockets(state: FilNodeState, names: string[]) {
   watch(() => (state.ui as Record<string, unknown>)?.linkVersion, schedule);
 
   onBeforeUnmount(() => {
+    if (wirelessTimer !== undefined) clearInterval(wirelessTimer);
+    if (state.node) delete (state.node as { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets;
     resizeObserver?.disconnect();
     mutationObserver?.disconnect();
     if (frame) cancelAnimationFrame(frame);

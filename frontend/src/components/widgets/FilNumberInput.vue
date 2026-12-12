@@ -18,6 +18,8 @@ const props = withDefaults(
     min?: number | null;
     max?: number | null;
     step?: number | null;
+    /** Reject a typed value that cannot be represented as an exact JS integer. */
+    safeInteger?: boolean;
     disabled?: boolean;
     ariaLabel?: string;
     /** Optional — renders the same label|control grid row every other
@@ -36,6 +38,7 @@ const props = withDefaults(
 );
 
 const modelValue = defineModel<number>({ required: true });
+const emit = defineEmits<{ invalidInteger: [] }>();
 
 const committed = computed(() => modelValue.value);
 const text = ref(formatNum(committed.value));
@@ -105,6 +108,11 @@ function safeEval(expr: string): number | null {
 
 function commit(parsed: number | null) {
   if (parsed === null) {
+    text.value = formatNum(committed.value);
+    return;
+  }
+  if (props.safeInteger && !Number.isSafeInteger(parsed)) {
+    emit("invalidInteger");
     text.value = formatNum(committed.value);
     return;
   }

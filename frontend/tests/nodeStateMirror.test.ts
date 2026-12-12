@@ -19,7 +19,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { NODE_MODULES } from "@/nodes2/nodeRegistry";
-import { createNode } from "./fakes/comfyHost";
+import { createNode, type FakeNativeWidget } from "./fakes/comfyHost";
 import contracts from "@/api/contracts.json";
 
 // Mounting a real Vue panel is not what is under test here, and the async
@@ -49,11 +49,11 @@ function parkedState(node: Record<string, unknown>): { nodeState: Record<string,
   return null;
 }
 
-function buildNode(nodeId: string) {
+function buildNode(nodeId: string, extraWidgets: FakeNativeWidget[] = []) {
   const names = widgetNamesFor(nodeId);
   const node = createNode({
     comfyClass: nodeId,
-    widgets: names.map((name) => ({ name, value: null })),
+    widgets: [...names.map((name) => ({ name, value: null })), ...extraWidgets],
   });
   const nodeType = { prototype: {} } as { prototype: Record<string, unknown> };
   NODE_MODULES[nodeId].register(nodeType as never, {
@@ -73,6 +73,29 @@ describe("panel state reaches the native widgets", () => {
 
   it("covers every registered node", () => {
     expect(ids.length).toBeGreaterThan(0);
+  });
+
+  it("suspends both KSampler seed queue hooks while NOISE is connected", () => {
+    const nativeControl = {
+      name: "control_after_generate", value: "increment",
+      beforeQueued: vi.fn(), afterQueued: vi.fn(),
+    };
+    const { node } = buildNode("FiLKSampler", [nativeControl]);
+    const control = node.widgets.find((widget) => widget.name === nativeControl.name) as typeof nativeControl;
+    const options = { isPartialExecution: true };
+    node.inputs.push({ name: "noise", type: "NOISE", link: 7 });
+    control.beforeQueued(options);
+    control.afterQueued(options);
+    expect(nativeControl.beforeQueued).not.toHaveBeenCalled();
+    expect(nativeControl.afterQueued).not.toHaveBeenCalled();
+
+    node.inputs.at(-1)!.link = null;
+    control.beforeQueued(options);
+    control.afterQueued(options);
+    for (const hook of [nativeControl.beforeQueued, nativeControl.afterQueued]) {
+      expect(hook).toHaveBeenCalledExactlyOnceWith(options);
+      expect(hook.mock.contexts[0]).toBe(control);
+    }
   });
 
   for (const nodeId of ids) {

@@ -32,6 +32,12 @@ function sceneTextarea(wrapper: ReturnType<typeof mount>) {
   return ta;
 }
 
+function section(wrapper: ReturnType<typeof mount>, title: string) {
+  const button = wrapper.findAll("button.fil-w-section").find((item) => item.text().includes(title));
+  if (!button) throw new Error(`no section containing "${title}"`);
+  return button;
+}
+
 describe("CinemaRig.vue", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -42,45 +48,55 @@ describe("CinemaRig.vue", () => {
     expect(sceneTextarea(wrapper).attributes("disabled")).toBeUndefined();
   });
 
-  it("locks the scene in Reshoot — the reference image carries it", async () => {
-    // node_cinema_rig.py drops scene_prompt in Reshoot mode, so the field must
-    // read as inert instead of pretending to matter.
-    const wrapper = mount(CinemaRig, { props: { state: makeState() as never } });
-    await segByLabel(wrapper, "Reshoot").trigger("click");
-    await nextTick();
-    expect(sceneTextarea(wrapper).attributes("disabled")).toBeDefined();
+  it("explains how to route an image edit and restores the scene when switching back", async () => {
+    const state = makeState({ nodeState: { scene_prompt: "A boxer in a smoky gym" } });
+    const wrapper = mount(CinemaRig, { props: { state: state as never } });
+    await segByLabel(wrapper, "Edit image").trigger("click");
+    expect(wrapper.find("textarea").exists()).toBe(false);
+    expect(wrapper.text()).toContain("Send the reference image and rigged_prompt to your image-editing node");
+    expect(wrapper.text()).toContain("Editing instructions");
+    await segByLabel(wrapper, "New shot").trigger("click");
+    expect(sceneTextarea(wrapper).element.value).toBe("A boxer in a smoky gym");
   });
 
   it("stores the mode as the raw backend value, not the translated label", async () => {
     const state = makeState();
     const wrapper = mount(CinemaRig, { props: { state: state as never } });
-    await segByLabel(wrapper, "Reshoot").trigger("click");
+    await segByLabel(wrapper, "Edit image").trigger("click");
     expect(state.nodeState.mode).toBe("Reshoot");
   });
 
   it("hides the grade picker while grading is off", async () => {
     const state = makeState({ nodeState: { setup_mode: "Custom Hardware", enable_grading: false } });
     const wrapper = mount(CinemaRig, { props: { state: state as never } });
-    await nextTick();
-    expect(wrapper.text()).not.toContain("Grade");
+    await section(wrapper, "Color & output").trigger("click");
+    expect(wrapper.find("select[aria-label='Grade']").exists()).toBe(false);
   });
 
   it("reveals the grade picker when grading is switched on", async () => {
     const state = makeState({ nodeState: { setup_mode: "Custom Hardware", enable_grading: false } });
     const wrapper = mount(CinemaRig, { props: { state: state as never } });
-    await toggleByLabel(wrapper, "🎨 Color grade").trigger("click");
+    await section(wrapper, "Color & output").trigger("click");
+    await toggleByLabel(wrapper, "Color grade").trigger("click");
     await nextTick();
     expect(state.nodeState.enable_grading).toBe(true);
-    expect(wrapper.text()).toContain("Grade");
+    expect(wrapper.find("select[aria-label='Grade']").exists()).toBe(true);
   });
 
-  it("toggles setup_mode between Director Preset and Custom Hardware", async () => {
-    const state = makeState();
+  it("shows which saved camera values still apply in a named style", async () => {
+    const state = makeState({
+      nodeState: { director_preset: "Christopher Nolan (IMAX 70mm)", camera: "Sony Venice 2" },
+    });
     const wrapper = mount(CinemaRig, { props: { state: state as never } });
-    expect(wrapper.text()).not.toContain("📷 Camera");
+    expect(wrapper.text()).toContain("Custom values");
+    await section(wrapper, "Camera & lens").trigger("click");
+    const camera = wrapper.get<HTMLSelectElement>("select[aria-label='Camera']");
+    const focalLength = wrapper.get<HTMLSelectElement>("select[aria-label='Focal length']");
+    expect(camera.element.selectedOptions[0].textContent).toBe("Sony Venice 2");
+    expect(focalLength.element.selectedOptions[0].textContent).toBe("Style only");
     await segByLabel(wrapper, "Manual").trigger("click");
-    await nextTick();
     expect(state.nodeState.setup_mode).toBe("Custom Hardware");
-    expect(wrapper.text()).toContain("📷 Camera");
+    expect(camera.element.value).toBe("Sony Venice 2");
+    expect(focalLength.element.selectedOptions[0].textContent).toBe("50mm");
   });
 });

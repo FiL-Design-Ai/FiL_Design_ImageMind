@@ -48,39 +48,50 @@ def test_english_output_asks_for_english():
     assert "LANGUAGE:" not in prompt
 
 
-def test_two_stage_bundle_includes_director_life_injection_in_stage2():
+def test_two_stage_image_bundle_preserves_the_observed_scene():
     from FiL_Design_ImageMind.common.logic import PromptGenerator
     from FiL_Design_ImageMind.common.data import DIRECTOR_LIFE_INJECTION_INSTRUCTION
 
     bundle = PromptGenerator().build_system_prompt_two_stage_bundle(
-        language="ru", model_type="FLUX", has_image=True
+        language="ru", model_type="FLUX", has_image=True,
+        photo_style="analog_film",
     )
-    # Stage 1 stays objective VLM descriptor without life injection directives
+    # Both stages must stay grounded when the source is an image, including
+    # when stage 2 applies a style overlay.
     assert DIRECTOR_LIFE_INJECTION_INSTRUCTION not in bundle["stage1"]["prompt"]
-    # Stage 2 MUST contain director life injection to turn catalog pose into living scene
-    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION in bundle["stage2"]["prompt"]
+    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION not in bundle["stage2"]["prompt"]
+    assert "Style overlay" in bundle["stage2"]["prompt"]
+
+    text_bundle = PromptGenerator().build_system_prompt_two_stage_bundle(
+        language="ru", model_type="FLUX", has_image=False,
+        photo_style="analog_film",
+    )
+    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION not in text_bundle["stage1"]["prompt"]
+    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION in text_bundle["stage2"]["prompt"]
 
 
-def test_styled_single_stage_includes_director_life_injection():
+def test_single_stage_life_injection_is_limited_to_text_only_runs():
     from FiL_Design_ImageMind.common.logic import PromptGenerator
     from FiL_Design_ImageMind.common.data import DIRECTOR_LIFE_INJECTION_INSTRUCTION
 
     pg = PromptGenerator()
-    # No style and model_type="Auto/None" with image: pure VLM analysis, no life directive
+    # An image remains the source of truth for every target model.
     plain_prompt, _, _, _ = pg.build_system_prompt_bundle(has_image=True, model_type="Auto/None")
     assert DIRECTOR_LIFE_INJECTION_INSTRUCTION not in plain_prompt
 
-    # Target generative model without style: life injection IS active!
-    flux_prompt, _, _, _ = pg.build_system_prompt_bundle(has_image=True, model_type="FLUX")
-    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION in flux_prompt
+    for model_type in ("Z-Image Turbo", "FLUX", "SDXL", "QWEN", "Krea 2", "Ideogram 4", "Video", "MiniMax H3"):
+        image_prompt, _, _, _ = pg.build_system_prompt_bundle(
+            has_image=True, model_type=model_type,
+        )
+        assert DIRECTOR_LIFE_INJECTION_INSTRUCTION not in image_prompt, model_type
 
-    # Text-to-image without image or style: life injection IS active!
+    # Text-only generation still gets scene-building guidance.
     text_prompt, _, _, _ = pg.build_system_prompt_bundle(has_image=False, model_type="Auto/None")
     assert DIRECTOR_LIFE_INJECTION_INSTRUCTION in text_prompt
 
-    # With style: life injection is injected to naturally blend the style
+    # A style overlay alone does not authorize changing visible facts.
     styled_prompt, _, _, _ = pg.build_system_prompt_bundle(
         has_image=True, model_type="Auto/None", photo_style="📷 КАМЕРЫ/📸 Polaroid 600"
     )
-    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION in styled_prompt
+    assert DIRECTOR_LIFE_INJECTION_INSTRUCTION not in styled_prompt
 

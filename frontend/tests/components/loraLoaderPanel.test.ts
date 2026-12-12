@@ -62,6 +62,29 @@ describe("LoraLoaderPanel.vue", () => {
     getJson.mockReset();
   });
 
+  it("previews the selected LoRA when hovering over its closed picker", async () => {
+    const name = "styles/Night Light.safetensors";
+    getJson.mockImplementation(backend({ [name]: "" }));
+    const list = `${name}:1.00:1.00`;
+    const wrapper = mount(LoraLoaderPanel, { props: { state: makeState(makeNode(list), list) as never } });
+
+    try {
+      await nextTick();
+      await nextTick();
+      const trigger = wrapper.get(".fil-cycler-select-wrap .fil-combo-trigger");
+      await trigger.trigger("mouseenter");
+      expect(trigger.attributes("aria-expanded")).toBe("false");
+      const preview = document.querySelector(".fil-combo-hover-img");
+      expect(preview?.getAttribute("src")).toBe(
+        `/fil_design_imagemind/model_preview/loras?path=${encodeURIComponent(name)}`,
+      );
+      await trigger.trigger("mouseleave");
+      expect(document.querySelector(".fil-combo-hover-img")).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("collects the trigger words of the active rows", async () => {
     const writeText = vi.fn();
     vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -163,6 +186,23 @@ describe("LoraLoaderPanel.vue", () => {
     expect(node.widgets.find((w) => w.name === "lora_list")!.value).toBe(
       "style_v1.safetensors:0.85:0.80",
     );
+  });
+
+  it("preserves a malformed saved strength until that field is edited", async () => {
+    getJson.mockImplementation(backend({}));
+    const list = "broken.safetensors:0.80:0.25typo\nother.safetensors:1.00:1.00";
+    const node = makeNode(list);
+    const wrapper = mount(LoraLoaderPanel, { props: { state: makeState(node, list) as never } });
+    await nextTick();
+
+    const clip = wrapper.find(".fil-weight-cell-clip");
+    expect(clip.classes()).toContain("has-invalid-weight");
+    await wrapper.findAll('[role="switch"]')[1].trigger("click");
+    expect(node.widgets[0].value).toBe("broken.safetensors:0.80:0.25typo\n# other.safetensors:1.00:1.00");
+
+    await clip.find(".fil-w-num-arrow-left").trigger("click");
+    expect(node.widgets[0].value).toBe("broken.safetensors:0.80:0.75\n# other.safetensors:1.00:1.00");
+    expect(clip.classes()).not.toContain("has-invalid-weight");
   });
 
   it("carries the whole toolbar the design draws, on three lines", async () => {

@@ -19,17 +19,19 @@ const state = reactive<{ lang: string; translations: Record<string, string>; loa
   loaded: false,
 });
 
-let loadPromise: Promise<void> | null = null;
+let localeRequest = 0;
 
 async function loadTranslations(lang: string): Promise<void> {
+  const request = ++localeRequest;
   try {
     const data = await getJson<Record<string, string>>(`/fil_design_imagemind/locale/${encodeURIComponent(lang)}`);
+    if (request !== localeRequest) return;
     state.translations = data;
     state.lang = lang;
   } catch (err) {
     console.warn(`[FiL_Design_ImageMind] failed to load locale "${lang}":`, err);
   } finally {
-    state.loaded = true;
+    if (request === localeRequest) state.loaded = true;
   }
 }
 
@@ -39,16 +41,14 @@ export function normalizeLangCode(raw: unknown): string {
   return "en";
 }
 
-export async function setLocale(langCode: string): Promise<void> {
-  const code = normalizeLangCode(langCode);
-  await loadTranslations(code);
+export function setLocale(langCode: string): Promise<void> {
+  return loadTranslations(normalizeLangCode(langCode));
 }
 
 function ensureLoaded(): void {
-  if (loadPromise) return;
-  const rawLang = readSetting(SETTING_ID, DEFAULT_LANG);
-  const lang = normalizeLangCode(rawLang);
-  loadPromise = loadTranslations(lang);
+  // ComfyUI may apply the saved language before the first panel mounts.
+  if (localeRequest > 0) return;
+  void setLocale(readSetting(SETTING_ID, DEFAULT_LANG));
 }
 
 /** Russian has three plural forms (1 модель / 2 модели / 5 моделей), English has two. */

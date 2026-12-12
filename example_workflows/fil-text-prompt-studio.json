@@ -104,7 +104,11 @@
           "widget": {"name": "negative_prompt"},
           "link": null
         },
-        {"name": "custom_style", "shape": 7, "type": "STRING", "widget": {"name": "custom_style"}, "link": null}
+        {"name": "custom_style", "shape": 7, "type": "STRING", "widget": {"name": "custom_style"}, "link": null},
+        {"name": "clip", "shape": 7, "type": "CLIP", "link": null},
+        {"name": "scene_map", "shape": 7, "type": "STRING", "widget": {"name": "scene_map"}, "link": null},
+        {"name": "scene_map_enabled", "shape": 7, "type": "BOOLEAN", "widget": {"name": "scene_map_enabled"}, "link": null},
+        {"name": "creative_freedom", "shape": 7, "type": "COMBO", "widget": {"name": "creative_freedom"}, "link": null}
       ],
       "outputs": [
         {"name": "prompt", "type": "STRING", "links": null},
@@ -133,6 +137,9 @@
         "A quiet cinematic portrait with natural window light",
         "",
         "",
+        "",
+        false,
+        "Auto",
         {
           "nodeState": {
             "prompt": "A quiet cinematic portrait with natural window light",
@@ -146,6 +153,7 @@
             "video_sound": "Auto",
             "video_camera": "Auto",
             "detail_level": "normal",
+            "creative_freedom": "Auto",
             "language": "en",
             "prompt_mode": "Auto",
             "response_format": "text",
@@ -161,6 +169,7 @@
             "agent": "⚪ None",
             "agent_focus": "⚪ None",
             "detail_level": "normal",
+            "creative_freedom": "Auto",
             "language": "en",
             "model_type": "Auto/None",
             "video_duration": 0,
@@ -198,6 +207,7 @@
           "video_sound": "Auto",
           "video_camera": "Auto",
           "detail_level": "normal",
+          "creative_freedom": "Auto",
           "language": "en",
           "prompt_mode": "Auto",
           "response_format": "text",

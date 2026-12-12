@@ -81,3 +81,28 @@ def numeric_range_error(node_class: type, values: dict[str, Any]) -> Optional[st
         if high is not None and value > high:
             return f"{name}: {value} is above the maximum of {high}"
     return None
+
+
+def validate_provider_inputs(cls: type, config: Any, kwargs: dict) -> bool | str:
+    """Apply numeric limits and the shared Provider Loader contract."""
+    from .processing import is_valid_model_name
+
+    # First, and regardless of `config`: taking `**kwargs` here switches off
+    # ComfyUI's own min/max check for every input on this node, so the range
+    # the schema declares is only enforced if we do it (common/validation.py).
+    out_of_range = numeric_range_error(cls, kwargs)
+    if out_of_range:
+        return out_of_range
+    if config is None:
+        return True
+    if not isinstance(config, dict):
+        return "Config must be a dict from Provider Loader."
+    if "provider" not in config or "model" not in config:
+        return "Config is missing 'provider' or 'model'. Connect a Provider Loader."
+    provider = config.get("provider", "")
+    model = config.get("model", "")
+    if not provider or not isinstance(provider, str):
+        return "Invalid provider in config."
+    if not is_valid_model_name(model):
+        return f"Invalid or placeholder model ('{model}') in config. Please select a valid model in Provider Loader."
+    return True

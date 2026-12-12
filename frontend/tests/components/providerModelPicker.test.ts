@@ -51,10 +51,11 @@ function seedModels(
   visionModels: string[] = [],
   nsfwModels: string[] = [],
   verifiedModels: string[] = [],
+  audioModels: string[] = [],
 ) {
   store.modelsByProvider = {
     ...store.modelsByProvider,
-    [provider]: { list, visionModels, nsfwModels, verifiedModels, cachedAt: Date.now(), loading: false },
+    [provider]: { list, visionModels, nsfwModels, verifiedModels, audioModels, cachedAt: Date.now(), loading: false },
   };
 }
 
@@ -66,9 +67,10 @@ async function openWith(
   visionModels: string[] = [],
   nsfwModels: string[] = [],
   verifiedModels: string[] = [],
+  audioModels: string[] = [],
 ) {
   wrapper = mount(ProviderModelPickerVue, { props: { open: false, provider, model: "" } });
-  seedModels(useProviderStore(), provider, list, visionModels, nsfwModels, verifiedModels);
+  seedModels(useProviderStore(), provider, list, visionModels, nsfwModels, verifiedModels, audioModels);
   await wrapper.setProps({ open: true });
   await nextTick();
   return wrapper;
@@ -89,6 +91,23 @@ afterEach(() => {
 });
 
 describe("ProviderModelPicker visibility", () => {
+  it("selects a nested ComfyUI checkpoint as a local vision model", async () => {
+    const model = "qwen/qwen3vl.safetensors";
+    await openWith("ollama", ["llama3"]);
+    seedModels(useProviderStore(), "comfy_local", [model], [model]);
+    useProviderStore().modelsByProvider.comfy_local!.modelSizesBytes = { [model]: 4.5 * 1024 ** 3 };
+    sidebarRow("ComfyUI Local").click();
+    await nextTick();
+    expect(document.querySelector(".pmp-badge.online")?.textContent).toContain("On disk");
+    expect(document.querySelector(".pmp-chip-free")?.textContent).toContain("Local");
+    expect(modelCard(model).querySelector('[title="Model file size on disk"]')?.textContent).toBe("4.5 GiB");
+
+    modelCard(model).click();
+    await nextTick();
+    footerButton("Use this model").click();
+    expect(wrapper?.emitted("select")).toEqual([[{ provider: "comfy_local", model }]]);
+  });
+
   it("shows a catalogue failure alongside the last known models", async () => {
     await openWith("google", ["gemini-last-known"]);
     const message = "Offline. Saved catalogue from 2026-12-02 04:00 UTC.";
@@ -404,5 +423,27 @@ describe("ProviderModelPicker selection", () => {
     // Filters should be reset, reset button disappears, both cards visible again
     expect(document.querySelector(".pmp-chip-reset")).toBeNull();
     expect(cardCount()).toBe(2);
+  });
+
+  it("filters down to audio models and displays audio badge when audio chip is clicked", async () => {
+    await openWith(
+      "openai",
+      ["gpt-4o-audio-preview", "gpt-4o-mini"],
+      [],
+      [],
+      [],
+      ["gpt-4o-audio-preview"],
+    );
+    const audioChip = document.querySelector<HTMLButtonElement>(".pmp-chip-audio")!;
+    expect(audioChip).not.toBeNull();
+    expect(audioChip.querySelector(".pmp-chip-count")?.textContent).toBe("1");
+
+    audioChip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTick();
+
+    expect(cardCount()).toBe(1);
+    const card = document.querySelector<HTMLElement>(".fb-card")!;
+    expect(card.textContent).toContain("gpt-4o-audio-preview");
+    expect(card.textContent).toContain("Audio");
   });
 });

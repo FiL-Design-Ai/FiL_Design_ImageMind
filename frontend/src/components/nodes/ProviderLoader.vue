@@ -10,7 +10,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { FilSlider, FilInfo, FilIcon, FilToggle, FilSection } from "@/components/widgets";
 import ProviderModelPicker from "@/components/nodes/ProviderModelPicker.vue";
 import { useProviderStore } from "@/stores/providerStore";
-import { PROVIDER_LABEL, PROVIDER_ICON, LOCAL_PROVIDERS } from "@/composables/providerMeta";
+import { COMFY_LOCAL_PROVIDER, PROVIDER_LABEL, PROVIDER_ICON, LOCAL_PROVIDERS } from "@/composables/providerMeta";
 import { toast } from "@/stores/toastStore";
 import { useI18n } from "@/composables/useI18n";
 import type { FilNodeState } from "@/nodes2/filState";
@@ -48,10 +48,8 @@ const maxImageSide = computed(() => Number(field("max_image_side", 1024).get()))
 const timeout = computed(() => Number(field("timeout", 10).get()));
 const state = props.state;
 
-// The unload switch only means something to the local servers — they are the
-// providers that hold a model in the user's own memory — so the row hides
-// itself for every cloud provider instead of sitting there inert.
 const isLocalProvider = computed(() => LOCAL_PROVIDERS.has(provider.value));
+const isFileProvider = computed(() => provider.value === COMFY_LOCAL_PROVIDER);
 const unloadLlm = computed<"ON" | "OFF">({
   get: () => (field("unload_llm", false).get() ? "ON" : "OFF"),
   set: (v: "ON" | "OFF") => field("unload_llm", false).set(v === "ON"),
@@ -149,7 +147,7 @@ onMounted(async () => {
     <FilInfo v-else-if="ageLabel" :text="`${t('prov_models_updated', 'Models updated')}: ${ageLabel}`" />
 
     <FilToggle v-if="isLocalProvider" :model-value="unloadLlm" :label="t('lbl_unload_llm', '⏏️ Unload LLM after prompt')"
-      :title="t('tt_unload_llm', 'Local servers only (Ollama, LM Studio): unload the model from memory right after the prompt is generated, freeing VRAM for the image generation.')"
+      :title="t('tt_unload_llm', 'Unload the local model after generating the prompt to free memory for image generation.')"
       @update:model-value="(v: 'ON' | 'OFF') => (unloadLlm = v)" />
     <FilSection :title="t('lbl_advanced_settings', '⚙️ Advanced Parameters')"
       :model-value="isCollapsed('advanced')" @update:model-value="(v: boolean) => setCollapsed('advanced', v)" />
@@ -158,12 +156,13 @@ onMounted(async () => {
         :title="t('tt_temperature', 'Sampling temperature — higher is more creative, lower is more deterministic.')"
         @update:model-value="(v: number) => (state.nodeState.temperature = v)" />
       <FilSlider :model-value="maxTokens" :min="0" :max="65536" :step="1" :label="t('lbl_max_tokens', '🔢 Max tokens')" inline-label
-        :title="t('tt_provider_max_tokens', 'Maximum tokens in the response. 0 = provider default (no explicit limit).')"
+        :title="isFileProvider ? t('tt_local_llm_max_tokens', 'Maximum tokens in the response. 0 uses the default of 2048.')
+          : t('tt_provider_max_tokens', 'Maximum tokens in the response. 0 = provider default (no explicit limit).')"
         @update:model-value="(v: number) => (state.nodeState.max_tokens = v)" />
-      <FilSlider :model-value="rateLimit" :min="0" :max="5000" :step="10" :label="t('lbl_rate_limit', '⏱️ Rate limit')" inline-label
+      <FilSlider v-if="!isFileProvider" :model-value="rateLimit" :min="0" :max="5000" :step="10" :label="t('lbl_rate_limit', '⏱️ Rate limit')" inline-label
         :title="t('tt_rate_limit', 'Minimum delay between requests to this provider, to avoid rate limiting.')"
         @update:model-value="(v: number) => (state.nodeState.rate_limit_ms = v)" />
-      <FilSlider :model-value="timeout" :min="1" :max="120" :step="1" :label="t('lbl_timeout', '⏳ Timeout (s)')" inline-label
+      <FilSlider v-if="!isFileProvider" :model-value="timeout" :min="1" :max="120" :step="1" :label="t('lbl_timeout', '⏳ Timeout (s)')" inline-label
         :title="t('tt_provider_timeout', 'Maximum time in seconds to wait for provider response (default 10s).')"
         @update:model-value="(v: number) => (state.nodeState.timeout = v)" />
       <FilSlider :model-value="maxImageSide" :min="128" :max="4096" :step="64" :label="t('lbl_max_image_side', '🖼️ Max image side')" inline-label

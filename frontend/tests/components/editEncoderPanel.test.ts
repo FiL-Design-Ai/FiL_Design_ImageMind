@@ -82,6 +82,26 @@ describe("EditEncoderPanel.vue", () => {
     expect(state.nodeState.reference_strength).toBe(1.8);
   });
 
+  it("keeps a treatment-only override when editing and resetting the weight", async () => {
+    const state = makeState({
+      ui: { refs: 1 },
+      nodeState: { reference_cards: '[{"role":"as is","treatment":"grayscale"}]' },
+    });
+    const wrapper = mount(EditEncoderPanelVue, { props: { state: state as never } });
+    const input = wrapper.get('.fil-ee-card input[min="-1"]');
+    await input.setValue("0.8");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(JSON.parse(state.nodeState.reference_cards)).toEqual([
+      { role: "as is", strength: 0.8, treatment: "grayscale" },
+    ]);
+
+    await input.setValue("1");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(JSON.parse(state.nodeState.reference_cards)).toEqual([
+      { role: "as is", treatment: "grayscale" },
+    ]);
+  });
+
   it("displays fully open VLM & Latents Engine section without accordions", () => {
     const state = makeState({
       nodeState: {

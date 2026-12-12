@@ -30,12 +30,14 @@ import { allNodes } from "./graphAccess";
 export interface AppliedWireless {
   /** How many links were actually made — fewer than requested if a node or slot was missing. */
   created: number;
+  temporaryIds: Set<string>;
   /** Put the graph back exactly as it was. Safe to call once; further calls do nothing. */
   restore: () => void;
 }
 
 interface InputSnapshot {
   slot: WirelessSlot;
+  node: WirelessNode;
   link: number | null | undefined;
 }
 
@@ -54,39 +56,16 @@ export function applyWirelessLinks(graph: WirelessGraph, links: LinkToCreate[]):
   const inputSnapshots: InputSnapshot[] = [];
   const outputSnapshots: OutputSnapshot[] = [];
   const linkIdsBefore = new Set(Object.keys(graph.links ?? {}));
+  const temporaryIds = new Set<string>();
   let created = 0;
   let restored = false;
-
-  for (const link of links) {
-    const origin = findNode(graph, link.origin_id);
-    const target = findNode(graph, link.target_id);
-    if (!origin || !target) continue;
-
-    const outputSlot = origin.outputs?.[link.origin_slot];
-    const inputSlot = target.inputs?.[link.target_slot];
-    if (!outputSlot || !inputSlot) continue;
-    if (typeof origin.connect !== "function") continue;
-
-    // Snapshot before connecting, and only for slots actually touched — a slot
-    // recorded twice would restore the value the first connect already changed.
-    inputSnapshots.push({ slot: inputSlot, link: inputSlot.link });
-    outputSnapshots.push({ slot: outputSlot, links: outputSlot.links ? [...outputSlot.links] : outputSlot.links });
-
-    origin.connect(link.origin_slot, target, link.target_slot);
-    created += 1;
-  }
 
   const restore = () => {
     if (restored) return;
     restored = true;
 
-    // Drop every link id that appeared while we were connected. Reading the
-    // registry rather than the return value of `connect()` covers hosts that
-    // register more than one entry, or none the caller can see.
     if (graph.links) {
-      for (const key of Object.keys(graph.links)) {
-        if (!linkIdsBefore.has(key)) delete graph.links[Number(key)];
-      }
+      for (const id of temporaryIds) delete graph.links[Number(id)];
     }
 
     // Reverse order: if the same slot were ever snapshotted twice, the earliest
@@ -100,8 +79,41 @@ export function applyWirelessLinks(graph: WirelessGraph, links: LinkToCreate[]):
       const snapshot = inputSnapshots[i];
       if (snapshot.link === undefined) delete snapshot.slot.link;
       else snapshot.slot.link = snapshot.link;
+      const current = snapshot.node.inputs?.find((slot) => slot.name === snapshot.slot.name);
+      if (current && current !== snapshot.slot) {
+        if (snapshot.link === undefined) delete current.link;
+        else current.link = snapshot.link;
+      }
     }
   };
 
-  return { created, restore };
+  // Earlier connections may grow or compact a receiver's slots.
+  const requests = links.map((link) => ({ link, inputName: findNode(graph, link.target_id)?.inputs?.[link.target_slot]?.name }));
+  function collectTemporaryIds(): void {
+    for (const id of Object.keys(graph.links ?? {})) {
+      if (!linkIdsBefore.has(id)) temporaryIds.add(id);
+    }
+  }
+  try {
+    for (const { link, inputName } of requests) {
+      const origin = findNode(graph, link.origin_id);
+      const target = findNode(graph, link.target_id);
+      if (!origin || !target || !origin.connect) continue;
+      const outputSlot = origin.outputs?.[link.origin_slot];
+      const targetSlot = target.inputs?.findIndex((slot) => slot.name === inputName) ?? -1;
+      const inputSlot = target.inputs?.[targetSlot];
+      if (!outputSlot || !inputSlot || inputSlot.link != null) continue;
+
+      inputSnapshots.push({ slot: inputSlot, node: target, link: inputSlot.link });
+      outputSnapshots.push({ slot: outputSlot, links: outputSlot.links ? [...outputSlot.links] : outputSlot.links });
+      origin.connect(link.origin_slot, target, targetSlot);
+      if (target.inputs?.[targetSlot]?.link != null) created += 1;
+    }
+    collectTemporaryIds();
+  } catch (error) {
+    collectTemporaryIds();
+    restore();
+    throw error;
+  }
+  return { created, restore, temporaryIds };
 }

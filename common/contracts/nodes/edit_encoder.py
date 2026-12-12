@@ -24,6 +24,15 @@ CONTRACT = NodeContract(
                 "prompt", default="", multiline=True, label="Prompt",
                 tooltip="Edit instruction: what to change, keep, or compose from the references.",
             ),
+            _combo(
+                "reference_mode", values=["vision", "latents", "both"], default="vision",
+                label="Reference mode",
+                tooltip="'vision': the encoder looks at the references, nothing enters the frame. "
+                        "'latents': they are VAE-encoded into the frame itself, which is what tiles "
+                        "the source into the output. 'both': both channels.",
+            ),
+        ],
+        optional=[
             _string(
                 "reference_cards", default="", label="Reference cards",
                 tooltip="A job for each reference, in slot order, as JSON: "
@@ -37,15 +46,6 @@ CONTRACT = NodeContract(
                         + ", ".join(ROLE_NAMES) + ".",
                 values=ROLE_NAMES,
             ),
-            _combo(
-                "reference_mode", values=["vision", "latents", "both"], default="vision",
-                label="Reference mode",
-                tooltip="'vision': the encoder looks at the references, nothing enters the frame. "
-                        "'latents': they are VAE-encoded into the frame itself, which is what tiles "
-                        "the source into the output. 'both': both channels.",
-            ),
-        ],
-        optional=[
             _combo(
                 "reference_treatment",
                 values=["normal", "grayscale", "soft blur", "strong blur",

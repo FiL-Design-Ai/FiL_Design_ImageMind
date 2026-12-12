@@ -101,11 +101,12 @@ describe("FilTextArea", () => {
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["a quiet portrait"]);
   });
 
-  it("is a bare textarea at the root when it has no label", () => {
-    // OpticScanner takes a ref to this component and reaches the real element
-    // through `$el` to anchor its input sockets — documented in the component.
-    const wrapper = mount(FilTextArea, { props: { modelValue: "" } });
-    expect(wrapper.element.tagName).toBe("TEXTAREA");
+  it("renders a Cyber Grip resize handle by default, and a bare textarea when resizable is false", () => {
+    const defaultWrapper = mount(FilTextArea, { props: { modelValue: "" } });
+    expect(defaultWrapper.find(".fil-w-resize-grip").exists()).toBe(true);
+
+    const bareWrapper = mount(FilTextArea, { props: { modelValue: "", resizable: false } });
+    expect(bareWrapper.element.tagName).toBe("TEXTAREA");
   });
 
   it("wraps itself in a labelled row when given a label", () => {

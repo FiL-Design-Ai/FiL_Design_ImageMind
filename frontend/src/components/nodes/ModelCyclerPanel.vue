@@ -7,11 +7,14 @@
  * Anything with logic in it lives in `modelCycler/`.
  */
 import { computed, onMounted, ref, watch } from "vue";
-import { FilSection, FilSelect, FilToggle } from "@/components/widgets";
+import { FilNumberInput, FilSection, FilSelect, FilToggle } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { useSocketBand, type BandNode } from "@/composables/useSocketBand";
 import type { FilNodeState } from "@/nodes2/filState";
 import { findFilWidget } from "@/nodes2/util";
+import { newCyclerToken, queueCyclerBatch } from "@/nodes2/modelCyclerQueue";
+import type { ComfyApp, LGraphNode } from "@/types/comfy";
+import { toast } from "@/stores/toastStore";
 import CyclerRow from "./modelCycler/CyclerRow.vue";
 import CyclerRowMenu from "./modelCycler/CyclerRowMenu.vue";
 import CyclerToolbar from "./modelCycler/CyclerToolbar.vue";
@@ -41,7 +44,10 @@ const unloadPrevious = createRef<boolean>("unload_previous", true);
 const freeVram = createRef<boolean>("free_vram", true);
 const skipOnError = createRef<boolean>("skip_on_error", true);
 const weightDtype = createRef<string>("weight_dtype", "default");
+const startIndex = createRef<number>("index", 0);
+const resetToken = createRef<string>("reset_token", "");
 const isAdvancedCollapsed = ref(true);
+const batchPending = ref(false);
 
 const cycleOptions = [
   "Sequential (Loop)",
@@ -99,11 +105,6 @@ onMounted(() => {
   };
 });
 
-// The other folder holds other models, so the pickers have to be re-offered.
-watch(sourceMode, () => {
-  queue.loadInstalledModels();
-});
-
 /**
  * The row menu's position is panel-local, so the canvas cannot clip it: a
  * popover floating above a node gets cut off at the node's edge.
@@ -125,17 +126,29 @@ function showInfo(index: number) {
 }
 
 /** One ComfyUI run per active model, in the order the queue lists them. */
-function queueAllModelsRun() {
-  const count = queue.activeCount.value || 1;
-  const w = globalThis as unknown as {
-    app?: { queuePrompt?: (index?: number, batchCount?: number) => void };
-  };
-  if (!w.app?.queuePrompt) return;
+async function queueAllModelsRun() {
+  const count = queue.activeCount.value;
+  const { app } = globalThis as unknown as { app?: ComfyApp };
+  const node = props.state.node;
+  if (!count || !app?.queuePrompt || !node || batchPending.value) return;
+  batchPending.value = true;
   try {
-    w.app.queuePrompt(0, count);
-  } catch {
-    w.app.queuePrompt(count as unknown as number);
+    await queueCyclerBatch(app, count, {
+      node, sourceMode: sourceMode.value, modelList: String(props.state.nodeState.model_list ?? ""),
+    });
+  } catch (error) {
+    console.warn("Model Cycler batch submission failed", error);
+    toast.error(t("cycler_queue_failed", "Could not queue the selected models"));
+  } finally {
+    batchPending.value = false;
   }
+}
+
+function resetCycle(): void {
+  resetToken.value = newCyclerToken();
+  lastRun.value = null;
+  const node = props.state.node as (LGraphNode & { _filCyclerLastRun?: CyclerRun }) | undefined;
+  if (node) delete node._filCyclerLastRun;
 }
 </script>
 
@@ -156,12 +169,14 @@ function queueAllModelsRun() {
       :enabled-count="queue.enabledCount.value"
       :total-count="queue.items.value.length"
       :active-count="queue.activeCount.value"
+      :batch-pending="batchPending"
       :band-style="bandStyle"
       @update:source-mode="(v) => (sourceMode = v)"
       @update:cycle-mode="(v) => (cycleMode = v)"
       @sort="queue.applySorting"
       @refresh="queue.refresh"
       @clear="queue.clear"
+      @reset="resetCycle"
       @add="queue.add"
       @populate="queue.populateFromFolder"
       @toggle-all="queue.toggleAll(queue.enabledCount.value !== queue.items.value.length)"
@@ -253,6 +268,12 @@ function queueAllModelsRun() {
 
     <FilSection v-model="isAdvancedCollapsed" :title="t('cycler_advanced', 'Advanced Settings')" />
     <div v-if="!isAdvancedCollapsed" class="fil-cycler-adv-body">
+      <FilNumberInput
+        v-model="startIndex"
+        :label="t('cycler_start_index', 'Start index (from 0)')"
+        :min="0"
+        :max="99999"
+      />
       <FilSelect
         v-if="sourceMode === 'Diffusion Models'"
         :model-value="weightDtype"

@@ -43,6 +43,14 @@ def test_show_any_primitives():
     assert data_type == "BOOLEAN"
 
 
+def test_show_any_float_keeps_small_nonzero_values():
+    for value in (1e-7, -1e-7, 0.12345678901234568):
+        passthrough, text, data_type, _, _ = inspect_data(value)
+        assert passthrough is value
+        assert float(text) == value
+        assert data_type == "FLOAT"
+
+
 def test_show_any_json_dict():
     payload = {"model": "flux-schnell", "steps": 4, "cfg": 1.0}
     passthrough, text, data_type, _, _ = inspect_data(payload)
@@ -74,6 +82,26 @@ def test_show_any_latent():
     assert passthrough is latent_dict
     assert "512 × 512 px (8x)" in text
     assert data_type == "LATENT"
+
+
+def test_show_any_flux2_latent_uses_16x_for_native_bchw_tensor():
+    latent = {"samples": torch.zeros((1, 128, 24, 40))}
+    passthrough, text, _, _, _ = inspect_data(latent)
+    assert passthrough is latent
+    assert "640 × 384 px (16x)" in text
+
+
+def test_show_any_latent_prefers_spatial_scale_metadata():
+    latent = {"samples": torch.zeros((1, 128, 4, 24, 40)), "downscale_ratio_spacial": 32}
+    _, text, _, _, _ = inspect_data(latent)
+    assert "1280 × 768 px (4 frames, 32x)" in text
+
+
+def test_show_any_unknown_latent_reports_tensor_shape_without_a_guessed_pixel_size():
+    latent = {"samples": torch.zeros((1, 15, 24, 40))}
+    _, text, _, _, _ = inspect_data(latent)
+    assert "C=15, H=24, W=40" in text
+    assert "Pixel Equivalent" not in text
 
 
 def test_show_any_node_execute():
@@ -136,7 +164,7 @@ def test_show_any_video_tensor():
 def test_show_any_video_latent():
     # Video latent: [Batch=1, Channels=16, Frames=8, Height=32, Width=48]
     samples = torch.zeros((1, 16, 8, 32, 48), dtype=torch.float32)
-    latent_dict = {"samples": samples}
+    latent_dict = {"samples": samples, "downscale_ratio_spacial": 8}
     passthrough, text, data_type, _, _ = inspect_data(latent_dict)
     assert passthrough is latent_dict
     assert "VIDEO LATENT [B=1, Frames=8, C=16, H=32, W=48]" in text

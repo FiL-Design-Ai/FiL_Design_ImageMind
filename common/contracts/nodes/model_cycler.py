@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from ..widgets import _bool, _combo, _int, _string
 from ..schema import NodeContract, NodeInputs, NodeOutput
-from ...brand import CATEGORY_TOOLS
+from ...brand import CATEGORY_MODELS
 
 CONTRACT = NodeContract(
     id="FiLModelCycler",
     title="🔄 Model Cycler",
-    category=CATEGORY_TOOLS,
+    category=CATEGORY_MODELS,
     description="Automatically cycles through diffusion models or checkpoints on each generation.",
     min_size=(460, 120),
     family="tool",
@@ -27,6 +27,8 @@ CONTRACT = NodeContract(
         ],
         optional=[
             _combo("weight_dtype", values=["default", "fp16", "bf16", "fp8_e4m3fn", "fp8_e5m2"], default="default", label="Weight dtype"),
+            _string("reset_token", default="", label="Reset token"),
+            _int("batch_index", default=-1, minv=-1, maxv=99999, step=1, label="Batch index"),
         ],
     ),
     outputs=[

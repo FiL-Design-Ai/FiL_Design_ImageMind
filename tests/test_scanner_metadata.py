@@ -28,6 +28,20 @@ def _setup(monkeypatch, generate_fn):
     monkeypatch.setattr(node_scanner._model_client, "generate", generate_fn)
 
 
+def test_scanner_output_preserves_literal_text_and_removes_wrappers(monkeypatch):
+    expected = 'The woman’s cheek—softly lit.\n\nA sign reads "#42 Café 東京  Beautiful"'
+    reply = '<think>private\n\nreasoning</think>\n```text\n**Final Prompt:** Portrait Agent — ' + expected + '\n```'
+    _setup(monkeypatch, lambda **kw: reply)
+    output, _, _ = _execute(config=CONFIG, prompt="street", model_type="MiniMax H3 Image")
+    assert output == expected
+
+
+def test_games_guidance_does_not_supply_an_unobserved_viewpoint_or_engine():
+    rules = node_scanner.AGENTS["Games"]
+    assert "over-the-shoulder" not in rules and "UE5" not in rules
+    assert "visible crop" in rules and "only if visible" in rules
+
+
 def test_metadata_contains_decision_trace(monkeypatch):
     _setup(monkeypatch, lambda **kw: "ready prompt")
     _, _, meta = _execute(config=CONFIG, prompt="red car")
@@ -209,6 +223,27 @@ def test_sent_prompt_reflects_hybrid_mode_system_and_user(monkeypatch):
     sent = meta["sent_prompt"]
     assert "a red car" in sent["user"]
     assert sent["system"]  # non-empty agent/language/detail system prompt
+
+
+def test_auto_uses_two_stages_for_custom_style(monkeypatch):
+    calls = _setup_ordered(monkeypatch, ["plain description", "styled result"])
+    _, _, meta = _execute(
+        config=CONFIG, prompt="scene", custom_style="neon accents", prompt_mode="Auto",
+    )
+    assert len(calls) == 2
+    assert meta["prompt_mode"] == "Two-Stage"
+    assert "Custom style override:\nneon accents" in calls[1]["system_prompt"]
+
+
+def test_two_stage_without_style_reports_hybrid_fallback(monkeypatch):
+    calls = _setup_ordered(monkeypatch, ["plain result"])
+    _, _, meta = _execute(config=CONFIG, prompt="scene", prompt_mode="Two-Stage")
+
+    assert len(calls) == 1
+    assert meta["prompt_mode"] == "Hybrid"
+    assert meta["decision_trace"]["requested_prompt_mode"] == "Two-Stage"
+    assert meta["decision_trace"]["pipeline_selected"] == "Hybrid"
+    assert meta["fallback_reason"] == "two_stage_requires_style"
 
 
 def test_sent_prompt_reflects_stage2_in_two_stage_mode(monkeypatch):

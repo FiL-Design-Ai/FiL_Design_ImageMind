@@ -52,9 +52,12 @@ class ProviderConfig:
         }
 
 
+COMFY_LOCAL_PROVIDER = "comfy_local"
+
 PROVIDERS: Dict[str, ProviderConfig] = {
     "ollama": ProviderConfig(name="ollama", display_name="Ollama (Local)", base_url="http://127.0.0.1:11434", auth_type=AuthType.NONE, header_name="", header_prefix="", models_endpoint="/api/tags", chat_endpoint="/api/chat", vision_support=True, max_context_length=32000, timeout_default=120, description="Local models via Ollama"),
     "lmstudio": ProviderConfig(name="lmstudio", display_name="LM Studio (Local)", base_url="http://127.0.0.1:1234", auth_type=AuthType.NONE, header_name="", header_prefix="", models_endpoint="/v1/models", chat_endpoint="/v1/chat/completions", vision_support=True, max_context_length=32000, timeout_default=120, description="Local models via LM Studio"),
+    COMFY_LOCAL_PROVIDER: ProviderConfig(name=COMFY_LOCAL_PROVIDER, display_name="ComfyUI Local", base_url="", auth_type=AuthType.NONE, environment_var="", models_endpoint="", chat_endpoint="", streaming_support=False, description="Local text generation from ComfyUI text encoder files"),
     "openai": ProviderConfig(name="openai", display_name="OpenAI API", base_url="https://api.openai.com/v1", auth_type=AuthType.BEARER, header_name="Authorization", header_prefix="Bearer ", models_endpoint="/models", chat_endpoint="/chat/completions", vision_support=True, max_context_length=128000, timeout_default=90, environment_var="OPENAI_API_KEY", description="OpenAI Platform API models"),
     "google": ProviderConfig(name="google", display_name="Google AI (Gemini)", base_url="https://generativelanguage.googleapis.com/v1beta", auth_type=AuthType.NONE, header_name="", header_prefix="", models_endpoint="/models", chat_endpoint="/models/gemini-pro:generateContent", vision_support=True, max_context_length=128000, timeout_default=60, environment_var="GOOGLE_API_KEY", description="Gemini models"),
     "groq": ProviderConfig(name="groq", display_name="Groq (Fast Inference)", base_url="https://api.groq.com/openai/v1", auth_type=AuthType.BEARER, header_name="Authorization", header_prefix="Bearer ", models_endpoint="/models", chat_endpoint="/chat/completions", vision_support=True, max_context_length=32000, timeout_default=30, environment_var="GROQ_API_KEY", description="Lightning fast Llama and Mixtral models"),
@@ -132,6 +135,7 @@ RECOMMENDED_MODELS = {
         "gpt-5.4-mini",
         "gpt-4.1-mini",
         "gpt-4o-mini",
+        "gpt-4o-audio-preview",
     ],
     # Google — tested 2026-09-07: flash models work on free tier.
     "google": [
@@ -159,6 +163,7 @@ RECOMMENDED_MODELS = {
         "meta-llama/llama-4-maverick",
         "mistralai/mistral-small-3.2-24b-instruct",
         "google/gemini-2.5-flash",
+        "openai/gpt-4o-audio-preview",
         "google/gemini-3.1-flash-lite",
         "amazon/nova-pro-v1",
         "minimax/minimax-01",
@@ -252,6 +257,31 @@ RECOMMENDED_VISION_MODELS: Dict[str, set] = {
         "Qwen/Qwen3-VL-235B-A22B-Instruct",
         "Qwen/Qwen3-VL-30B-A3B-Instruct",
         "deepseek-ai/DeepSeek-V4-Flash-Vision-Exp",
+    },
+}
+
+# Audited audio-capable models (music listening, speech acoustics, transcriptions).
+RECOMMENDED_AUDIO_MODELS: Dict[str, set] = {
+    "google": {
+        "gemini-2.5-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.7-flash",
+        "gemini-3-flash-preview",
+        "gemini-flash-latest",
+        "gemini-2.5-pro",
+    },
+    "openai": {
+        "gpt-4o-audio-preview",
+        "gpt-4o-mini-audio-preview",
+    },
+    "openrouter": {
+        "google/gemini-2.5-flash",
+        "google/gemini-3.1-flash-lite",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "mistralai/voxtral-small-24b-2507",
+        "openai/gpt-4o-audio-preview",
+        "openai/gpt-4o-mini-audio-preview",
     },
 }
 
@@ -374,8 +404,12 @@ def is_model_vision_capable(provider: str, model: str) -> bool:
     Imported late: `model_capabilities` reads this module's constants, and the
     nodes call this name directly.
     """
-    from .model_capabilities import resolve_vision
+    if str(provider).strip().lower() == COMFY_LOCAL_PROVIDER:
+        from .local_llm import supports_vision
 
+        return supports_vision(model)
+
+    from .model_capabilities import resolve_vision
     return resolve_vision(provider, model)
 
 
@@ -386,6 +420,11 @@ def get_recommended_models(provider: str) -> List[str]:
 def get_recommended_vision_models(provider: str) -> set:
     """The audited image-capable subset of `get_recommended_models(provider)`."""
     return RECOMMENDED_VISION_MODELS.get(provider, set())
+
+
+def get_recommended_audio_models(provider: str) -> set:
+    """The audited audio-capable subset of `get_recommended_models(provider)`."""
+    return RECOMMENDED_AUDIO_MODELS.get(str(provider or "").strip().lower(), set())
 
 
 def get_verified_models(provider: str) -> List[str]:

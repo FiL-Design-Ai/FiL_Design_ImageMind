@@ -17,6 +17,7 @@ export interface RawChannel {
   type: string;
   origin_id: NodeId;
   origin_slot: number;
+  sourceKey?: string;
   /** The slot's label, when the user renamed it; absent falls back to `type`. */
   customName?: string;
 }
@@ -35,12 +36,22 @@ export function nameChannels(raw: RawChannel[]): WirelessChannel[] {
   }
 
   const result: WirelessChannel[] = [];
+  // Reserve every base name, including explicit names such as "PHOTO 2".
+  const taken = new Set(groups.keys());
   for (const [base, group] of groups) {
+    let suffix = 2;
     group.forEach((ch, index) => {
+      const legacyName = index === 0 ? base : `${base} ${index + 1}`;
+      let name = base;
+      if (index > 0) {
+        do name = `${base} ${suffix++}`; while (taken.has(name));
+        taken.add(name);
+      }
       result.push({
         nodeId: ch.nodeId,
         slotIndex: ch.slotIndex,
-        name: index === 0 ? base : `${base} ${index + 1}`,
+        name,
+        ...(ch.sourceKey !== undefined && { sourceKey: ch.sourceKey, legacyName }),
         type: ch.type,
         origin_id: ch.origin_id,
         origin_slot: ch.origin_slot,

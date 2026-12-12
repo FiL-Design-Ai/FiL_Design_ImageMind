@@ -3,14 +3,15 @@ in, a finished DiT prompt out, through the Provider Loader's LLM.
 
 The guarantees that matter here: the LLM gets both texts plus a language rule
 that closes the system prompt; Provider Loader owns temperature/max_tokens/
-rate_limit/unload; failures answer with a readable "Ошибка: ..." string on the
-prompt output instead of raising; the zh language mode keeps ideographs, which
-the default cleaner would strip.
+rate_limit/unload; failures stop execution instead of becoming prompts;
+literal text survives cleanup in every output language.
 """
 
 from __future__ import annotations
 
 from unittest.mock import patch
+
+import pytest
 
 from FiL_Design_ImageMind.common.base import FiLError
 from FiL_Design_ImageMind.nodes.node_prompt_director import (
@@ -98,6 +99,29 @@ def test_chinese_output_keeps_its_ideographs() -> None:
     assert prompt == answer
 
 
+@pytest.mark.parametrize("language", ["en", "ru", "zh"])
+def test_exact_inscription_survives_input_normalization_and_output_cleanup(language):
+    from FiL_Design_ImageMind.nodes import node_prompt_director
+
+    text = 'Card reads "#42 / CAFÉ – 東京  **OK**".'
+    with patch.object(node_prompt_director._model_client, "generate", return_value=text) as generate:
+        (prompt,) = _execute(source_prompt=text, language=language)
+
+    assert prompt == text
+    assert text in generate.call_args.kwargs["user_prompt"]
+
+
+def test_seed_outside_uint64_is_rejected_before_provider():
+    from FiL_Design_ImageMind.nodes import node_prompt_director
+
+    seed = 18446744073709552000
+    assert "seed" in node_prompt_director.FiLPromptDirector.validate_inputs(seed=seed)
+    with patch.object(node_prompt_director._model_client, "generate") as gen:
+        with pytest.raises(ValueError, match="seed"):
+            _execute(seed=seed)
+    gen.assert_not_called()
+
+
 def test_max_tokens_zero_means_no_explicit_limit() -> None:
     from FiL_Design_ImageMind.nodes import node_prompt_director
 
@@ -130,8 +154,8 @@ def test_a_provider_failure_becomes_a_readable_error() -> None:
     from FiL_Design_ImageMind.nodes import node_prompt_director
 
     with patch.object(node_prompt_director._model_client, "generate", side_effect=RuntimeError("boom")):
-        (prompt,) = _execute()
-    assert prompt.startswith("Ошибка:")
+        with pytest.raises(RuntimeError, match="Prompt Director:"):
+            _execute()
 
 
 def test_a_fil_error_message_is_surfaced_without_secrets() -> None:
@@ -141,18 +165,18 @@ def test_a_fil_error_message_is_surfaced_without_secrets() -> None:
         node_prompt_director._model_client, "generate",
         side_effect=FiLError("auth failed: Bearer sk-secret123", code="AUTH_ERROR"),
     ):
-        (prompt,) = _execute()
-    assert prompt.startswith("Ошибка:")
-    assert "sk-secret123" not in prompt
-    assert "***REDACTED***" in prompt
+        with pytest.raises(RuntimeError, match="Prompt Director:") as failure:
+            _execute()
+    assert "sk-secret123" not in str(failure.value)
+    assert "***REDACTED***" in str(failure.value)
 
 
 def test_an_empty_answer_is_reported() -> None:
     from FiL_Design_ImageMind.nodes import node_prompt_director
 
     with patch.object(node_prompt_director._model_client, "generate", return_value="   "):
-        (prompt,) = _execute()
-    assert "пустой ответ" in prompt
+        with pytest.raises(RuntimeError, match="empty answer|пустой ответ"):
+            _execute()
 
 
 def test_missing_inputs_never_reach_the_provider() -> None:
@@ -166,8 +190,8 @@ def test_missing_inputs_never_reach_the_provider() -> None:
     ]
     for overrides in cases:
         with patch.object(node_prompt_director._model_client, "generate") as gen:
-            (prompt,) = _execute(**overrides)
-        assert prompt.startswith("Ошибка:"), f"case {overrides!r} must error out"
+            with pytest.raises(ValueError, match="Prompt Director"):
+                _execute(**overrides)
         gen.assert_not_called()
 
 

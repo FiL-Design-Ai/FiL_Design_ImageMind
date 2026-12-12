@@ -12,45 +12,50 @@
  * each other's result every poll, defeating the cache for both.
  *
  * Two triggers, because neither alone is enough:
- *  - a cheap fingerprint catches the common edits (nodes added, wires drawn,
- *    a channel renamed) without walking the whole graph;
+ *  - a fingerprint catches topology edits and slot renames before reusing a
+ *    resolved plan;
  *  - `invalidateWirelessPlan()` covers what the fingerprint deliberately does
  *    not look at — subscriptions, which live in node properties and are only
  *    ever changed by our own menu.
  */
 
 import { isChannelValueInput } from "./types";
-import { allNodes, isChannelNode } from "./graphAccess";
+import { allNodes, isChannelNode, resolveLinkOrigin } from "./graphAccess";
 import { graphsInTree } from "./graphTree";
 import { planWireless, type WirelessPlan, type WirelessTreePlan } from "./plan";
 import type { WirelessGraph } from "./types";
+import { wirelessEnabled } from "@/stores/settings/wirelessSettings";
 
 interface CacheEntry {
   plan: WirelessPlan;
+  enabled: boolean;
   fingerprint: string;
 }
 
-/**
- * Not a `WeakMap`: a `WirelessGraph` here is always a live LiteGraph object
- * (or a test fixture) held onto elsewhere for the life of the session — there
- * is nothing to leak by keeping a strong reference alongside it.
- */
-const cache = new Map<WirelessGraph, CacheEntry>();
+let cache = new WeakMap<WirelessGraph, CacheEntry>();
 
 /**
- * What the fingerprint covers: how many nodes and links exist, and — for the
- * transmitters only — every value slot with its label and its link. Those are
- * the inputs to channel identity; everything else that matters moves the link
- * count.
+ * The resolver needs physical edges for cycle checks, ordered receiver inputs
+ * for target indices and source metadata for channel names and types.
  */
 function fingerprint(graph: WirelessGraph): string {
   const nodes = allNodes(graph);
-  const parts: string[] = [`${nodes.length}:${Object.keys(graph.links ?? {}).length}`];
+  const parts: string[] = [String(nodes.length)];
+  for (const [id, link] of Object.entries(graph.links ?? {})) {
+    if (link) parts.push(`${id}:${link.origin_id}:${link.target_id}`);
+  }
   for (const node of nodes) {
-    if (!isChannelNode(node)) continue;
-    for (const input of node.inputs ?? []) {
+    if (!isChannelNode(node)) {
+      // Dynamic nodes can reorder inputs without changing node/link counts.
+      for (const input of node.inputs ?? []) {
+        parts.push(`${String(node.id)}/${input.name}/${input.type}/${String(input.link ?? "")}/${Boolean(input.widget)}`);
+      }
+      continue;
+    }
+    for (const [slot, input] of (node.inputs ?? []).entries()) {
       if (!input || !isChannelValueInput(input.name)) continue;
-      parts.push(`${String(node.id)}/${input.name}/${input.label ?? ""}/${String(input.link ?? "")}`);
+      const origin = input.link == null ? null : resolveLinkOrigin(graph, input.link);
+      parts.push(JSON.stringify([node.id, slot, input.name, input.label, input.link, origin]));
     }
   }
   return parts.join("|");
@@ -58,26 +63,27 @@ function fingerprint(graph: WirelessGraph): string {
 
 /** Drop every cached graph. Call after anything the fingerprint cannot see — a subscription edit. */
 export function invalidateWirelessPlan(): void {
-  cache.clear();
+  cache = new WeakMap();
 }
 
 /** The current plan for this one graph, resolved only when something relevant moved. */
-export function livePlan(graph: WirelessGraph): WirelessPlan {
-  const current = fingerprint(graph);
+export function livePlan(graph: WirelessGraph, backgroundPlan?: WirelessPlan): WirelessPlan {
+  const enabled = wirelessEnabled();
   const entry = cache.get(graph);
-  if (entry && entry.fingerprint === current) return entry.plan;
+  // The overlay can reuse the plan from the preceding pass in the same draw.
+  if (entry && entry.enabled === enabled && entry.plan === backgroundPlan) return entry.plan;
+  const current = fingerprint(graph);
+  if (entry && entry.enabled === enabled && entry.fingerprint === current) return entry.plan;
 
-  const plan = planWireless(graph);
-  cache.set(graph, { plan, fingerprint: current });
+  const plan = planWireless(graph, enabled);
+  cache.set(graph, { plan, enabled, fingerprint: current });
   return plan;
 }
 
 /**
  * The current plan for every graph in the workflow — the root plus every
  * subgraph definition (`graphTree.ts`) — each resolved through the same
- * per-graph cache `livePlan` uses, so this costs nothing extra when the
- * canvas overlay has already resolved the graph currently on screen this
- * tick.
+ * per-graph cache `livePlan` uses.
  */
 export function liveTreePlan(graph: WirelessGraph): WirelessTreePlan {
   return { entries: graphsInTree(graph).map((g) => ({ graph: g, plan: livePlan(g) })) };

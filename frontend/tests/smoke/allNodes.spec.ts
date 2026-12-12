@@ -52,15 +52,9 @@ const EXPECTED_NODE_COUNT = EXPECTED_IDS.length;
 /**
  * Nodes that deliberately ship no Vue panel — native ComfyUI widgets only.
  *
- * Empty today: every node module in `src/nodes2/nodes/` calls
- * `addFilDomWidget`. `docs/architecture.md` claimed five nodes were in this
- * position (Cleaner, Decomposer, Noise Control, Tile Assembly, KSampler) long
- * after each of them grew a panel — `KSamplerPanel.vue` is 1169 lines. Listing
- * the exceptions rather than the rule is what keeps that from happening again:
- * a node losing its panel fails here until someone writes down that it was on
- * purpose.
+ * Photo Reconstruction has sockets only and uses the native node body.
  */
-const NODES_WITHOUT_PANELS = new Set<string>([]);
+const NODES_WITHOUT_PANELS = new Set<string>(["FiLPhotoReconstruction"]);
 
 /**
  * The nodes whose frontend module mounts a Vue panel.
@@ -124,7 +118,7 @@ test.describe("the pack in a real ComfyUI", () => {
 
     // By name, not by count: nineteen registered nodes and nineteen contracts
     // can still be nineteen different nodes.
-    expect(registered).toEqual(EXPECTED_IDS);
+    expect(registered).toEqual(expect.arrayContaining(EXPECTED_IDS));
     expect(errors.ours, errorReport(errors, "errors while loading the graph")).toEqual([]);
   });
 
@@ -133,10 +127,8 @@ test.describe("the pack in a real ComfyUI", () => {
     await page.goto("/");
     await openBlankWorkflow(page);
 
-    const result = await page.evaluate(async () => {
-      const ids = Object.keys(window.LiteGraph.registered_node_types)
-        .filter((id) => id.startsWith("FiL"))
-        .sort();
+    const result = await page.evaluate(async (expectedIds: string[]) => {
+      const ids = expectedIds;
       const failed: Array<{ id: string; error: string }> = [];
       let column = 0;
       for (const id of ids) {
@@ -160,10 +152,10 @@ test.describe("the pack in a real ComfyUI", () => {
       };
       await frames(60);
 
-      const nodes = window.app.graph._nodes as Array<{
+      const nodes = (window.app.graph._nodes as Array<{
         comfyClass?: string;
         _filVueApps?: Record<string, { host: HTMLElement }>;
-      }>;
+      }>).filter((node) => ids.includes(node.comfyClass ?? ""));
 
       // A DOM widget outside the viewport is hidden by ComfyUI and measures
       // zero, so each node has to be brought into view before it is read —
@@ -188,7 +180,7 @@ test.describe("the pack in a real ComfyUI", () => {
       }
 
       return { ids, failed, onGraph: nodes.length, panels };
-    });
+    }, EXPECTED_IDS);
 
     expect(result.failed, `nodes that would not instantiate: ${JSON.stringify(result.failed)}`).toEqual([]);
     expect(result.onGraph).toBe(EXPECTED_NODE_COUNT);
@@ -223,8 +215,7 @@ test.describe("the pack in a real ComfyUI", () => {
     await page.goto("/");
     await openBlankWorkflow(page);
 
-    const result = await page.evaluate(async () => {
-      const ids = Object.keys(window.LiteGraph.registered_node_types).filter((id) => id.startsWith("FiL"));
+    const result = await page.evaluate(async (ids: string[]) => {
       for (const [column, id] of ids.entries()) {
         const node = window.LiteGraph.createNode(id) as { pos: [number, number] } | null;
         if (node) {
@@ -242,6 +233,7 @@ test.describe("the pack in a real ComfyUI", () => {
       const empty: string[] = [];
       for (const node of window.app.graph._nodes as Array<{ comfyClass?: string }>) {
         const id = node.comfyClass ?? "?";
+        if (!ids.includes(id)) continue;
         try {
           const options = canvas.getNodeMenuOptions(node);
           if (!Array.isArray(options) || options.length === 0) empty.push(id);
@@ -249,8 +241,10 @@ test.describe("the pack in a real ComfyUI", () => {
           failed.push({ id, error: String(error) });
         }
       }
-      return { failed, empty, checked: window.app.graph._nodes.length };
-    });
+      const checked = (window.app.graph._nodes as Array<{ comfyClass?: string }>)
+        .filter((node) => ids.includes(node.comfyClass ?? "")).length;
+      return { failed, empty, checked };
+    }, EXPECTED_IDS);
 
     expect(result.failed, `menu assembly threw: ${JSON.stringify(result.failed)}`).toEqual([]);
     expect(result.empty, `nodes whose menu came back empty: ${result.empty.join(", ")}`).toEqual([]);

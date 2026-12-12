@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * FiLUpscaleTileCalc — tile sizing controls (mirrors the real node inputs).
- * Fully open, transparent layout without hidden spoilers or clipped controls.
+ * FiLUpscaleTileCalc — tile sizing and in-place diffusion controls.
+ * Clean, symmetrical tabbed layout without clutter or tall vertical sprawl.
  */
 import { computed } from "vue";
 import { FilNumberInput, FilSlider, FilSegmented, FilSelect, FilToggle } from "@/components/widgets";
@@ -14,8 +14,7 @@ import type { FilNodeState } from "@/nodes2/filState";
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
 
-// Shared by FiLUpscaleTileCalc and FiLUpscaleSimple — both expose the same
-// three widget names, so one list covers the panel either node mounts it as.
+// Shared by FiLUpscaleTileCalc and FiLUpscaleSimple
 const { setFieldEl, isLinked } = useWidgetSockets(props.state, UPSCALE_SOCKET_INPUTS);
 const linkedTip = (name: string, own: string) =>
   isLinked(name) ? t("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : own;
@@ -35,6 +34,7 @@ const MODE_LABELS: Record<string, string> = {
   ON: "🤖 VRAM Profile",
 };
 
+
 function numberField(name: string, fallback: number) {
   return computed({
     get: () => {
@@ -42,6 +42,13 @@ function numberField(name: string, fallback: number) {
       return Number.isFinite(val) ? val : fallback;
     },
     set: (v: number) => { props.state.nodeState[name] = v; },
+  });
+}
+
+function stringField(name: string, fallback: string) {
+  return computed({
+    get: () => String(props.state.nodeState[name] ?? props.state.initialValues[name] ?? fallback),
+    set: (v: string) => { props.state.nodeState[name] = v; },
   });
 }
 
@@ -59,6 +66,7 @@ function comboOptions(name: string, fallback: string[]): string[] {
   return Array.isArray(vals) && vals.length ? (vals as string[]) : fallback;
 }
 
+// Grid & Sizing fields
 const upscaleFactor = numberField("upscale_factor", 2.0);
 const tileSize = numberField("tile_size", 1024);
 const tileOverlap = numberField("tile_overlap", 64);
@@ -68,13 +76,9 @@ const autoOverlap = boolField("auto_overlap", false);
 const autoMode = boolField("auto_mode", false);
 const nonSquareTiles = boolField("non_square_tiles", false);
 const autoFixThinEdges = boolField("auto_fix_thin_edges", false);
-
-const autoProfile = computed({
-  get: () => String(props.state.nodeState.auto_profile ?? props.state.initialValues.auto_profile ?? "Balanced"),
-  set: (v: string) => { props.state.nodeState.auto_profile = v; },
-});
-
+const autoProfile = stringField("auto_profile", "Balanced");
 const profileOptions = computed(() => comboOptions("auto_profile", [...AUTO_PROFILES]));
+const modeOptions = computed(() => [...MODE_OPTIONS]);
 
 // Live calculated tile stats for display HUD
 const currentTileSize = computed(() => {
@@ -114,91 +118,91 @@ const currentOverlap = computed(() => {
       :title="linkedTip('upscale_factor', t('utc_factor', 'Upscale multiplier.'))"
       @update:model-value="(v: number) => (upscaleFactor = v)" />
 
-    <!-- Live Grid HUD -->
-    <div class="fil-up-hud" :title="t('utc_hud_tt', 'Live estimated tiling metrics for downstream sampling and assembly.')">
-      <div class="fil-up-hud-item">
-        <span class="fil-up-hud-lbl">Scale</span>
-        <span class="fil-up-hud-val">×{{ upscaleFactor.toFixed(2) }}</span>
-      </div>
-      <div class="fil-up-hud-item">
-        <span class="fil-up-hud-lbl">Tile</span>
-        <span class="fil-up-hud-val">{{ currentTileSize }}px</span>
-      </div>
-      <div class="fil-up-hud-item">
-        <span class="fil-up-hud-lbl">Overlap</span>
-        <span class="fil-up-hud-val">{{ currentOverlap }}px</span>
-      </div>
-    </div>
-
-    <!-- Mode Selector: Manual Tiles vs VRAM Auto Profile -->
-    <FilSegmented v-model="autoMode" :options="[...MODE_OPTIONS]" :option-labels="MODE_LABELS"
-      :label="t('lbl_tile_mode', '🎯 Tile mode')"
-      :title="t('utc_auto_mode', 'Pick tile size/overlap automatically from the selected VRAM profile or control manually.')" />
-
-    <!-- Mode: VRAM Auto Profile -->
-    <div v-if="autoMode === 'ON'" class="fil-up-section-box">
-      <div class="fil-up-field">
-        <label class="fil-w-label" :title="t('utc_auto_profile', 'VRAM/quality profile used when Full Auto is on.')">
-          {{ t('lbl_auto_profile', '🎚️ Auto profile') }}
-        </label>
-        <FilSelect v-model="autoProfile" :options="profileOptions" :option-labels="AUTO_PROFILE_LABELS"
-          :title="t('utc_auto_profile', 'VRAM/quality profile used when Full Auto is on.')" />
-      </div>
-    </div>
-
-    <!-- Mode: Manual Tiles (100% open, symmetrical 2-column grid) -->
-    <div v-else class="fil-up-section-box">
-      <!-- Row 1: Tile size & Overlap with auto toggle -->
-      <div class="fil-up-grid-2">
-        <div class="fil-up-field">
-          <label class="fil-w-label" :title="t('utc_tile_size', 'Base tile size.')">
-            {{ t('lbl_tile_size', '🔲 Tile size') }}
-          </label>
-          <FilNumberInput :ref="(el: unknown) => setFieldEl('tile_size', el)"
-            v-model="tileSize" :min="64" :max="2048" :step="64" :disabled="isLinked('tile_size')" />
+      <!-- Live Grid HUD -->
+      <div class="fil-up-hud" :title="t('utc_hud_tt', 'Live estimated tiling metrics for downstream sampling and assembly.')">
+        <div class="fil-up-hud-item">
+          <span class="fil-up-hud-lbl">Scale</span>
+          <span class="fil-up-hud-val">×{{ upscaleFactor.toFixed(2) }}</span>
         </div>
+        <div class="fil-up-hud-item">
+          <span class="fil-up-hud-lbl">Tile</span>
+          <span class="fil-up-hud-val">{{ currentTileSize }}px</span>
+        </div>
+        <div class="fil-up-hud-item">
+          <span class="fil-up-hud-lbl">Overlap</span>
+          <span class="fil-up-hud-val">{{ currentOverlap }}px</span>
+        </div>
+      </div>
 
+      <!-- Mode Selector: Manual Tiles vs VRAM Auto Profile -->
+      <FilSegmented v-model="autoMode" :options="modeOptions" :option-labels="MODE_LABELS"
+        :label="t('lbl_tile_mode', '🎯 Tile mode')"
+        :title="t('utc_auto_mode', 'Pick tile size/overlap automatically from the selected VRAM profile or control manually.')" />
+
+      <!-- Mode: VRAM Auto Profile -->
+      <div v-if="autoMode === 'ON'" class="fil-up-section-box">
         <div class="fil-up-field">
-          <div class="fil-up-field-head">
-            <label class="fil-w-label" :title="t('utc_overlap', 'Tile overlap.')">
-              {{ t('lbl_overlap', '🧵 Overlap') }}
+          <label class="fil-w-label" :title="t('utc_auto_profile', 'VRAM/quality profile used when Full Auto is on.')">
+            {{ t('lbl_auto_profile', '🎚️ Auto profile') }}
+          </label>
+          <FilSelect v-model="autoProfile" :options="profileOptions" :option-labels="AUTO_PROFILE_LABELS"
+            :title="t('utc_auto_profile', 'VRAM/quality profile used when Full Auto is on.')" />
+        </div>
+      </div>
+
+      <!-- Mode: Manual Tiles (100% open, symmetrical 2-column grid) -->
+      <div v-else class="fil-up-section-box">
+        <!-- Row 1: Tile size & Overlap with auto toggle -->
+        <div class="fil-up-grid-2">
+          <div class="fil-up-field">
+            <label class="fil-w-label" :title="t('utc_tile_size', 'Base tile size.')">
+              {{ t('lbl_tile_size', '🔲 Tile size') }}
             </label>
-            <FilToggle bare :model-value="autoOverlap" :label="t('lbl_auto_overlap', '🧵 Auto')"
-              :title="t('utc_auto_overlap', 'Derive overlap automatically from tile size (~12.5%) instead of the fixed value.')"
-              @update:model-value="(v) => (autoOverlap = v)" />
+            <FilNumberInput :ref="(el: unknown) => setFieldEl('tile_size', el)"
+              v-model="tileSize" :min="64" :max="2048" :step="64" :disabled="isLinked('tile_size')" />
           </div>
-          <FilNumberInput :ref="(el: unknown) => setFieldEl('tile_overlap', el)"
-            v-model="tileOverlap" :min="0" :max="512" :step="8"
-            :disabled="autoOverlap === 'ON' || isLinked('tile_overlap')" />
+
+          <div class="fil-up-field">
+            <div class="fil-up-field-head">
+              <label class="fil-w-label" :title="t('utc_overlap', 'Tile overlap.')">
+                {{ t('lbl_overlap', '🧵 Overlap') }}
+              </label>
+              <FilToggle bare :model-value="autoOverlap" :label="t('lbl_auto_overlap', '🧵 Auto')" aria-label="🧵 Auto"
+                :title="t('utc_auto_overlap', 'Derive overlap automatically from tile size (~12.5%) instead of the fixed value.')"
+                @update:model-value="(v) => (autoOverlap = v)" />
+            </div>
+            <FilNumberInput :ref="(el: unknown) => setFieldEl('tile_overlap', el)"
+              v-model="tileOverlap" :min="0" :max="512" :step="8"
+              :disabled="autoOverlap === 'ON' || isLinked('tile_overlap')" />
+          </div>
         </div>
+
+        <!-- Row 2: Manual Cols & Rows -->
+        <div class="fil-up-grid-2">
+          <div class="fil-up-field">
+            <label class="fil-w-label" :title="t('utc_manual_cols', 'Force this many tile columns. 0 = compute from tile size.')">
+              {{ t('lbl_manual_cols', '↔️ Cols (0=auto)') }}
+            </label>
+            <FilNumberInput v-model="manualTileCols" :min="0" :max="64" :step="1" />
+          </div>
+          <div class="fil-up-field">
+            <label class="fil-w-label" :title="t('utc_manual_rows', 'Force this many tile rows. 0 = compute from tile size.')">
+              {{ t('lbl_manual_rows', '↕️ Rows (0=auto)') }}
+            </label>
+            <FilNumberInput v-model="manualTileRows" :min="0" :max="64" :step="1" />
+          </div>
+        </div>
+
+        <!-- Auto-fix thin edge tiles -->
+        <FilToggle :model-value="autoFixThinEdges" :label="t('lbl_auto_fix_edges', '🩹 Auto-fix thin edges')"
+          :title="t('utc_auto_fix_edges', 'Shrink tile_size to the next standard size instead of just warning when the grid would leave a thin edge tile.')"
+          @update:model-value="(v) => (autoFixThinEdges = v)" />
       </div>
 
-      <!-- Row 2: Manual Cols & Rows -->
-      <div class="fil-up-grid-2">
-        <div class="fil-up-field">
-          <label class="fil-w-label" :title="t('utc_manual_cols', 'Force this many tile columns. 0 = compute from tile size.')">
-            {{ t('lbl_manual_cols', '↔️ Cols (0=auto)') }}
-          </label>
-          <FilNumberInput v-model="manualTileCols" :min="0" :max="64" :step="1" />
-        </div>
-        <div class="fil-up-field">
-          <label class="fil-w-label" :title="t('utc_manual_rows', 'Force this many tile rows. 0 = compute from tile size.')">
-            {{ t('lbl_manual_rows', '↕️ Rows (0=auto)') }}
-          </label>
-          <FilNumberInput v-model="manualTileRows" :min="0" :max="64" :step="1" />
-        </div>
-      </div>
-
-      <!-- Auto-fix thin edge tiles -->
-      <FilToggle :model-value="autoFixThinEdges" :label="t('lbl_auto_fix_edges', '🩹 Auto-fix thin edges')"
-        :title="t('utc_auto_fix_edges', 'Shrink tile_size to the next standard size instead of just warning when the grid would leave a thin edge tile.')"
-        @update:model-value="(v) => (autoFixThinEdges = v)" />
-    </div>
-
-    <!-- Non-square tiles toggle -->
-    <FilToggle :model-value="nonSquareTiles" :label="t('lbl_non_square', '📐 Non-square tiles')"
-      :title="t('utc_non_square', 'Allow rectangular tiles instead of forcing square ones.')"
-      @update:model-value="(v) => (nonSquareTiles = v)" />
+      <!-- Non-square tiles toggle -->
+      <FilToggle :model-value="nonSquareTiles" :label="t('lbl_non_square', '📐 Non-square tiles')"
+        :title="t('utc_non_square', 'Allow rectangular tiles instead of forcing square ones.')"
+        @update:model-value="(v) => (nonSquareTiles = v)" />
   </div>
 </template>
 
@@ -213,6 +217,10 @@ const currentOverlap = computed(() => {
   padding: var(--fil-node-pad, 8px);
   color: var(--fil-text, #fff);
   font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.fil-up-tab-bar {
+  margin-bottom: 2px;
 }
 
 /* Informative Live Grid HUD */

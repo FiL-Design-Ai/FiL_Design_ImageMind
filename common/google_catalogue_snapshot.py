@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 from .brand import BRAND
 
 logger = logging.getLogger(f"{BRAND}.GoogleCatalogue")
-_FIELDS = ("models", "vision_models", "nsfw_models", "verified_models")
+_FIELDS = ("models", "vision_models", "nsfw_models", "verified_models", "audio_models")
 
 
 def _path() -> Path:

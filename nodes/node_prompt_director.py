@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import logging
 
+from comfy.model_management import InterruptProcessingException
 from comfy_api.latest import io
 
 from ..common.base import FiLError
 from ..common.brand import BRAND, CATEGORY_LLM
-from ..common.clean_output import OutputCleanConfig, clean_output
+from ..common.clean_output import QUOTED_LITERAL, OutputCleanConfig, clean_output
 from ..common.data import DIRECTOR_CAMERA_MOTIONS, DIRECTOR_LANGUAGES, DIRECTOR_MODES
 from ..common.decensor import decensor_adult_slang
 from ..common.io_types import FilProviderConfig
@@ -27,6 +28,13 @@ from ..common.provider_runtime import safe_provider_error, unload_local_model
 
 logger = logging.getLogger(f"{BRAND}.PromptDirector")
 _model_client = ModelClient()
+_MAX_SEED = 0xFFFFFFFFFFFFFFFF
+_INVALID_SEED = "Prompt Director: seed must be an integer from 0 to 18446744073709551615."
+_PRESERVE_DETAILS = (
+    "Keep every exact quoted inscription, including its punctuation, accents, symbols and original writing system, "
+    "unless the instruction explicitly asks you to change it. "
+    "Preserve counts, relative positions and exclusions that the instruction does not change."
+)
 
 LANGUAGE_NAMES = {
     "en": "English",
@@ -83,11 +91,17 @@ def build_system_prompt(language: str, mode: str = "DiT Image (Static)", camera_
             base = f"{base}\n\nEnforced camera motion: {camera_motion}."
     else:
         base = _DIRECTOR_SYSTEM_PROMPT
-    return f"{base}\n\nLanguage rule: write the final prompt in {name}."
+    return f"{base}\n\n{_PRESERVE_DETAILS}\n\nLanguage rule: write the final prompt in {name}."
 
 
 def build_user_message(instruction: str, source_prompt: str) -> str:
     return f"Instruction:\n{instruction.strip()}\n\nOriginal prompt:\n{source_prompt.strip()}"
+
+
+def _normalize_unquoted(text: str) -> str:
+    parts = QUOTED_LITERAL.split(text)
+    parts[::2] = [decensor_adult_slang(part) for part in parts[::2]]
+    return "".join(parts)
 
 
 class FiLPromptDirector(io.ComfyNode):
@@ -117,7 +131,7 @@ class FiLPromptDirector(io.ComfyNode):
                                           "a STRING link — a link overrides the widget.")),
                 io.Combo.Input("language", options=DIRECTOR_LANGUAGES, default="en",
                                tooltip=t("pd_language", "Language of the finished prompt.")),
-                io.Int.Input("seed", default=0, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True,
+                io.Int.Input("seed", default=0, min=0, max=_MAX_SEED, control_after_generate=True,
                              tooltip=t("pd_seed", "Fixed seed reuses the cached answer (instant, no API call); "
                                        "a new seed asks the model for a fresh variant.")),
                 io.Combo.Input("mode", options=DIRECTOR_MODES, default="DiT Image (Static)",
@@ -139,6 +153,8 @@ class FiLPromptDirector(io.ComfyNode):
     def validate_inputs(cls, config=None, instruction: str = "", source_prompt: str = "",
                         language: str = "en", seed: int = 0, mode: str = "DiT Image (Static)",
                         camera_motion: str = "Auto / Freeform"):
+        if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed <= _MAX_SEED:
+            return _INVALID_SEED
         if config is None:
             return True
         if not isinstance(config, dict):
@@ -158,15 +174,17 @@ class FiLPromptDirector(io.ComfyNode):
                 language: str = "en", seed: int = 0, mode: str = "DiT Image (Static)",
                 camera_motion: str = "Auto / Freeform") -> io.NodeOutput:
         if not isinstance(config, dict):
-            return io.NodeOutput("Ошибка: подключи config из 🔌 Provider Loader.")
+            raise ValueError(t("pd_error_config", "Prompt Director: connect a Provider Loader to config."))
         provider = config.get("provider", "ollama")
         model = normalize_model_name(config.get("model", ""))
         if not model or not is_valid_model_name(model):
-            return io.NodeOutput("Ошибка: в Provider Loader не выбрана действующая модель.")
+            raise ValueError(t("pd_error_model", "Prompt Director: select a valid model in Provider Loader."))
         if not instruction.strip():
-            return io.NodeOutput("Ошибка: напиши в поле instruction, что сделать с промптом.")
+            raise ValueError(t("pd_error_instruction", "Prompt Director: instruction is empty."))
         if not source_prompt.strip():
-            return io.NodeOutput("Ошибка: вставь исходный промпт в source_prompt или подключи его линком.")
+            raise ValueError(t("pd_error_source", "Prompt Director: source_prompt is empty."))
+        if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed <= _MAX_SEED:
+            raise ValueError(_INVALID_SEED)
 
         # Provider Loader owns temperature/max_tokens/rate_limit_ms — same
         # convention as Optic Scanner (0 max_tokens = no explicit limit).
@@ -181,8 +199,8 @@ class FiLPromptDirector(io.ComfyNode):
         rate_limit_ms = config.get("rate_limit_ms", 100)
 
         system_prompt = build_system_prompt(language, mode=mode, camera_motion=camera_motion)
-        clean_instruction = decensor_adult_slang(instruction)
-        clean_source = decensor_adult_slang(source_prompt)
+        clean_instruction = _normalize_unquoted(instruction)
+        clean_source = _normalize_unquoted(source_prompt)
         user_message = build_user_message(clean_instruction, clean_source)
         timeout = int(config.get("timeout", 10))
 
@@ -198,28 +216,26 @@ class FiLPromptDirector(io.ComfyNode):
                 timeout=timeout,
                 rate_limit_ms=rate_limit_ms,
             )
+        except InterruptProcessingException:
+            raise
         except FiLError as exc:
             clean_msg = sanitize_sensitive_data(exc.message)
             logger.warning("[PromptDirector] provider error: %s", clean_msg)
-            return io.NodeOutput(f"Ошибка: {clean_msg}")
+            raise RuntimeError(f"Prompt Director: {clean_msg}") from None
         except Exception as exc:
             message = safe_provider_error(exc)
             logger.warning("[PromptDirector] call failed: %s", message)
-            return io.NodeOutput(f"Ошибка: {message}")
-
-        # Provider Loader's unload switch: the LLM has answered, so a local
-        # model can leave memory before image generation claims the VRAM.
-        if bool(config.get("unload_llm", False)):
-            unload_local_model(provider, model)
+            raise RuntimeError(f"Prompt Director: {message}") from None
+        finally:
+            if bool(config.get("unload_llm", False)):
+                unload_local_model(provider, model)
 
         raw = (raw_result or "").strip()
         if not raw:
-            return io.NodeOutput("⚠️ Ошибка: модель вернула пустой ответ. Попробуй другую модель или измени запрос.")
+            raise RuntimeError(t("pd_error_empty_answer", "Prompt Director: the model returned an empty answer."))
 
-        # The default cleaner keeps ASCII + Cyrillic only; zh output opts out
-        # of that pass or every ideograph gets deleted.
-        cleaned = clean_output(raw, OutputCleanConfig(strip_non_latin=language != "zh"))
+        cleaned = clean_output(raw, OutputCleanConfig(strip_non_latin=False, preserve_literal_text=True))
         if not cleaned.strip():
-            return io.NodeOutput("⚠️ Ошибка: модель вернула только служебный текст. Попробуй ещё раз.")
+            raise RuntimeError(t("pd_error_no_prompt", "Prompt Director: the model returned no usable prompt."))
 
         return io.NodeOutput(cleaned.strip())

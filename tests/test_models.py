@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 import time
+from http.client import RemoteDisconnected
 
 import pytest
+import requests
 
 from FiL_Design_ImageMind.common.base import InferenceError
 from FiL_Design_ImageMind.common.models import GoogleStrategy, ModelClient, OllamaStrategy, OpenAIStrategy
@@ -408,6 +411,90 @@ def test_lmstudio_generate_posts_to_the_v1_chat_endpoint(monkeypatch):
     assert seen["url"] == "http://127.0.0.1:1234/v1/chat/completions"
 
 
+def test_gemini_single_attempt_does_not_retry_a_truncated_answer(monkeypatch):
+    from FiL_Design_ImageMind.common import models as models_module
+
+    client = ModelClient()
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "{"}]}}]}
+
+    def fake_post(_url, **kwargs):
+        calls.append(kwargs)
+        return Response()
+
+    monkeypatch.setattr(client.http_client, "post", fake_post)
+    monkeypatch.setattr(models_module, "get_api_key", lambda _provider: "fixture")
+    monkeypatch.setattr(client.rate_limiter, "wait_if_needed", lambda *args: None)
+
+    with pytest.raises(models_module.TruncatedAnswerError):
+        client.generate(provider="google", model="gemini-3.5-flash-lite", max_tokens=100, single_attempt=True)
+
+    assert len(calls) == 1
+    assert calls[0]["max_retries"] == 0
+    assert calls[0]["allow_redirects"] is False
+
+
+def test_gemini_fresh_read_retries_a_disconnect_with_the_same_payload(monkeypatch):
+    from FiL_Design_ImageMind.common import models as models_module
+
+    client = ModelClient()
+    payloads = []
+
+    def fake_send(_method, _url, **kwargs):
+        payloads.append(kwargs["json"])
+        assert kwargs["allow_redirects"] is False
+        if len(payloads) == 1:
+            raise requests.exceptions.ConnectionError(RemoteDisconnected())
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b'{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{}"}]}}]}'
+        return response
+
+    monkeypatch.setattr(client.http_client._session, "request", fake_send)
+    monkeypatch.setattr(models_module, "get_api_key", lambda _provider: "fixture")
+    monkeypatch.setattr(client.rate_limiter, "wait_if_needed", lambda *args: None)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(client._cache, "get", lambda *args, **kwargs: pytest.fail("Fresh read used cached text"))
+
+    result = client.generate(provider="google", model="gemini-3.1-flash-lite", response_format="json", seed=3,
+                             single_attempt=True, transport_retries=2, retry_rate_limits=False)
+    assert result == "{}"
+    assert len(payloads) == 2 and payloads[0] == payloads[1]
+
+
+@pytest.mark.parametrize("single_attempt", [False, True])
+def test_gemini_can_skip_429_retries_while_retaining_other_retries(monkeypatch, single_attempt):
+    from FiL_Design_ImageMind.common import models as models_module
+
+    client = ModelClient()
+    attempts = []
+
+    def fake_send(*_args, **_kwargs):
+        from requests import Response
+
+        response = Response()
+        response.status_code = (503, 429)[len(attempts)]
+        attempts.append(response.status_code)
+        return response
+
+    monkeypatch.setattr(client.http_client._session, "request", fake_send)
+    monkeypatch.setattr(models_module, "get_api_key", lambda _provider: "fixture")
+    monkeypatch.setattr(client.rate_limiter, "wait_if_needed", lambda *args: None)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+
+    with pytest.raises(InferenceError):
+        client.generate(provider="google", model="gemini-3.5-flash-lite", retry_rate_limits=False,
+                        single_attempt=single_attempt, transport_retries=2 if single_attempt else 0)
+
+    assert attempts == [503, 429]
+
+
 def test_huggingface_generate_posts_to_v1_chat_endpoint(monkeypatch):
     from FiL_Design_ImageMind.common import models as models_module
 
@@ -441,3 +528,91 @@ def test_huggingface_generate_posts_to_v1_chat_endpoint(monkeypatch):
     assert seen["url"] == "https://router.huggingface.co/v1/chat/completions"
     assert seen["headers"].get("Authorization") == "Bearer hf_test_token"
 
+
+def test_google_interactions_keeps_the_selected_model_and_joins_text_chunks(monkeypatch):
+    client = ModelClient()
+    original_get = client.config.get
+    monkeypatch.setattr(client.config, "get", lambda key, default=None:
+                        None if key == "network.proxy.google_interactions_http2" else original_get(key, default))
+    monkeypatch.setattr("FiL_Design_ImageMind.common.models.get_provider_base_url",
+                        lambda provider: "https://generativelanguage.googleapis.com/v1beta")
+    monkeypatch.setattr("FiL_Design_ImageMind.common.models.get_api_key", lambda provider: "test-key")
+    sent = []
+
+    class Response:
+        status_code = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self, **kwargs):
+            for event in (
+                {"event_type": "step.delta", "delta": {"type": "thought_summary", "text": "skip"}},
+                {"event_type": "step.delta", "delta": {"type": "text", "text": "Red "}},
+                {"event_type": "step.delta", "delta": {"type": "text", "text": "cup."}},
+                {"event_type": "interaction.completed", "interaction": {"status": "completed"}},
+            ):
+                yield b"data: " + json.dumps(event).encode()
+
+    def post(url, **kwargs):
+        sent.append((url, kwargs))
+        return Response()
+
+    monkeypatch.setattr(client.http_client, "post", post)
+    result = client.generate("google", "gemini-3.5-flash-lite", user_prompt="Describe this.",
+                             images=["image-data"], seed=21, max_tokens=1024,
+                             google_interactions=True)
+
+    assert result == "Red cup."
+    assert result.model == "gemini-3.5-flash-lite"
+    assert len(sent) == 1
+    url, kwargs = sent[0]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/interactions"
+    assert kwargs["stream"]
+    assert kwargs["json"]["store"] is False
+    assert kwargs["json"]["generation_config"]["seed"] == 21
+    assert kwargs["json"]["input"][0]["data"] == "image-data"
+
+
+def test_google_interactions_rejects_a_stream_without_completion():
+    class Response:
+        def iter_lines(self, **kwargs):
+            yield b'data: {"event_type":"step.delta","delta":{"type":"text","text":"partial"}}'
+
+    with pytest.raises(InferenceError, match="до завершения"):
+        _strategy(GoogleStrategy).parse_interactions_stream(Response().iter_lines())
+
+
+def test_google_interactions_accepts_text_lines_from_http2():
+    lines = [
+        'data: {"event_type":"step.delta","delta":{"type":"text","text":"A red cup."}}',
+        'data: {"event_type":"interaction.completed","interaction":{"status":"completed"}}',
+    ]
+    assert _strategy(GoogleStrategy).parse_interactions_stream(lines) == "A red cup."
+
+
+def test_google_interactions_retries_transient_stream_error_with_same_request(monkeypatch):
+    from FiL_Design_ImageMind.common.models import TransientGeminiStreamError
+
+    client = ModelClient()
+    monkeypatch.setattr(client.config, "get", lambda *args: "http://127.0.0.1:10809")
+    monkeypatch.setattr("FiL_Design_ImageMind.common.models.time.sleep", lambda _: None)
+    calls = []
+
+    def request(_strategy, url, payload, proxy):
+        calls.append((url, payload["json"], proxy))
+        if len(calls) == 1:
+            raise TransientGeminiStreamError("service_unavailable")
+        return "A red cup."
+
+    monkeypatch.setattr(client, "_request_google_interactions_http2", request)
+    payload = {"json": {"model": "gemini-3.5-flash-lite"}, "timeout": (12, 60)}
+    assert client._request_google_interactions(_strategy(GoogleStrategy), "url", payload) == "A red cup."
+    assert calls == [("url", payload["json"], "http://127.0.0.1:10809")] * 2

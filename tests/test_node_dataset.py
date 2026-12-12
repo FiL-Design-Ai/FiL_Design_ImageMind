@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 import torch
@@ -10,6 +11,7 @@ import torch
 from executor_harness import as_the_executor_calls_it
 
 from FiL_Design_ImageMind.common.dataset import writer
+from FiL_Design_ImageMind.common import localization
 from FiL_Design_ImageMind.nodes import node_dataset
 from FiL_Design_ImageMind.nodes.node_dataset import FiLDatasetForge
 
@@ -57,8 +59,8 @@ def local_root(monkeypatch, tmp_path):
 def _stack(sizes):
     """IMAGE batch is (B, H, W, C) — one frame per (width, height) pair.
 
-    All sizes must match: ComfyUI cannot batch differently-shaped frames, which
-    is exactly why mixed aspects reach this node one execution at a time.
+    All sizes within one tensor must match. A folder loader returns a list
+    of these tensors, which may have different shapes.
     """
     return torch.cat(
         [torch.rand((1, height, width, 3), dtype=torch.float32) for width, height in sizes],
@@ -89,32 +91,75 @@ def test_writes_bucketed_pairs_toml_and_manifest(local_root, stub_client):
     assert "test_ds" in report
 
 
-def test_mixed_aspects_land_in_different_buckets(local_root, stub_client):
-    stub_client()
-    written_sizes = []
-    for size in [(1024, 1024), (1920, 1080), (1080, 1920)]:
-        _, _, _, manifest = _execute(
-            image=_stack([size]), config=CONFIG, dataset_name="mixed",
-            base_resolution="512", trigger_word="ohwx",
-        )
-        written_sizes.append(tuple(manifest["items"][-1]["bucket"]))
+def test_folder_images_are_written_once_with_their_own_caption_and_size(local_root):
+    images = [_stack([size]) for size in [(640, 640), (960, 540), (540, 960)]]
+    _, _, _, manifest = _execute(
+        image=images, captions=["square", "wide", "tall"], dataset_name=["mixed"],
+        base_resolution=["512"], layout=["flat"], write_mode=["overwrite"],
+    )
+    written_sizes = [tuple(item["bucket"]) for item in manifest["items"]]
 
+    assert manifest["image_count"] == 3
     assert written_sizes[0][0] == written_sizes[0][1]
     assert written_sizes[1][0] > written_sizes[1][1]
     assert written_sizes[2] == (written_sizes[1][1], written_sizes[1][0])
+    assert [(local_root / "mixed" / f"{index:05}.txt").read_text() for index in range(1, 4)] == [
+        "square", "wide", "tall",
+    ]
 
 
-def test_dry_run_reports_the_plan_without_writing_anything(local_root, stub_client):
-    stub_client()
+@pytest.mark.parametrize("config", [None, CONFIG, {"model": "(no models)"}])
+def test_dry_run_reports_the_plan_without_writing_or_using_the_provider(local_root, stub_client, config):
+    client = stub_client()
     _, report, _, manifest = _execute(
-        image=_stack([(768, 768)] * 2), config=CONFIG, dataset_name="planned",
+        image=_stack([(768, 768)] * 2), config=config, dataset_name="planned",
         base_resolution="512", dry_run=True,
     )
 
     assert not (local_root / "planned").exists()
     assert manifest["dry_run"] is True
     assert manifest["image_count"] == 2
-    assert "DRY RUN" in report
+    assert manifest["caption_source"] == "auto_pending"
+    assert client.calls == []
+    assert localization.t("ds_report_check") in report
+
+
+@pytest.mark.parametrize("layout", ["flat", "kohya"])
+@pytest.mark.parametrize("phase", ["staging", "publication", "cancel"])
+def test_failed_overwrite_preserves_the_previous_dataset(local_root, monkeypatch, layout, phase):
+    options = dict(dataset_name="keep", base_resolution="512", layout=layout, write_mode="overwrite")
+    _execute(image=_stack([(128, 128)] * 2), captions="original", **options)
+    target = local_root / "keep"
+    (target / "notes.txt").write_text("keep this")
+    before = {p.relative_to(target): p.read_bytes() for p in target.rglob("*") if p.is_file()}
+
+    if phase == "staging":
+        def fail_sidecars(*args, **kwargs):
+            raise OSError("failed to prepare sidecars")
+
+        monkeypatch.setattr(writer, "write_sidecars", fail_sidecars)
+    elif phase == "publication":
+        replace = Path.replace
+
+        def fail_install(source, destination):
+            if "new" in source.relative_to(local_root).parts and source.name == "manifest.json":
+                raise OSError("failed to publish manifest")
+            return replace(source, destination)
+
+        monkeypatch.setattr(Path, "replace", fail_install)
+    else:
+        write_sidecars = writer.write_sidecars
+
+        def cancel_after_staging(*args, **kwargs):
+            write_sidecars(*args, **kwargs)
+            raise KeyboardInterrupt("cancelled")
+
+        monkeypatch.setattr(writer, "write_sidecars", cancel_after_staging)
+
+    with pytest.raises(KeyboardInterrupt if phase == "cancel" else OSError):
+        _execute(image=_stack([(128, 128)]), captions="replacement", **options)
+    assert {p.relative_to(target): p.read_bytes() for p in target.rglob("*") if p.is_file()} == before
+    assert not list(local_root.glob(".fil-dataset-*"))
 
 
 def test_manual_captions_skip_the_llm_entirely(local_root, stub_client):
@@ -128,6 +173,25 @@ def test_manual_captions_skip_the_llm_entirely(local_root, stub_client):
     assert client.calls == []
     assert manifest["caption_source"] == "manual"
     assert (local_root / "manual_ds" / "00002.txt").read_text(encoding="utf-8") == "ohwx, second shot"
+
+
+def test_check_does_not_evaluate_lazy_caption_inputs(local_root):
+    unavailable = (None,)
+    assert FiLDatasetForge.check_lazy_status(
+        config=unavailable, captions=unavailable, dry_run=[True], caption_source=["manual"],
+    ) == []
+    assert FiLDatasetForge.check_lazy_status(
+        config=unavailable, captions=unavailable, caption_source=["manual"],
+    ) == ["captions"]
+    assert FiLDatasetForge.check_lazy_status(
+        config=unavailable, captions=unavailable, caption_source=["auto"],
+    ) == ["config"]
+    _, report, _, manifest = _execute(
+        image=_stack([(128, 128)]), captions=unavailable, caption_source=["manual"], dry_run=[True],
+    )
+    assert manifest["captions_deferred"] is True
+    assert localization.t("dsf_missing_captions").format(count=1) not in report
+    assert not list(local_root.iterdir())
 
 
 def test_caption_mode_none_needs_no_provider_at_all(local_root):
@@ -159,7 +223,7 @@ def test_append_manifest_describes_the_whole_dataset_not_just_the_last_batch(loc
 
     assert manifest["image_count"] == 3
     assert [item["file"] for item in manifest["items"]] == ["00001.png", "00002.png", "00003.png"]
-    assert "всего в датасете: 3" in report
+    assert localization.t("ds_report_total").format(added=1, total=3) in report
 
     written = json.loads((local_root / "cumulative" / "manifest.json").read_text(encoding="utf-8"))
     assert written["image_count"] == 3
@@ -187,7 +251,7 @@ def test_overwrite_restarts_numbering_and_clears_old_pairs(local_root, stub_clie
 
     assert sorted(p.name for p in (local_root / "reset").glob("*.png")) == ["00001.png"]
     assert len(manifest["removed_files"]) == 6
-    assert "Удалено" in report
+    assert localization.t("ds_report_replaced").format(count=6) in report
 
 
 def test_upscaled_frames_are_flagged_not_silently_accepted(local_root, stub_client):
@@ -259,7 +323,7 @@ def test_captioning_without_a_provider_explains_the_three_ways_out(local_root):
     )
 
     assert manifest["error_code"] == "NO_CONFIG"
-    assert "captions" in report and "none" in report
+    assert localization.t("ds_error_no_provider") in report
     assert not (local_root / "no_cfg").exists()
 
 
@@ -270,7 +334,7 @@ def test_non_vision_model_is_rejected_before_any_file_is_written(local_root):
     )
 
     assert manifest["error_code"] == "VISION_NOT_AVAILABLE"
-    assert "не поддерживает" in report
+    assert localization.t("ds_error_no_vision").format(model="plain-text-model") in report
     assert not (local_root / "no_vision").exists()
 
 
@@ -280,13 +344,65 @@ def test_placeholder_model_is_rejected_by_validate_inputs():
     assert FiLDatasetForge.validate_inputs(config=None) is True
 
 
-def test_fingerprint_changes_with_pixels_and_with_widgets():
-    image = _stack([(64, 64)])
-    base = FiLDatasetForge.fingerprint_inputs(image=image, config=CONFIG, dataset_name="a")
+@pytest.mark.parametrize(
+    ("panel_language", "tooltip", "check_text", "error_text"),
+    [
+        ("Русский", "Имя папки датасета", "Пробный запуск", "Для автоподписей подключи Provider Loader"),
+        ("English", "Dataset folder name", "DRY RUN", "Connect Provider Loader for automatic captions"),
+    ],
+)
+def test_forge_uses_saved_panel_language_for_tooltip_report_and_error(
+    local_root, monkeypatch, panel_language, tooltip, check_text, error_text,
+):
+    settings = local_root / "settings.json"
+    settings.write_text(json.dumps({localization._SETTING_KEY: panel_language}), encoding="utf-8")
+    manager = localization.get_localization_manager()
+    monkeypatch.setattr(localization, "_settings_file_path", lambda: settings)
+    monkeypatch.setattr(manager, "_settings_cache", {})
+    monkeypatch.setattr(manager, "current_lang", "en")
 
-    assert base == FiLDatasetForge.fingerprint_inputs(image=image.clone(), config=CONFIG, dataset_name="a")
-    assert base != FiLDatasetForge.fingerprint_inputs(image=image, config=CONFIG, dataset_name="b")
-    assert base != FiLDatasetForge.fingerprint_inputs(image=torch.rand((1, 64, 64, 3)), config=CONFIG, dataset_name="a")
+    name = next(spec for spec in FiLDatasetForge.define_schema().inputs if spec.id == "dataset_name")
+    assert tooltip in name.tooltip
+    image = _stack([(64, 64)])
+    _, checked, _, manifest = _execute(image=image, dry_run=True)
+    _, failed, _, error = _execute(image=image, caption_source="auto")
+    assert check_text in checked
+    assert manifest["caption_source"] == "auto_pending"
+    assert error_text in failed
+    assert error["error_code"] == "NO_CONFIG"
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_forge_always_rechecks_destination_and_executes_writes(dry_run):
+    fingerprint = FiLDatasetForge.fingerprint_inputs(dry_run=[dry_run])
+    assert fingerprint != fingerprint  # NaN tells ComfyUI to run the node even on identical inputs.
+
+
+@pytest.mark.parametrize(("change", "code"), [
+    ({"layout": "flat"}, "DATASET_FOLDER_CONFLICT"),
+    ({"repeats": 7}, "DATASET_FOLDER_CONFLICT"),
+    ({"caption_extension": ".caption"}, "CAPTION_EXTENSION_CONFLICT"),
+])
+def test_check_refuses_to_orphan_existing_images_or_captions(local_root, change, code):
+    options = dict(dataset_name="keep", image=_stack([(64, 64)]), captions="original", base_resolution="512")
+    _, _, _, original = _execute(**options)
+    assert original["image_count"] == 1
+    before = {path: path.read_bytes() for path in local_root.rglob("*") if path.is_file()}
+
+    for dry_run in [True, False]:
+        _, _, destination, error = _execute(**(options | change), dry_run=dry_run)
+        assert not destination
+        assert error["error_code"] == code
+        assert {path: path.read_bytes() for path in local_root.rglob("*") if path.is_file()} == before
+
+
+def test_manual_empty_description_keeps_its_position_and_is_reported_with_a_trigger(local_root):
+    _, report, _, manifest = _execute(
+        image=_stack([(64, 64)] * 3), captions="first\n---\n\n---\nlast",
+        trigger_word="test", layout="flat", caption_source="manual", base_resolution="512",
+    )
+    assert [entry["caption"] for entry in manifest["items"]] == ["test, first", "test", "test, last"]
+    assert localization.t("dsf_missing_captions").format(count=1) in report
 
 
 def test_hostile_dataset_name_cannot_escape_the_datasets_root(local_root, stub_client):

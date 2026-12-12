@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
 from FiL_Design_ImageMind.common import sampling
 from FiL_Design_ImageMind.nodes.node_ksampler import FiLKSampler
 
@@ -8,10 +12,10 @@ def _inputs_by_id(schema):
     return {getattr(i, "id", None): i for i in schema.inputs}
 
 
-def test_output_contract_is_stable_six_values():
+def test_denoised_output_is_appended_to_the_original_six_outputs():
     schema = FiLKSampler.GET_SCHEMA()
     assert [o.display_name for o in schema.outputs] == [
-        "model", "positive", "negative", "latent", "vae", "image",
+        "model", "positive", "negative", "latent", "vae", "image", "denoised_output",
     ]
 
 
@@ -21,7 +25,9 @@ def test_exposes_full_sampler_and_scheduler_lists():
     # Should mirror comfy's full built-in lists, not a hardcoded subset.
     import comfy.samplers
 
-    assert inputs["sampler_name"].options == list(comfy.samplers.KSampler.SAMPLERS)
+    options = inputs["sampler_name"].options
+    assert options.count("linear/euler") == 1
+    assert [s for s in options if s != "linear/euler"] == list(comfy.samplers.KSampler.SAMPLERS)
     assert inputs["scheduler"].options == list(comfy.samplers.KSampler.SCHEDULERS)
     assert len(inputs["sampler_name"].options) > 5
     assert len(inputs["scheduler"].options) > 3
@@ -38,10 +44,130 @@ def test_vae_and_script_are_optional():
     assert inputs["script"].optional is True
 
 
-def test_no_advanced_sampling_sockets():
+def test_external_inputs_are_optional_and_match_sampler_custom_advanced():
+    from comfy_extras.nodes_custom_sampler import SamplerCustomAdvanced
+
     inputs = _inputs_by_id(FiLKSampler.GET_SCHEMA())
-    for name in ("sampler", "sigmas", "noise"):
-        assert name not in inputs, f"unexpected socket input {name}"
+    native = _inputs_by_id(SamplerCustomAdvanced.GET_SCHEMA())
+    for name in ("sampler", "sigmas", "noise", "guider", "latent_image"):
+        field = inputs["latent" if name == "latent_image" else name]
+        assert field.optional is True
+        assert type(field) is type(native[name])
+
+
+def test_full_external_chain_matches_native_sampler_outputs(monkeypatch):
+    import torch
+    from comfy.samplers import sampler_object
+    from comfy_extras.nodes_custom_sampler import Noise_RandomNoise, SamplerCustomAdvanced
+
+    model = SimpleNamespace(model=SimpleNamespace(process_latent_out=lambda x0: x0 * 2))
+    sigmas = torch.tensor([2.0, 0.8, 0.3])
+    sampler = sampler_object("euler")
+    noise = Noise_RandomNoise(123)
+    mask = torch.ones(1, 4, 4)
+    latent = {"samples": torch.ones(1, 4, 4, 4), "noise_mask": mask, "batch_index": [2]}
+
+    def sample(noise_tensor, latent_image, sampler_input, sigmas_input, *, denoise_mask, callback, seed, **kwargs):
+        assert sampler_input is sampler
+        assert torch.equal(sigmas_input, sigmas)
+        assert denoise_mask is mask
+        assert seed == 123
+
+        def capture(payload):
+            callback(payload["i"], payload["denoised"], payload["x"], len(sigmas_input) - 1)
+
+        return sampler_input.sampler_function(
+            lambda x, sigma, **extra: x * 0.25, noise_tensor + latent_image,
+            sigmas_input, callback=capture, disable=True,
+        )
+
+    guider = SimpleNamespace(model_patcher=model, sample=sample)
+    monkeypatch.setattr("comfy.sample.fix_empty_latent_channels", lambda model, latent, *args: latent)
+
+    def preview_callback(preview_model, steps, x0_output):
+        assert preview_model is model
+        assert steps == 2
+
+        def capture(step, x0, x, total_steps):
+            x0_output["x0"] = x0
+
+        return capture
+
+    monkeypatch.setattr("latent_preview.prepare_callback", preview_callback)
+    expected = SamplerCustomAdvanced.execute(noise, guider, sampler, sigmas, latent)
+    actual = FiLKSampler.execute(
+        seed=456, steps=20, cfg=9.0, latent=latent,
+        noise=noise, guider=guider, sampler=sampler, sigmas=sigmas, vae_decode="false",
+    )
+    assert actual[0] is model
+    assert torch.equal(actual[3]["samples"], expected[0]["samples"])
+    assert torch.equal(actual[6]["samples"], expected[1]["samples"])
+    assert not torch.equal(actual[3]["samples"], actual[6]["samples"])
+    assert actual[3]["noise_mask"] is actual[6]["noise_mask"] is mask
+
+
+def test_external_sigmas_use_the_local_sampler_and_are_protected_from_mutation(monkeypatch):
+    import torch
+    import comfy.samplers
+
+    model = SimpleNamespace(load_device="cpu", model_options={})
+    latent = {"samples": torch.zeros(1, 4, 4, 4)}
+    sigmas = torch.tensor([1.0, 0.4])
+    stock_sampler = comfy.samplers.sampler_object("euler")
+
+    def sample(model_arg, noise, positive, negative, cfg, device, sampler, schedule, **kwargs):
+        assert (model_arg, positive, negative, cfg, device) == (model, "P", "N", 2.0, "cpu")
+        assert sampler.sampler_function is stock_sampler.sampler_function
+        assert schedule is not sigmas
+        assert torch.equal(schedule, sigmas)
+        assert kwargs["seed"] == 42
+        schedule[-1] = 0.001
+        return noise
+
+    monkeypatch.setattr("comfy.sample.fix_empty_latent_channels", lambda model, latent, *args: latent)
+    monkeypatch.setattr("comfy.samplers.sample", sample)
+    monkeypatch.setattr("latent_preview.prepare_callback", lambda *args: None)
+    actual = FiLKSampler.execute(model, 42, 20, 2.0, "euler", "normal", "P", "N", latent, sigmas=sigmas)
+    expected_noise = comfy.sample.prepare_noise(latent["samples"], 42)
+    assert torch.equal(actual[3]["samples"], expected_noise)
+    assert actual[6] is actual[3]
+    assert torch.equal(sigmas, torch.tensor([1.0, 0.4]))
+
+
+def test_external_sigmas_with_leftover_noise_cannot_feed_hiresfix():
+    import torch
+
+    with pytest.raises(ValueError, match="HighRes Fix needs a base schedule that ends at zero"):
+        FiLKSampler.execute(
+            model="MODEL", positive="P", negative="N", latent={"samples": "L"},
+            sigmas=torch.tensor([1.0, 0.4]), script={"hiresfix": {}},
+        )
+
+
+@pytest.mark.parametrize("final_sigma,expected", [(0.4, 1.0), (0.0, 2.0)])
+def test_partial_schedule_decodes_clean_prediction_without_changing_latent(monkeypatch, final_sigma, expected):
+    import torch
+
+    def sample(*args, x0_output, **kwargs):
+        x0_output["x0"] = torch.tensor(1.0)
+        return {"samples": torch.tensor(2.0)}
+
+    monkeypatch.setattr(sampling, "sample_unified", sample)
+    monkeypatch.setattr(sampling, "_decode", lambda vae, latent, tiled: latent["samples"])
+    monkeypatch.setattr("FiL_Design_ImageMind.nodes.node_ksampler._preview_saver", None)
+    model = SimpleNamespace(model=SimpleNamespace(process_latent_out=lambda x: x))
+    out = FiLKSampler.execute(model=model, positive="P", negative="N", vae="V", latent={"samples": "input"},
+                             sigmas=torch.tensor([1.0, final_sigma]))
+    assert out[3]["samples"] == 2.0
+    assert out[5] == expected
+
+
+def test_external_guider_can_run_pixel_only_hires_without_conditioning(monkeypatch):
+    monkeypatch.setattr(sampling, "sample_unified", lambda *args, **kw: {"samples": "base"})
+    monkeypatch.setattr(sampling, "apply_hiresfix", lambda *args, **kw: ({"samples": "upscaled"}, []))
+    out = FiLKSampler.execute(guider=SimpleNamespace(sample=lambda: None, model_patcher=object()),
+                             latent={"samples": "source"}, script={"hiresfix": {"upscale_type": "pixel"}})
+    assert out[3]["samples"] == "upscaled"
 
 
 def test_ksampler_passes_tiled_to_hiresfix(monkeypatch):

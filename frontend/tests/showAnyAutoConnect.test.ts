@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { showAnyNode } from "@/nodes2/nodes/show_any";
-import type { LGraphNode } from "@/types/comfy";
+import { installShowAnyEarlyResults, rememberShowAnyPrompt, restoreShowAnyOutputs, showAnyNode } from "@/nodes2/nodes/show_any";
+import type { ComfyApp, LGraphNode } from "@/types/comfy";
 
 vi.mock("@/nodes2/domWidgetHost", () => ({
   addFilDomWidget: (_node: unknown, _name: unknown, _comp: unknown, opts?: { state?: unknown }) => ({
@@ -209,6 +209,58 @@ describe("show_any.ts — dynamic type resolution & slot renaming", () => {
     expect(node.outputs![0].name).toBe("MODEL");
     expect(node.outputs![0].label).toBe("MODEL");
     expect(node.outputs![0].color_on).toBe("#B39DDB");
+  });
+
+  it("keeps executed text out of the workflow's manual text widget", () => {
+    const { node, proto } = createMockShowAnyNode();
+    const state = node._filShowAnyState as { nodeState: Record<string, unknown>; ui: Record<string, unknown> };
+    state.nodeState.text = "manual fallback";
+
+    (proto.onExecuted as (this: unknown, msg: unknown) => void).call(node, {
+      data_type: ["STRING"],
+      text: ["linked result"],
+    });
+
+    expect(state.ui.text).toBe("linked result");
+    expect(state.nodeState.text).toBe("manual fallback");
+    expect(node.widgets?.[0].value).toBe("manual fallback");
+  });
+
+  it("restores the host's workflow output without overwriting the manual value", () => {
+    const { node } = createMockShowAnyNode();
+    const state = node._filShowAnyState as { nodeState: Record<string, unknown>; ui: Record<string, unknown> };
+    state.nodeState.text = "manual fallback";
+    const owningGraph = { getNodeById: (id: string | number) => id === "1" ? node : null };
+
+    restoreShowAnyOutputs(owningGraph, { "1": { data_type: ["STRING"], text: ["late result"] } });
+
+    expect(state.ui.text).toBe("late result");
+    expect(state.nodeState.text).toBe("manual fallback");
+  });
+
+  it("applies a result that arrived before acknowledgement only to its submitting node", async () => {
+    const { node: source } = createMockShowAnyNode();
+    const { node: other } = createMockShowAnyNode();
+    source.id = other.id = 1;
+    source.graph.getNodeById = vi.fn(() => source);
+    other.graph.getNodeById = vi.fn(() => other);
+    const prompt = { output: { "1": { class_type: "FiLShowAny" } } };
+    rememberShowAnyPrompt(prompt, source.graph);
+    const api = Object.assign(new EventTarget(), {
+      queuePrompt: (_number: number, _prompt: unknown) => Promise.resolve({ prompt_id: "owned" }),
+    });
+    installShowAnyEarlyResults({ api, graph: other.graph } as unknown as ComfyApp);
+    const queued = api.queuePrompt(0, prompt);
+    const executed = (id: string, text: string) => new CustomEvent("executed", {
+      detail: { prompt_id: id, node: "1", output: { text: [text], data_type: ["STRING"] } },
+    });
+    api.dispatchEvent(executed("foreign", "ignore"));
+    api.dispatchEvent(executed("owned", "fast result"));
+    await queued;
+
+    expect(source._filShowAnyState).toMatchObject({ ui: { text: "fast result" } });
+    expect(other._filShowAnyState).toMatchObject({ ui: {} });
+    expect((other._filShowAnyState as { ui: Record<string, unknown> }).ui.text).toBeUndefined();
   });
 });
 

@@ -50,6 +50,8 @@ export function hideWidget(w: ComfyLikeWidget | undefined): ComfyLikeWidget | un
   // fresh object here would quietly detach a widget from its own value list.
   if (!w.options) w.options = {};
   w.options.hidden = true;
+  const name = w.name?.toLowerCase().replaceAll(" ", "_");
+  if (name && name !== "control_after_generate") w.pixSweepable = true;
   return w;
 }
 

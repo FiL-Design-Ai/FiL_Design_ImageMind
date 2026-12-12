@@ -2,9 +2,7 @@
  * The dialog behind a row's ⓘ: what the file is, plus whatever Civitai knows.
  *
  * The path is split locally so the dialog can open filled in, and the request
- * only widens it. A reply for a model the user has since moved on from is
- * dropped — the check on `fullName` is what keeps a slow lookup from landing in
- * someone else's dialog.
+ * only widens it. Only the latest open dialog accepts its lookup result.
  */
 import { ref, type Ref } from "vue";
 import { getJson } from "@/api/client";
@@ -15,6 +13,7 @@ export function useModelInfo(sourceMode: Ref<string>) {
   const open = ref(false);
   const detail = ref<ModelInfoDetail | null>(null);
   const copyMessage = ref("");
+  let latestRequest = 0;
 
   function splitPath(name: string) {
     const parts = name.replace(/\\/g, "/").split("/");
@@ -28,6 +27,7 @@ export function useModelInfo(sourceMode: Ref<string>) {
   }
 
   async function show(name: string, index: number) {
+    const request = ++latestRequest;
     const trimmed = name.trim();
     const { subfolder, cleanName, extension } = splitPath(trimmed);
 
@@ -50,7 +50,7 @@ export function useModelInfo(sourceMode: Ref<string>) {
     ).catch(() => null);
 
     // The user may have closed this one and opened another while we waited.
-    if (!detail.value || detail.value.fullName !== trimmed) return;
+    if (request !== latestRequest || !open.value || !detail.value) return;
 
     const base = {
       ...detail.value,

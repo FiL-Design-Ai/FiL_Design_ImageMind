@@ -37,5 +37,21 @@ describe("ProviderLoader status", () => {
 
     expect(wrapper.text()).toContain("Ollama is not running");
     expect(wrapper.text()).not.toContain("Models updated");
+    expect(wrapper.find('[role="switch"]').exists()).toBe(true);
+  });
+
+  it("does not offer unload for local servers without a supported unload API", async () => {
+    wrapper = mount(ProviderLoader, {
+      props: {
+        state: {
+          nodeState: { provider: "vllm", model: "smoke-model" },
+          initialValues: {},
+          ui: {},
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[role="switch"]').exists()).toBe(false);
   });
 });

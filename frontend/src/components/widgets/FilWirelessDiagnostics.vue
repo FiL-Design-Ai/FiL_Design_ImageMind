@@ -174,8 +174,8 @@ const KIND_FALLBACK: Record<DiagnosticRow["kind"], string> = {
   dormant: '{node} — input "{input}" is subscribed to {channel}, but a real wire already feeds it',
   ambiguous: '{node} — input "{input}" ({type}) could take {candidates}, so it takes none: pick one on the transmitter',
   typeMismatch: '{node} — input "{input}" is subscribed to {channel} ({channelType}), but the input is {inputType}',
-  unknownChannel: '{node} — input "{input}" is subscribed to "{channel}", which does not exist',
-  selfLoop: '{node} — input "{input}" is subscribed to {channel}, which this node itself feeds',
+  unknownChannel: '{node} — the source of "{channel}" for input "{input}" is unavailable',
+  selfLoop: '{node} — connecting "{input}" to {channel} would create a dependency cycle',
   unusedChannel: "{channel} — nothing in the graph is receiving it",
 };
 
@@ -193,7 +193,9 @@ function describe(row: DiagnosticRow): string {
 }
 
 const emptyChannels = computed(() => t("wireless_diag_no_channels", "No 📡 Channel nodes in this graph yet."));
-const noProblems = computed(() => t("wireless_diag_no_problems", "Nothing to report."));
+const noProblems = computed(() => treePlan.value?.entries.some(({ plan }) => plan.disabled)
+  ? t("channel_disabled", "Wireless channels are disabled")
+  : t("wireless_diag_no_problems", "Nothing to report."));
 </script>
 
 <template>

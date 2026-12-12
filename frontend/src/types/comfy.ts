@@ -110,6 +110,7 @@ export interface ComfyExtension {
   getCustomWidgets?(canvas: unknown): unknown;
   beforeRegisterNodeDef?(nodeType: unknown, nodeData: ComfyNodeData): void | Promise<void>;
   graphToPrompt?(prompt: unknown): unknown | Promise<unknown>;
+  onNodeOutputsUpdated?(outputs: Record<string, unknown>): void;
   /**
    * Bracket a graph load — `app.loadGraphData` (`scripts/app.ts`) invokes
    * these around configuring a workflow, and it is the one path both a fresh
@@ -130,12 +131,19 @@ export interface ComfyExtension {
  */
 export interface ComfyLikeWidget {
   name?: string;
+  type?: string;
   value?: unknown;
+  /** ComfyUI calls queue hooks as methods of the native widget. */
+  beforeQueued?(this: ComfyLikeWidget, ...args: unknown[]): unknown;
+  afterQueued?(this: ComfyLikeWidget, ...args: unknown[]): unknown;
+  /** Opt-in recognized by Pixaroma XY Plot for parameters hidden by a custom panel. */
+  pixSweepable?: boolean;
   options?: {
     values?: unknown[];
     hidden?: boolean;
     advanced?: boolean;
     hideInPanel?: boolean;
+    socketless?: boolean;
     /** The range the backend declared for a numeric widget (`io.Int.Input`). */
     min?: number;
     max?: number;
@@ -197,6 +205,7 @@ export interface LGraphLink {
 
 /** The graph a node belongs to, in the part this pack reaches for. */
 export interface LGraphLike {
+  subgraphs?: Map<string, LGraphLike>;
   /** A removed link leaves a hole, so the values are optional — `FakeGraph`
    *  models this and typing the seam is what surfaced it. */
   links?: Record<number, LGraphLink | undefined>;
@@ -280,6 +289,7 @@ export interface LGraphNode {
   title?: string;
   widgets?: ComfyLikeWidget[];
   inputs?: LGraphSlot[];
+  removeInput?(slot: number): void;
   outputs?: LGraphSlot[];
   size?: [number, number];
   pos?: [number, number];

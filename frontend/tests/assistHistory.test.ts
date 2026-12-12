@@ -1,7 +1,45 @@
 import { describe, it, expect, vi } from "vitest";
 import { ref, nextTick, defineComponent, h } from "vue";
 import { mount } from "@vue/test-utils";
-import { useAssist } from "@/composables/useAssist";
+import { providerApi } from "@/api/client";
+import { ASSIST_OPS, useAssist } from "@/composables/useAssist";
+import type { LGraphNode } from "@/types/comfy";
+
+it("forwards the current Provider Loader unload preference on each Prompter Assist call", async () => {
+  const unload = { name: "unload_llm", value: false };
+  const provider: LGraphNode = {
+    comfyClass: "FiLProviderLoader",
+    widgets: [
+      { name: "provider", value: "comfy_local" },
+      { name: "model", value: "qwen.safetensors" },
+      unload,
+    ],
+  };
+  const node: LGraphNode = {
+    inputs: [{ name: "config", type: "FIL_PROVIDER_CONFIG", link: 1 }],
+    graph: {
+      links: { 1: { origin_id: 1, origin_slot: 0 } },
+      getNodeById: () => provider,
+    },
+  };
+  const request = vi.spyOn(providerApi, "directorAssist").mockResolvedValue({ result: "rewritten" });
+  let assist!: ReturnType<typeof useAssist>["assist"];
+  const wrapper = mount(defineComponent({
+    setup() {
+      ({ assist } = useAssist(() => node, ref("original text"), ref(true), "prompt"));
+      return () => h("div");
+    },
+  }));
+  try {
+    await assist(ASSIST_OPS[0]);
+    unload.value = true;
+    await assist(ASSIST_OPS[1]);
+    expect(request.mock.calls.map(([body]) => body.unload_llm)).toEqual([false, true]);
+  } finally {
+    wrapper.unmount();
+    request.mockRestore();
+  }
+});
 
 describe("useAssist Undo / Redo History", () => {
   it("tracks text changes and enables undo/redo appropriately", async () => {

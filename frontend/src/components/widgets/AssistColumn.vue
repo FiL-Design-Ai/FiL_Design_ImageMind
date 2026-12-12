@@ -7,6 +7,7 @@
  */
 import { computed, ref } from "vue";
 import FilIcon from "./FilIcon.vue";
+import FilModal from "./FilModal.vue";
 import AssistSettingsModal from "./AssistSettingsModal.vue";
 import { ASSIST_OPS, useAssist } from "@/composables/useAssist";
 import { useI18n } from "@/composables/useI18n";
@@ -32,12 +33,25 @@ const text = computed({
 const editable = computed(() => props.editable);
 const showSettings = ref(false);
 
-const { configLinked, busyOp, assist, canUndo, canRedo, undo, redo, settings, saveAsDefault, resetToDefaults } = useAssist(
+const {
+  configLinked, busyOp, assist, canUndo, canRedo, undo, redo,
+  settings, restoreSettings, saveAsDefault, resetToDefaults, review, applyReview,
+} = useAssist(
   () => props.state.node,
   text,
   editable,
   props.context,
 );
+
+const reviewOpen = computed({
+  get: () => review.value !== null,
+  set: (open: boolean) => { if (!open) review.value = null; },
+});
+
+function openSettings() {
+  restoreSettings();
+  showSettings.value = true;
+}
 
 function buttonTitle(op: (typeof ASSIST_OPS)[number]): string {
   if (!configLinked.value) return t("pda_no_config_tt", "Connect a Provider Loader to enable these buttons.");
@@ -73,8 +87,8 @@ function buttonTitle(op: (typeof ASSIST_OPS)[number]): string {
     <div class="fil-assist-divider" />
     <button type="button"
       class="fil-assist-btn"
-      :title="t('pda_settings_tt', 'Assist settings — style, creativity, length, language.')"
-      @click="showSettings = true">
+      :title="context === 'instruction' ? t('pda_title_director', 'Instruction Editing Settings') : t('pda_settings_tt', 'Assist settings — style, creativity, length, language.')"
+      @click="openSettings">
       <FilIcon name="gear" :size="13" />
     </button>
 
@@ -85,6 +99,29 @@ function buttonTitle(op: (typeof ASSIST_OPS)[number]): string {
       @save-default="saveAsDefault"
       @reset-defaults="resetToDefaults"
     />
+    <FilModal v-model:open="reviewOpen"
+      :title="context === 'instruction' ? t('pda_review_instruction', 'Review instruction') : t('pda_review_prompt', 'Review prompt')"
+      width="560px">
+      <div v-if="review" class="fil-assist-review">
+        <p v-if="text !== review.requested">{{ t('pda_review_changed', 'You edited the text while Assist was working.') }}</p>
+        <section>
+          <strong>{{ t('pda_review_current', 'Current text') }}</strong>
+          <p>{{ text }}</p>
+        </section>
+        <section>
+          <strong>{{ t('pda_review_proposal', 'Proposed rewrite') }}</strong>
+          <p>{{ review.proposal }}</p>
+        </section>
+        <footer>
+          <button type="button" class="fil-assist-review-btn" @click="reviewOpen = false">
+            {{ t('pda_review_keep', 'Keep current text') }}
+          </button>
+          <button type="button" class="fil-assist-review-btn apply" :disabled="!editable" @click="applyReview">
+            {{ t('pda_review_apply', 'Apply rewrite') }}
+          </button>
+        </footer>
+      </div>
+    </FilModal>
   </div>
 </template>
 
@@ -116,4 +153,14 @@ function buttonTitle(op: (typeof ASSIST_OPS)[number]): string {
 .fil-assist-btn.is-busy { color: var(--fil-accent); pointer-events: none; }
 .fil-assist-btn.is-busy :deep(svg) { animation: fil-assist-spin 0.8s linear infinite; }
 @keyframes fil-assist-spin { to { transform: rotate(360deg); } }
+.fil-assist-review { display: grid; gap: 12px; }
+.fil-assist-review p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fil-assist-review section { padding: 10px; background: var(--fil-panel-alt, #20242c); border-radius: 6px; }
+.fil-assist-review footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.fil-assist-review-btn {
+  padding: 6px 12px; border: 1px solid var(--fil-border, #555); border-radius: 6px;
+  color: var(--fil-text, #eee); background: var(--fil-panel-alt, #20242c); cursor: pointer;
+}
+.fil-assist-review-btn.apply { border-color: var(--fil-accent, #38bdf8); }
+.fil-assist-review-btn:disabled { opacity: 0.5; cursor: default; }
 </style>

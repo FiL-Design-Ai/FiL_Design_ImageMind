@@ -59,7 +59,7 @@ const { t } = useI18n();
   >
     <div
       class="fil-drag-handle"
-      title="Drag handle to reorder item"
+      :title="t('cycler_row_drag', 'Drag to reorder the model')"
       :draggable="draggable"
       @dragstart="$emit('drag-start', $event)"
     >
@@ -68,8 +68,8 @@ const { t } = useI18n();
 
     <button
       class="fil-row-info-btn"
-      title="Model Information"
-      aria-label="Model information"
+      :title="t('cycler_row_info', 'Model information')"
+      :aria-label="t('cycler_row_info', 'Model information')"
       @mousedown.stop
       @click.stop="$emit('info')"
     >
@@ -79,12 +79,12 @@ const { t } = useI18n();
     <span
       v-if="missing"
       class="fil-missing-badge"
-      title="Warning: Model file is missing from disk or unmounted!"
+      :title="t('cycler_row_missing', 'Model file is missing or unavailable')"
     >
       <FilIcon name="warning" :size="13" />
     </span>
 
-    <div class="fil-cycler-select-wrap" :title="item.name || 'Select model'">
+    <div class="fil-cycler-select-wrap" :title="item.name || t('cycler_select_model', 'Select model...')">
       <FilComboBox
         :model-value="item.name"
         :options="options"
@@ -93,6 +93,7 @@ const { t } = useI18n();
         :trigger-label="displayName"
         :title="item.name"
         browse-folders
+        preview-selected-on-hover
         :preview-mode="previewMode"
         :placeholder="t('cycler_select_model', 'Select model...')"
         @close="$emit('close-picker')"

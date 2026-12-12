@@ -8,22 +8,28 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from . import google_catalogue_snapshot
+from . import google_catalogue_snapshot, local_llm
 from .config import (
+    COMFY_LOCAL_PROVIDER,
     LOCAL_PROVIDERS,
     PROVIDERS,
+    get_recommended_audio_models,
     get_recommended_models,
     get_recommended_vision_models,
     is_model_verified,
     is_model_vision_capable,
 )
 from .model_capabilities import (
+    declared_audio,
     declared_vision,
     forget_declared,
     is_chat_capable,
+    is_model_audio_capable,
     is_nsfw_capable,
     known_declaration,
+    known_declaration_audio,
     remember_declared,
+    remember_declared_audio,
 )
 from .network import HTTPClient
 from .processing import normalize_model_name
@@ -35,8 +41,8 @@ from .brand import BRAND
 logger = logging.getLogger(f"{BRAND}.ProviderRuntime")
 
 MODEL_CACHE_TTL = 300  # seconds (5 minutes)
-_model_cache: Dict[str, tuple[float, List[str], str, str, List[str], List[str], List[str]]] = {}
-"""provider → (timestamp, model_names, status_label, message, vision_model_names, nsfw_model_names, verified_model_names)"""
+_model_cache: Dict[str, tuple[float, List[str], str, str, List[str], List[str], List[str], List[str]]] = {}
+"""provider → (timestamp, model_names, status_label, message, vision_model_names, nsfw_model_names, verified_model_names, audio_model_names)"""
 
 
 def _result(
@@ -46,6 +52,7 @@ def _result(
     vision_models: List[str] | None = None,
     nsfw_models: List[str] | None = None,
     verified_models: List[str] | None = None,
+    audio_models: List[str] | None = None,
 ) -> Dict[str, Any]:
     return {
         "models": models or [],
@@ -54,6 +61,7 @@ def _result(
         "vision_models": vision_models or [],
         "nsfw_models": nsfw_models or [],
         "verified_models": verified_models or [],
+        "audio_models": audio_models or [],
     }
 
 
@@ -88,6 +96,8 @@ def _error_status(exc: Exception) -> tuple[str, str]:
 
 def safe_provider_error(exc: Exception) -> str:
     """Convert provider failures to a user-safe Russian message."""
+    if isinstance(exc, local_llm.LocalModelError):
+        return str(exc)
     return _error_status(exc)[1]
 
 
@@ -138,6 +148,10 @@ def _classify(provider_key: str, entries: List[tuple[str, Dict[str, Any]]]) -> t
         stated = declared_vision(provider_key, entry)
         if stated is not None:
             remember_declared(provider_key, clean, stated)
+        stated_audio = declared_audio(provider_key, entry)
+        if stated_audio is not None:
+            remember_declared_audio(provider_key, clean, stated_audio)
+
         if is_model_vision_capable(provider_key, clean):
             vision.append(clean)
         if is_nsfw_capable(provider_key, clean, entry):
@@ -149,18 +163,15 @@ def _classify(provider_key: str, entries: List[tuple[str, Dict[str, Any]]]) -> t
 
 
 def _curated_fallback(provider_key: str) -> tuple[List[str], List[str], List[str]]:
-    """The offline answer for a provider: its curated list, vision and nsfw resolved.
-
-    The audited answers are seeded as declarations, so the name-only callers
-    (`node_scanner`, `node_decomposer`, `node_dataset`) badge these models the
-    same way the dropdown does. Anything the provider itself declared during an
-    earlier successful listing wins — that is fresher than the audit.
-    """
+    """The offline answer for a provider: its curated list, vision and nsfw resolved."""
     models = sorted(get_recommended_models(provider_key))
     audited = get_recommended_vision_models(provider_key)
+    audited_audio = get_recommended_audio_models(provider_key)
     for name in models:
         if known_declaration(provider_key, name) is None:
             remember_declared(provider_key, name, name in audited)
+        if known_declaration_audio(provider_key, name) is None:
+            remember_declared_audio(provider_key, name, name in audited_audio)
     vision = [m for m in models if is_model_vision_capable(provider_key, m)]
     nsfw = [m for m in models if is_nsfw_capable(provider_key, m)]
     return models, vision, nsfw
@@ -193,13 +204,27 @@ def _fetch_cloudflare_catalog(base_url: str, api_key: str) -> List[Dict[str, Any
 def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, Any]:
     provider_key = provider.lower().strip()
 
+    if provider_key == COMFY_LOCAL_PROVIDER:
+        from .localization import t
+
+        models = local_llm.list_models()
+        if not models:
+            return _result(
+                "offline",
+                t("local_llm_empty", "No compatible Qwen models found in models/text_encoders."),
+            )
+        return {
+            **_result("available", "", list(models), [name for name, checkpoint in models.items() if checkpoint.vision]),
+            "model_sizes_bytes": {name: checkpoint.size_bytes for name, checkpoint in models.items()},
+        }
+
     # Fresh cache hit (success results only — errors always retry)
     if not force:
         cached = _model_cache.get(provider_key)
         if cached is not None:
-            ts, models, status, message, vision_models, nsfw_models, verified_models = cached
+            ts, models, status, message, vision_models, nsfw_models, verified_models, audio_models = cached
             if status == "available" and time.time() - ts < MODEL_CACHE_TTL:
-                return _result(status, message, models, vision_models, nsfw_models, verified_models)
+                return _result(status, message, models, vision_models, nsfw_models, verified_models, audio_models)
 
     definition = PROVIDERS.get(provider_key)
     if not definition:
@@ -224,10 +249,12 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         models: List[str] = []
         vision_models: List[str] = []
         nsfw_models: List[str] = []
+        audio_models: List[str] = []
         message = "Подключение работает."
         try:
             entries = [(item.get("name", ""), item) for item in _fetch_cloudflare_catalog(base_url, api_key)]
             models, vision_models, nsfw_models = _classify(provider_key, entries)
+            audio_models = [m for m in models if is_model_audio_capable(provider_key, m)]
         except Exception:
             logger.warning("Cloudflare model catalogue unavailable — using the curated list")
         # An empty catalogue is a failed catalogue: a reachable endpoint that
@@ -236,10 +263,11 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         if not models:
             forget_declared(provider_key)
             models, vision_models, nsfw_models = _curated_fallback(provider_key)
+            audio_models = [m for m in models if is_model_audio_capable(provider_key, m)]
             message = "Каталог недоступен — показан проверенный список моделей Cloudflare."
         verified_models = [m for m in models if is_model_verified(provider_key, m)]
-        result = _result("available", message, models, vision_models, nsfw_models, verified_models)
-        _model_cache[provider_key] = (time.time(), models, "available", message, vision_models, nsfw_models, verified_models)
+        result = _result("available", message, models, vision_models, nsfw_models, verified_models, audio_models)
+        _model_cache[provider_key] = (time.time(), models, "available", message, vision_models, nsfw_models, verified_models, audio_models)
         return result
 
     try:
@@ -267,6 +295,7 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
                 entries.extend(_entries_from_payload(provider_key, payload))
         forget_declared(provider_key)
         clean, vision_models, nsfw_models = _classify(provider_key, entries)
+        audio_models = [m for m in clean if is_model_audio_capable(provider_key, m)]
         # Only what the answer proves: the key was accepted by `/models` and the
         # catalogue is readable. It says nothing about generation — OpenAI and
         # Google both list this key happily and answer 429 on the first
@@ -274,10 +303,10 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         # badge on an account that cannot run a single node.
         message = "Список моделей получен."
         verified_models = [m for m in clean if is_model_verified(provider_key, m)]
-        result = _result("available", message, clean, vision_models, nsfw_models, verified_models)
+        result = _result("available", message, clean, vision_models, nsfw_models, verified_models, audio_models)
         if provider_key == "google":
             google_catalogue_snapshot.save(base_url, api_key, result)
-        _model_cache[provider_key] = (time.time(), clean, "available", message, vision_models, nsfw_models, verified_models)
+        _model_cache[provider_key] = (time.time(), clean, "available", message, vision_models, nsfw_models, verified_models, audio_models)
         return result
     except Exception as exc:
         status, message = _error_status(exc)
@@ -299,8 +328,9 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
         models, vision_models, nsfw_models = _curated_fallback(provider_key)
         if not models:
             return _result(status, message)
+        audio_models = [m for m in models if is_model_audio_capable(provider_key, m)]
         verified_models = [m for m in models if is_model_verified(provider_key, m)]
-        return _result(status, f"{message} Показан проверенный список моделей.", models, vision_models, nsfw_models, verified_models)
+        return _result(status, f"{message} Показан проверенный список моделей.", models, vision_models, nsfw_models, verified_models, audio_models)
 
 
 def fetch_models_from_provider(provider: str) -> List[str]:
@@ -337,6 +367,14 @@ def probe_provider(provider: str, model: str = "") -> Dict[str, Any]:
         }
 
     model_name = normalize_model_name(model) or _probe_model(provider, listing["models"])
+    if provider.strip().lower() == COMFY_LOCAL_PROVIDER:
+        # Local generation belongs to the ComfyUI execution queue, not a probe worker.
+        found = model_name in listing["models"]
+        return {
+            "status": "available" if found else "offline",
+            "message": "Файл модели доступен." if found else "Файл модели не найден.",
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        }
     if not model_name:
         return {
             "status": "offline",
@@ -375,26 +413,24 @@ def probe_provider(provider: str, model: str = "") -> Dict[str, Any]:
 
 
 def unload_local_model(provider: str, model: str) -> None:
-    """Tell a local server to drop the model from memory.
-
-    Called by the LLM nodes after their last generation when the Provider
-    Loader's unload switch is on, so a 7GB prompt model does not sit in VRAM
-    through the image generation that follows. Cloud providers have nothing
-    local to drop and are ignored, same as any cleanup failure: the prompt is
-    already written by the time this runs, and unloading is a courtesy to the
-    next stage, not part of the answer.
-    """
+    """Release a local model at the end of a node's LLM work when unload is enabled."""
     provider_key = str(provider or "").strip().lower()
     model_name = normalize_model_name(model)
+    if provider_key == COMFY_LOCAL_PROVIDER:
+        try:
+            local_llm.unload(model_name)
+        except Exception as exc:
+            logger.warning("Unloading local model '%s' failed: %s", model_name, exc)
+        return
     if provider_key not in LOCAL_PROVIDERS or not model_name:
         return
-    base_url = get_provider_base_url(provider_key)
-    if not base_url:
-        return
-    root = base_url.rstrip("/")
-    if root.endswith("/v1"):
-        root = root[:-3]
     try:
+        base_url = get_provider_base_url(provider_key)
+        if not base_url:
+            return
+        root = base_url.rstrip("/")
+        if root.endswith("/v1"):
+            root = root[:-3]
         client = HTTPClient(max_retries=0, default_timeout=15)
         if provider_key == "ollama":
             # Ollama's documented unload: a request carrying nothing but

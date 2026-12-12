@@ -14,19 +14,16 @@ const UpscaleVue = defineAsyncComponent(() => import("@/components/nodes/Upscale
  * native widget, which hides its input slot with it — `exposeWidgetInputSockets`
  * gives the slot a row and a visible dot back.
  */
-export const UPSCALE_SOCKET_INPUTS = ["upscale_factor", "tile_size", "tile_overlap"];
+export const UPSCALE_SOCKET_INPUTS = [
+  "upscale_factor",
+  "tile_size",
+  "tile_overlap",
+];
 
 export const upscaleNode: NodeModule = {
   id: "FiLUpscaleTileCalc",
   register(nodeType: LGraphNodeType, _nodeData: ComfyNodeData): void {
     registerStyledNode(nodeType, {
-      // Height is deliberately LOW here — it only has to cover the very
-      // first paint before Vue mounts. computeSize() reliably reports the
-      // real content height once mounted (~790px for the 20 outputs + full
-      // panel) and always wins via Math.max in domWidgetHost.ts, so an
-      // above-content buffer here would just show up as permanent dead
-      // space at the bottom of the node — width is the actual reason this
-      // floor exists (computeSize()'s own width guess ignores it entirely).
       minSize: [320, 300],
       initialWidth: 320,
       family: "image",
@@ -43,10 +40,6 @@ export const upscaleNode: NodeModule = {
     };
     const p = proto.prototype;
 
-    // Defaults mirror node_upscale.py's define_schema(); sanitizeWidgetValue()
-    // resets the widget's own `.value` (not just the display copy) to
-    // these when a stale legacy workflow save left it holding the wrong
-    // type — see its docstring for why that can otherwise happen.
     const numericDefaults: Record<string, number> = {
       upscale_factor: 2.0, tile_size: 1024, tile_overlap: 64,
       manual_tile_cols: 0, manual_tile_rows: 0,
@@ -54,7 +47,9 @@ export const upscaleNode: NodeModule = {
     const boolDefaults: Record<string, boolean> = {
       auto_overlap: false, auto_mode: false, non_square_tiles: false, auto_fix_thin_edges: false,
     };
-    const comboDefaults: Record<string, string> = { auto_profile: "Balanced" };
+    const comboDefaults: Record<string, string> = {
+      auto_profile: "Balanced",
+    };
 
     const originalCreated = p.onNodeCreated;
     p.onNodeCreated = function (this: LGraphNode, ...args: unknown[]) {
@@ -86,9 +81,13 @@ export const upscaleNode: NodeModule = {
         initialValues[name] = value;
         hideWidget(w);
       }
+      for (const name of ["control_after_generate", "control after generate"]) {
+        const w = findFilWidget(node, name);
+        if (w) hideWidget(w);
+      }
       const state = { nodeState: createSyncedNodeState(node, initialNodeState), initialValues, ui: {} };
       node._filUpscaleState = state;
-      addFilDomWidget(node, "fil_upscale_view", UpscaleVue, { state, height: 420 });
+      addFilDomWidget(node, "fil_upscale_view", UpscaleVue, { state, height: 460 });
       exposeWidgetInputSockets(this, UPSCALE_SOCKET_INPUTS);
       return result;
     };
@@ -113,6 +112,10 @@ export const upscaleNode: NodeModule = {
       }
       for (const name of Object.keys(comboDefaults)) {
         state.nodeState[name] = sanitizeWidgetValue(findFilWidget(node, name), "string", comboDefaults[name]);
+      }
+      for (const name of ["control_after_generate", "control after generate"]) {
+        const w = findFilWidget(node, name);
+        if (w) hideWidget(w);
       }
       exposeWidgetInputSockets(this, UPSCALE_SOCKET_INPUTS);
       return result;

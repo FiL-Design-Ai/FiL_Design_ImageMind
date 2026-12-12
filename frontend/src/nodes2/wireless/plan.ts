@@ -11,17 +11,28 @@ import { collectChannels } from "./channels";
 import { resolveWireless } from "./resolve";
 import { applyWirelessLinks, type AppliedWireless } from "./applyLinks";
 import { graphsInTree } from "./graphTree";
+import { allNodes } from "./graphAccess";
+import { graphBeingConfigured } from "./graphLoadGuard";
+import { migrateSubscriptions } from "./subscriptions";
 import type { WirelessChannel, WirelessGraph, WirelessResolution } from "./types";
 
 export interface WirelessPlan {
   channels: WirelessChannel[];
   resolution: WirelessResolution;
+  disabled?: boolean;
 }
 
 /** Scan and decide, without touching the graph. This is what the panel and the overlay read. */
-export function planWireless(graph: WirelessGraph): WirelessPlan {
+export function planWireless(graph: WirelessGraph, enabled = true): WirelessPlan {
   const channels = collectChannels(graph);
-  return { channels, resolution: resolveWireless(graph, channels) };
+  if (!graphBeingConfigured()) {
+    for (const node of allNodes(graph)) migrateSubscriptions(node, channels);
+  }
+  if (enabled) return { channels, resolution: resolveWireless(graph, channels) };
+  return {
+    channels, disabled: true,
+    resolution: { links: [], dormant: [], ambiguous: [], typeMismatch: [], unknownChannel: [], selfLoop: [], unusedChannels: [] },
+  };
 }
 
 /**
@@ -62,6 +73,7 @@ export interface AppliedWirelessTree {
   /** Restore every graph this touched. Safe to call once; further calls do nothing. */
   restore: () => void;
   plan: WirelessTreePlan;
+  temporaryLinks: Map<WirelessGraph, Set<string>>;
 }
 
 /**
@@ -73,17 +85,10 @@ export interface AppliedWirelessTree {
  * whole workflow in one pass, not just the visible tab.
  */
 export function applyWirelessTree(graph: WirelessGraph): AppliedWirelessTree {
-  const entries: WirelessTreePlanEntry[] = [];
-  const restores: Array<() => void> = [];
+  const plan = planWirelessTree(graph);
+  const applied: AppliedWireless[] = [];
+  const temporaryLinks = new Map<WirelessGraph, Set<string>>();
   let created = 0;
-
-  for (const g of graphsInTree(graph)) {
-    const plan = planWireless(g);
-    entries.push({ graph: g, plan });
-    const applied = applyWirelessLinks(g, plan.resolution.links);
-    created += applied.created;
-    restores.push(applied.restore);
-  }
 
   let restored = false;
   const restore = () => {
@@ -92,8 +97,20 @@ export function applyWirelessTree(graph: WirelessGraph): AppliedWirelessTree {
     // Reverse order: undoes the most recently touched graph first, though
     // nothing here actually depends on that — each graph's own restore is
     // already self-contained.
-    for (let i = restores.length - 1; i >= 0; i--) restores[i]();
+    for (let i = applied.length - 1; i >= 0; i--) applied[i].restore();
   };
 
-  return { created, restore, plan: { entries } };
+  try {
+    for (const entry of plan.entries) {
+      if (!entry.plan.resolution.links.length) continue;
+      const result = applyWirelessLinks(entry.graph, entry.plan.resolution.links);
+      applied.push(result);
+      created += result.created;
+      if (result.temporaryIds.size) temporaryLinks.set(entry.graph, result.temporaryIds);
+    }
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return { created, restore, plan, temporaryLinks };
 }

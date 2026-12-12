@@ -183,12 +183,13 @@ is rate-limited, the request is retried down a curated chain of free vision mode
 
 ### Quick start
 
-Two ready workflows ship in [`example_workflows/`](example_workflows) — drag the `.json` onto the canvas, or pick them in Workflows → Browse Templates:
+Start with the included workflows in [`example_workflows/`](example_workflows) — drag the `.json` onto the canvas, or pick them in Workflows → Browse Templates:
 
 | Workflow | What it does |
 |---|---|
 | `fil-image-to-prompt.json` | Load image → Provider Loader → Optic Scanner → prompt out |
 | `fil-text-prompt-studio.json` | Text idea → prompt expansion with styles and model profile |
+| `fil-model-resolution.json` | Choose model-aligned dimensions and preview or save the empty latent |
 
 Building it by hand takes three nodes:
 
@@ -201,9 +202,8 @@ Building it by hand takes three nodes:
 
 Five core workflows the pack simplifies into compact node chains:
 
-- **Batch a LoRA dataset.** `LoadImage` (a folder batch) → **📚 LoRA Dataset Forge** — one caption
-  per frame, aspect-bucketed, written straight into a `kohya_ss`-ready folder. `config` is optional;
-  skip it and pass your own `captions` instead.
+- **Batch a LoRA dataset.** `Load Image (from Folder)` → **📚 LoRA Dataset Forge**. Choose a caption
+  source, click **Check** to see the image sizes and destination, then **Save** to export the folder.
 - **Cycle checkpoints per generation.** **🔄 Model Cycler** → wire model into `KSampler Pro` → automatically steps through model list on each run with VRAM cleanup and watermark text labels.
 - **Blend a reference photo with a style preset.** `LoadImage` → **🎛️ Style Mixer** (`image_1` +
   `style_1`, each with its own `weight`) → `styled_prompt` into your CLIP Text Encode. `Weighted
@@ -215,7 +215,7 @@ Five core workflows the pack simplifies into compact node chains:
 
 ### Node reference
 
-All 23 nodes, grouped by category. Ranges below are the real schema limits.
+All 30 nodes, grouped by category. Ranges below are the real schema limits.
 
 #### 🎨 FiL Design/🧠 LLM
 
@@ -225,19 +225,59 @@ All 23 nodes, grouped by category. Ranges below are the real schema limits.
 Outputs a `config` object that every LLM-aware node in the pack consumes, plus the resolved model
 name as a string.
 
+Choose **ComfyUI Local** to run compatible Qwen3.5 and Qwen3-VL `.safetensors` checkpoints directly
+in ComfyUI. The picker reads `models/text_encoders` and its subfolders and shows each model's file size. Use **Refresh** after adding a
+file. Models load when the workflow runs and use a 2048-token limit when **Max tokens** is 0.
+
 | Input | Type | Default | Range / options |
 |---|---|---|---|
-| `provider` | COMBO | `ollama` | ollama, lmstudio, openai, google, groq, openrouter, cloudflare, huggingface, deepinfra |
+| `provider` | COMBO | `ollama` | ComfyUI Local, Ollama, LM Studio, OpenAI, Google, Groq, OpenRouter, Cloudflare, Hugging Face, DeepInfra |
 | `model` | COMBO | live list | fetched from the provider |
 | `refresh_models` | BOOLEAN | `false` | re-fetches the model list |
 | `temperature` | FLOAT | `0.7` | 0.0 – 2.0, step 0.05 |
 | `max_tokens` | INT | `0` | 0 – 65536 (0 = provider default) |
 | `rate_limit_ms` | INT | `100` | 0 – 5000 — minimum gap between requests |
-| `max_image_side` | INT | `1024` | 128 – 4096, step 64 — images are downscaled before upload |
+| `max_image_side` | INT | `1024` | 128 – 4096, step 64 — images are downscaled before inference |
 
 **Outputs:** `config` (FilProviderConfig), `model` (STRING)
 
 </details>
+
+<details>
+<summary><b>💬 Prompt Director</b> — <code>FiLPromptDirector</code> — tells the LLM how to rewrite an existing prompt</summary>
+
+One-shot prompt rewriter: you give it a free-form instruction and a prompt you already have,
+the LLM rewrites the prompt to follow the instruction — style transfer (anime → photorealism),
+re-lighting, medium change — while keeping the subject, composition and every detail the
+instruction does not touch. The output follows the pack's DiT rules: high density, tactile
+physical truth, zero meta-noise.
+
+| Input | Type | Default | Notes |
+|---|---|---|---|
+| `config` | FilProviderConfig | — | from Provider Loader (owns temperature / max_tokens / rate limit / unload) |
+| `instruction` | STRING | `""` | what to do with the prompt, in free form |
+| `source_prompt` | STRING | `""` | the prompt to rewrite; a wired STRING link overrides the widget |
+| `language` | COMBO | `en` | language of the finished prompt: en / ru / zh |
+| `seed` | INT | `0` | fixed seed reuses the cached answer (instant, no API call); a new seed asks for a fresh variant |
+
+**Outputs:** `prompt` (STRING — the rewritten prompt, wire it into your pipeline)
+
+</details>
+
+<details>
+<summary><b>📝 Prompter</b> — <code>FiLPrompter</code> — text field with live LLM assistance</summary>
+
+Use the rephrase, densify and expand buttons with Provider Loader. When the workflow runs, the node outputs the current prompt text.
+
+</details>
+
+#### 🎨 FiL Design/🔍 Analysis
+
+**📷 Photo Reconstruction (Experimental)** (`FiLPhotoReconstruction`). Connect one still
+reference and a Gemini model from Provider Loader. Gemini writes a live-action prompt,
+reads visual landmarks independently, and checks the final text against the reference.
+Connect `prompt` to text conditioning. Use `review_json` to inspect the draft, landmarks
+and corrections.
 
 <details>
 <summary><b>🕵️ Optic Scanner</b> — <code>FiLOpticScanner</code> — vision analysis and prompt generation</summary>
@@ -248,13 +288,14 @@ target diffusion model. Prompt fields are resizable and also work as input socke
 | Input | Type | Default | Range / options |
 |---|---|---|---|
 | `config` | FilProviderConfig | — | from Provider Loader |
-| `agent` | COMBO | `⚪ None` | subject domain, 13 options — Portrait, Products, Nature & Landscape, Art & Illustration, Fashion, Animals, Architecture, Interior, City, Transport, Food, Games |
+| `agent` | COMBO | `⚪ None` | Subject specialization. For example, Portrait examines expression, Fashion follows garment construction, and Raw Realism examines light and contact between surfaces. |
 | `agent_focus` | COMBO | `⚪ None` | craft layer laid over the agent — 📐 Composition, 💡 Lighting & Color, 🔬 Ultra Detail, 🎬 Cinematic, 🎭 Emotion & Motion |
 | `image` | IMAGE (optional) | — | leave empty for text-only mode |
 | `width` / `height` | INT socket (optional) | `0` | connection-only — wire the target resolution in from Empty Latent Image or a resolution picker; > 0 tailors the prompt to that aspect ratio |
 | `prompt` | STRING (optional) | `""` | your idea / seed text |
 | `negative_prompt` | STRING (optional) | `""` | passed through to the metadata |
 | `detail_level` | COMBO | `normal` | tiny, short, normal, detailed, ultra |
+| `creative_freedom` | COMBO (optional) | `Auto` | Still images only. Auto selects Exact for a reference or saved Scene Map and Develop for a text idea. Reimagine invites a bolder treatment. Detail and sampling settings stay independent. |
 | `language` | COMBO | `en` | en, ru |
 | `model_type` | COMBO | `Auto/None` | Z-Image Turbo, FLUX, SDXL, QWEN, Krea 2, Ideogram 4, Video (universal video profile), MiniMax H3 (timeline shot-blocks) |
 | `video_duration` | INT | `0` | visible for video model types only. Requested clip length in seconds; 0 = Auto. Range follows the profile: Video 2-20, MiniMax H3 4-15 (API limit, clamped at injection) |
@@ -274,21 +315,6 @@ target diffusion model. Prompt fields are resizable and also work as input socke
 the result, which is what you want when debugging a bad generation.
 
 </details>
-
-<details>
-<summary><b>🧹 LLM Unloader</b> — <code>FiLLLMUnloader</code> — flushes VRAM and unloads models</summary>
-
-| Input | Type | Default | Options |
-|---|---|---|---|
-| `clean_vram` | BOOLEAN | `true` | flush CUDA memory cache |
-| `unload_models` | BOOLEAN | `true` | unload all models from GPU VRAM |
-| `anything` | ANY (optional) | — | passthrough socket |
-
-**Output:** `output` (ANY)
-
-</details>
-
-#### 🎨 FiL Design/🔍 Analysis
 
 <details>
 <summary><b>👁️‍🗨️ Image Decomposer</b> — <code>FiLImageDecomposer</code> — splits an image or prompt into layers</summary>
@@ -337,21 +363,26 @@ stack to the vision model for a coherent rewrite and needs `config`.
 |---|---|---|---|
 | `config` | FilProviderConfig (optional) | — | only needed for LLM Polish |
 | `scene_prompt` | STRING | `""` | what is happening in the frame; the rig wraps it without touching it |
-| `mode` | COMBO | `Original Shot` | or `Reshoot` (lock a reference image, change only the camera treatment) |
+| `mode` | COMBO | `Original Shot` | `Reshoot` produces instructions for an image editor. Connect the reference image to that editor. |
+| `setup_mode` | COMBO | `Director Preset` | With a named style, omit certain default camera and color choices. Custom selections apply in both modes. |
 | `camera` | COMBO | `RED V-RAPTOR XL` | film bodies wrap the shot in analog stock language, digital in sensor language |
 | `lens` | COMBO | `Helios 44-2 (Vintage)` | spherical or anamorphic optical character |
 | `focal_length` | COMBO | `50mm (Human Eye)` | ultra-wide pressure → telephoto compression |
 | `aperture` | COMBO | `f/11 (Deep Focus)` | how much of the frame holds focus |
 | `color_grading` | COMBO | `Teal & Orange (Blockbuster)` | finish applied over the frame |
-| `enable_grading` | BOOLEAN | `true` | off keeps the rig to hardware and medium only |
+| `enable_grading` | BOOLEAN | `true` | adds a separate grade to the camera treatment |
 | `polish_mode` | COMBO | `Deterministic (Fast)` | or `LLM Polish (Gen-Rig)` |
 
 **Outputs:** `rigged_prompt` (STRING), `rig_overlay` (STRING)
 
-The five axes are the camera department; the scene rides through them untouched. `Deterministic`
-is pure string assembly (no API call). `LLM Polish` rewrites the assembled rig into fluent prose
-through the provider model and needs `config`; on any failure it falls back to the deterministic rig.
-`rig_overlay` is the camera treatment alone, ready to stack under any prompt elsewhere.
+Start with **New shot** and a scene, or choose **Edit image** for a downstream editor. Pick a look
+and open **Framing & light**, **Camera & lens**, or **Color & output** to tune it.
+`rigged_prompt` contains the scene prompt or editing instructions and the selected treatment.
+`rig_overlay` contains the treatment alone. **Direct** assembles both locally. **LLM rewrite**
+sends style, lighting, and color to the model from `config`. The node inserts the original scene
+or editing instructions directly and keeps the selected camera settings. An unusable response
+falls back to direct assembly. The Nolan preset picks the IMAX film camera when camera selection
+is automatic. A manually selected camera determines the capture medium.
 
 </details>
 
@@ -430,6 +461,35 @@ range.
 </details>
 
 <details>
+<summary><b>🎲 Two-Stage Sampler</b> — <code>FiLTwoStageSampler</code> — base/refine sampling with a sigma-locked handoff</summary>
+
+| Input | Type | Default | Range / options |
+|---|---|---|---|
+| `stage1_model` / `stage2_model` | MODEL | — | RAW base and Turbo/refine model |
+| `positive` / `negative` | CONDITIONING | — | |
+| `latent` | LATENT | — | |
+| `stage2_positive` / `stage2_negative` | CONDITIONING (optional) | — | override Stage 2 conditioning |
+| `vae` | VAE (optional) | — | needed only for the `image` output |
+| `seed` | INT | `0` | |
+| `handoff_percent` | FLOAT | `16.67` | 0 – 100; manual mode only |
+| `stage1_steps` / `stage2_steps` | INT | `52` / `12` | full schedule lengths; the report shows executed steps |
+| `stage1_cfg` / `stage2_cfg` | FLOAT | `4.0` / `1.0` | |
+| `stage1_sampler_name` / `stage2_sampler_name` | COMBO | `euler` | |
+| `stage1_scheduler` / `stage2_scheduler` | COMBO | `simple` | |
+| `final_width` / `final_height` | INT | `0` | 0 – 16384, step 8; one zero keeps the aspect ratio |
+| `upscale_method` | COMBO | `bislerp` | latent resize method |
+| `zero_negative_stage2` | BOOLEAN | `false` | explicit zero conditioning for the Stage 2 negative |
+| `preview_method` | COMBO | `auto` | auto, latent2rgb, taesd, none |
+| `settings_mode` | COMBO | `manual` | manual, auto |
+| `auto_profile` | COMBO | `maximum_detail` | fast (12 steps), balanced (16), maximum_detail (20); auto only |
+
+**Outputs:** `latent`, `stage1_latent`, `report`, `image` (`image` needs `vae`).
+
+</details>
+
+#### 🎨 FiL Design/🖼️ Image & Latent
+
+<details>
 <summary><b>💎 Krea 2 Tiled Diffusion</b> — <code>FiLKrea2TiledDiffusion</code> — edge-aware tiled diffusion & texture injection</summary>
 
 High-fidelity tiled diffusion engine designed for Krea2 / Flux.2 architectures with edge-aware Sobel texture preservation, color matching and identity LoRA integration.
@@ -452,7 +512,37 @@ High-fidelity tiled diffusion engine designed for Krea2 / Flux.2 architectures w
 
 </details>
 
-#### 🎨 FiL Design/🖼️ Image
+<details>
+<summary><b>📏 Model Resolution</b> — <code>FiLModelResolution</code> — model-aligned dimensions and an empty latent</summary>
+
+Choose a model profile, aspect ratio and target megapixels. The node rounds the dimensions to the profile's alignment and creates an empty latent in the corresponding format.
+
+**Outputs:** <code>width</code>, <code>height</code>, <code>latent</code>.
+
+</details>
+
+<details>
+<summary><b>👑 Ultimate Upscale</b> — <code>FiLUltimateUpscale</code> — seamless tile diffusion upscaler with seam fix passes</summary>
+
+| Input | Type | Default | Range / options |
+|---|---|---|---|
+| `image` | IMAGE | — | source image |
+| `upscale_model` | UPSCALE_MODEL (optional) | — | optional AI upscaler; Lanczos is used without it |
+| `model` / `positive` / `negative` / `vae` | MODEL, CONDITIONING, VAE (optional) | — | detail synthesis per tile |
+| `scale_by` | FLOAT | `2.0` | 1.0 – 8.0 |
+| `tile_size` / `overlap` | INT | `1024` / `64` | 256 – 4096 / 16 – 512 |
+| `denoise` | FLOAT | `0.35` | 0 – 1 |
+| `steps` / `cfg` | INT / FLOAT | `20` / `6.0` | |
+| `sampler_name` / `scheduler` | COMBO | `euler` / `normal` | |
+| `seed` | INT | `0` | |
+| `traversal_mode` | COMBO | `Linear` | Linear, Chess |
+| `seam_fix_mode` | COMBO | `None` | None, Band Pass, Half Tile |
+| `seam_fix_denoise` / `seam_fix_width` | FLOAT / INT | `0.20` / `64` | |
+| `batch_size` | INT | `1` | 1 – 8 |
+
+**Outputs:** `image`, `tiles`
+
+</details>
 
 <details>
 <summary><b>🧮 Upscaler Advanced</b> — <code>FiLUpscaleTileCalc</code> — tile-grid planner + model upscaler</summary>
@@ -545,12 +635,21 @@ Smart latent scaler that prevents border seams, blur and edge artifacts on SD1.5
 <details>
 <summary><b>📚 LoRA Dataset Forge</b> — <code>FiLDatasetForge</code> — batch → training-ready LoRA dataset on disk</summary>
 
-One pass: aspect-ratio buckets at the target resolution, one LLM caption per frame, files written
-where kohya_ss / sd-scripts can read them.
+Put the source photos in a subfolder of ComfyUI's input directory. Connect the `images` output of
+`Load Image (from Folder)` to `image`. Forge processes the entire list in one run and chooses a
+bucket for each image's aspect ratio. A regular `IMAGE` batch works too.
+
+Choose **Auto**, **Manual**, or **Trigger only**. Manual captions follow the input order.
+An empty block between two `---` separators leaves that image without a description.
+**Check** plans the crops and destination without generating captions or writing files.
+**Save** exports the images and captions under the ComfyUI output directory in `datasets`.
+**Overwrite** prepares the new export before replacing the previous image and caption files.
+Use a new dataset name when changing the layout or the Kohya concept folder of an existing
+dataset. **Append** keeps the existing caption extension.
 
 | Input | Type | Default | Notes |
 |---|---|---|---|
-| `image` | IMAGE | — | the whole batch; one file per frame |
+| `image` | IMAGE | — | one image, an IMAGE batch, or a list from the folder loader |
 | `config` | FilProviderConfig (optional) | — | from 🔌 Provider Loader; only needed for LLM captions |
 | `captions` | STRING (optional) | — | manual captions split on a `---` line |
 | `dataset_name` | STRING | `my_lora` | folder under `ComfyUI/output/datasets`, sanitized |
@@ -560,13 +659,15 @@ where kohya_ss / sd-scripts can read them.
 | `layout` | COMBO | `kohya` | `kohya` → `img/<repeats>_<trigger> <class>/` + `dataset.toml` |
 | `repeats` | INT | `10` | repeats per image per epoch |
 | `caption_mode` | COMBO | `natural` | `natural` (Flux/SDXL) · `tags` (SD 1.5/Pony) · `hybrid` · `none` |
+| `caption_source` | COMBO | `legacy` | `auto` · `manual` · `trigger`. `legacy` preserves the caption selection of saved workflows. |
 | `crop_mode` | COMBO | `center` | `entropy` crops toward detailed regions |
+| `dry_run` | BOOLEAN | `false` | Check the plan without calling the caption provider or writing files |
 
 **Outputs:** `preview`, `report`, `dataset_path`, `manifest`.
 
 </details>
 
-#### 🎨 FiL Design/🔢 Values · 🧰 Tools
+#### 🎨 FiL Design/🧬 Models & LoRA
 
 <details>
 <summary><b>🔄 Model Cycler</b> — <code>FiLModelCycler</code> — automated model cycler with VRAM cleanup</summary>
@@ -607,6 +708,15 @@ Cycles through LoRA adapters on each generation run with automatic trigger-word 
 **Outputs:** `MODEL`, `CLIP`, `LORA_NAME` (STRING), `CLEAN_NAME` (STRING), `TRIGGER_WORDS` (STRING), `LABEL` (STRING)
 
 </details>
+
+<details>
+<summary><b>🧬 LoRA Prompter</b> — <code>FiLLoraPrompter</code> — prompt assembly with LoRA trigger chips</summary>
+
+Connect the LoRA Loader's triggers output to add or remove trigger words from the prompt with one click.
+
+</details>
+
+#### 🎨 FiL Design/🔗 Conditioning
 
 <details>
 <summary><b>🎯 Edit Encoder</b> — <code>FiLEditEncoder</code> — prompt + reference images in one conditioning for FLUX.2-family edit models</summary>
@@ -672,32 +782,20 @@ reference encoded, carrying the mask)
 
 </details>
 
+#### 🎨 FiL Design/🔢 Values
+
 <details>
-<summary><b>💬 Prompt Director</b> — <code>FiLPromptDirector</code> — tells the LLM how to rewrite an existing prompt</summary>
+<summary><b>🌱 Seed</b> — <code>FiLSeed</code></summary>
 
-One-shot prompt rewriter: you give it a free-form instruction and a prompt you already have,
-the LLM rewrites the prompt to follow the instruction — style transfer (anime → photorealism),
-re-lighting, medium change — while keeping the subject, composition and every detail the
-instruction does not touch. The output follows the pack's DiT rules: high density, tactile
-physical truth, zero meta-noise.
-
-| Input | Type | Default | Notes |
-|---|---|---|---|
-| `config` | FilProviderConfig | — | from Provider Loader (owns temperature / max_tokens / rate limit / unload) |
-| `instruction` | STRING | `""` | what to do with the prompt, in free form |
-| `source_prompt` | STRING | `""` | the prompt to rewrite; a wired STRING link overrides the widget |
-| `language` | COMBO | `en` | language of the finished prompt: en / ru / zh |
-| `seed` | INT | `0` | fixed seed reuses the cached answer (instant, no API call); a new seed asks for a fresh variant |
-
-**Outputs:** `prompt` (STRING — the rewritten prompt, wire it into your pipeline)
+**🌱 Seed** — `seed` INT (0 – 2⁶⁴-1) → `SEED` INT. Panel is one row: the value plus 🔀 randomize,
+♻️ reuse last, 🎲 new fixed random.
 
 </details>
 
-<details>
-<summary><b>♻️ Seed</b> — <code>FiLSeed</code> · <b>🧹 Cleaner</b> — <code>FiLNeuroCleaner</code> · <b>🔀 Cyber Switch</b> — <code>FiLSignalSwitch</code> · <b>🖥️ Show Any</b> — <code>FiLShowAny</code> · <b>📡 Channel</b> — <code>FiLChannel</code> · <b>🧬 LoRA Prompter</b> — <code>FiLLoraPrompter</code></summary>
+#### 🎨 FiL Design/🧰 Tools
 
-**♻️ Seed** — `seed` INT (0 – 2⁶⁴-1) → `SEED` INT. Panel is one row: the value plus 🔀 randomize,
-♻️ reuse last, 🎲 new fixed random.
+<details>
+<summary><b>🧹 Cleaner</b> — <code>FiLNeuroCleaner</code> · <b>🔀 Cyber Switch</b> — <code>FiLSignalSwitch</code> · <b>🖥️ Show Any</b> — <code>FiLShowAny</code> · <b>⏸️ Pause</b> — <code>FiLPause</code> · <b>📡 Channel</b> — <code>FiLChannel</code></summary>
 
 **🧹 Cleaner** — `clean_vram` BOOLEAN + `unload_models` BOOLEAN → `output` (ANY).
 
@@ -705,6 +803,8 @@ physical truth, zero meta-noise.
 value untouched; OFF passes `None` on the wire without blocking optional downstream nodes.
 
 **🖥️ Show Any** — `source` (ANY, optional) + `text` (STRING) → `output` (ANY). Universal data inspector & pass-through monitor. Displays interactive image/mask previews or formatted text/JSON/latents with counters and 1-click clipboard copy.
+
+**⏸️ Pause** — `image` (IMAGE) + `latent` (LATENT) → `image` + `latent`. Connect either input or both. **Run** pauses the connected branch for review, **Continue** replays the captured values downstream, **Regenerate** queues a new preview using the workflow's seed settings, and **Pass** runs through. Paused data lives in memory until evicted or ComfyUI restarts.
 
 **📡 Channel** — Wireless signal broadcasting across the graph without visible wires.
 
@@ -766,58 +866,69 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 
 ### Быстрый старт
 
-Два готовых шаблона воркфлоу поставляются в папке [`example_workflows/`](example_workflows) — перетащите `.json` файл на холст ComfyUI:
+Готовые примеры воркфлоу лежат в папке [`example_workflows/`](example_workflows) — перетащите `.json` файл на холст ComfyUI:
 
 | Воркфлоу | Что делает |
 |---|---|
 | `fil-image-to-prompt.json` | Загрузка картинки → Provider Loader → Optic Scanner → промпт |
 | `fil-text-prompt-studio.json` | Текстовая идея → расширение промпта со стилями и профилем модели |
+| `fil-model-resolution.json` | Подобрать размеры под модель и посмотреть или сохранить пустой латент |
 
 ---
 
 ### Справочник по узлам
 
-Все 24 узла по категориям:
+Узлы по категориям:
 
-#### 🎨 FiL Design/LLM
+#### 🎨 FiL Design/🧠 LLM
 - 🔌 **Provider Loader** (`FiLProviderLoader`) — выбор провайдера, модели и параметров запроса.
-- 🕵️ **Optic Scanner** (`FiLOpticScanner`) — зрение, анализ кадра и генерация промптов под DiT-архитектуры.
 - 💬 **Prompt Director** (`FiLPromptDirector`) — переработка готового промпта по свободной инструкции: смена стиля (аниме → фотореализм), свет, медиум.
 - 📝 **Prompter** (`FiLPrompter`) — смарт-текстовое поле с 3 кнопками улучшения промпта на лету.
-- 🧹 **LLM Unloader** (`FiLLLMUnloader`) — мгновенный сброс VRAM и выгрузка моделей.
 
-#### 🎨 FiL Design/Analysis
+#### 🎨 FiL Design/🔍 Analysis
+- 🕵️ **Optic Scanner** (`FiLOpticScanner`) — зрение, анализ кадра и генерация промптов под DiT-архитектуры.
+- 📷 **Photo Reconstruction (Experimental)** (`FiLPhotoReconstruction`) — подключи один референс и Provider Loader с Gemini. Выход `prompt` выдаёт текст после сверки с референсом, а `review_json` содержит черновик, ориентиры кадра и исправления.
 - 👁️‍🗨️ **Image Decomposer** (`FiLImageDecomposer`) — разбор изображения или текста на слои (subject, lighting, composition, style).
 
-#### 🎨 FiL Design/Styling
-- 🎛️ **Style Mixer** (`FiLStyleMixer`) — смешивание стилей и референсных изображений.
+#### 🎨 FiL Design/🎨 Styling
+- 🧪 **Style Mixer** (`FiLStyleMixer`) — смешивание стилей и референсных изображений.
 - 🎬 **Cinema Rig** (`FiLCinemaRig`) — операторский конструктор кадра и фирменная сигнатура режиссера.
 
-#### 🎨 FiL Design/Sampling
+#### 🎨 FiL Design/⚡ Sampling
 - ⚡ **KSampler** (`FiLKSampler`) — сэмплер с passthrough и скриптами.
-- 🎨 **Krea2 Tiled Diffusion** (`FiLKrea2TiledDiffusion`) — тайловая диффузия с сохранением контуров (Edge-Aware) и инъекцией микротекстур.
+- 🎲 **Two-Stage Sampler** (`FiLTwoStageSampler`) — двухстадийный base/refine сэмплинг с точной точкой перехода и отчётом.
 - 🔬 **HighRes Fix** (`FiLHighResFix`) — скрипт двухстадийного апскейла и повторного сэмплинга.
 - 🎛️ **Noise Control** (`FiLNoiseControl`) — управление RNG и вариативный шум.
 
-#### 🎨 FiL Design/Conditioning
+#### 🎨 FiL Design/🔗 Conditioning
 - 🎯 **Edit Encoder** (`FiLEditEncoder`) — промпт + референсы в одном кондее для edit-моделей семейства FLUX.2 (Krea2, Klein, Dev).
 
-#### 🎨 FiL Design/Image
-- 🔍 **Upscaler Advanced** (`FiLUpscaleTileCalc`) — планировщик тайловой сетки и апскейлер.
+#### 🎨 FiL Design/🖼️ Image & Latent
+- 🧮 **Upscaler Advanced** (`FiLUpscaleTileCalc`) — планировщик тайловой сетки и апскейлер.
 - 🔍 **Upscaler Simple** (`FiLUpscaleSimple`) — упрощенный тайловый планировщик.
+- 📏 **Model Resolution** (`FiLModelResolution`) — подбирает размеры под модель, пропорции и целевой мегапикселаж, выдаёт ширину, высоту и пустой латент.
+- 👑 **Ultimate Upscale** (`FiLUltimateUpscale`) — тайловый апскейл с диффузионной детализацией и проходами исправления швов.
 - 🧩 **Tile Assembly** (`FiLTileAssembly`) — бесшовная сборка тайлов с растушевкой.
 - 🎨 **Color Wizard** (`FiLColorWizard`) — авто-цветокоррекция, баланс белого и подгонка палитры.
+- 💎 **Krea 2 Tiled Diffusion** (`FiLKrea2TiledDiffusion`) — тайловая диффузия с сохранением контуров (Edge-Aware) и инъекцией микротекстур.
+- 📐 **Latent Upscaler Pro** (`FiLLatentUpscalePro`) — масштабирует латент с сохранением пропорций и привязкой к сетке.
 
-#### 🎨 FiL Design/Dataset
-- 📚 **LoRA Dataset Forge** (`FiLDatasetForge`) — пакетирование, подпись и генерация LoRA датасетов под kohya_ss.
+#### 🎨 FiL Design/📁 Dataset
+- 📚 **LoRA Dataset Forge** (`FiLDatasetForge`) — подключи `Load Image (from Folder)`, выбери источник подписей и нажми **Проверить**. Узел покажет число кадров, размеры после кропа и путь без вызова LLM. **Сохранить** запишет весь датасет в `datasets` внутри выходной папки ComfyUI.
 
-#### 🎨 FiL Design/Values & Tools
+#### 🎨 FiL Design/🧬 Models & LoRA
 - 🔄 **Model Cycler** (`FiLModelCycler`) — авто-переключатель моделей на каждом шаге с очисткой VRAM и водяными знаками.
 - 🧬 **LoRA Loader** (`FiLLoraLoader`) — авто-переключатель и парсер LoRA с автоизвлечением триггер-слов, режимом bypass и плашками подписей.
-- ♻️ **Seed Generator** (`FiLSeed`) — управление генератором случайных чисел (до MAX_SAFE_INTEGER).
-- 🔀 **Cyber Switch** (`FiLSignalSwitch`) — универсальный переключатель сигналов с пробросом `None`.
-- 👁️ **Show Any** (`FiLShowAny`) — универсальный инспектор и монитор любых данных со сквозной передачей, счётчиком и копированием.
 - 🧬 **LoRA Prompter** (`FiLLoraPrompter`) — смарт-компоновщик промптов с интерактивными кликабельными чипсами триггеров из LoRA Loader.
+
+#### 🎨 FiL Design/🔢 Values
+- 🌱 **Seed** (`FiLSeed`) — управление генератором случайных чисел (до MAX_SAFE_INTEGER).
+
+#### 🎨 FiL Design/🧰 Tools
+- 🧹 **Cleaner** (`FiLNeuroCleaner`) — очищает кэш VRAM и выгружает модели.
+- 🔀 **Cyber Switch** (`FiLSignalSwitch`) — универсальный переключатель сигналов с пробросом `None`.
+- 🖥️ **Show Any** (`FiLShowAny`) — универсальный инспектор и монитор любых данных со сквозной передачей, счётчиком и копированием.
+- ⏸️ **Pause** (`FiLPause`) — пауза с предпросмотром IMAGE. Можно подключить IMAGE, LATENT или оба. Continue передаёт сохранённые данные дальше, Pass пропускает паузу.
 - 📡 **Channel** (`FiLChannel`) — беспроводная трансляция сигналов по всему графу.
 
 ---

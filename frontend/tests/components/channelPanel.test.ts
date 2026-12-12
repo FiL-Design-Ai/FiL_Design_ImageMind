@@ -103,6 +103,31 @@ describe("ChannelPanel.vue", () => {
     expect(wrapper.findAll(".fil-channel-row")).toHaveLength(0);
   });
 
+  it("shows the source and assignment reason inside the target list", async () => {
+    const { ch } = scene();
+    const wrapper = await panelFor(ch);
+    await wrapper.find(".fil-channel-gear").trigger("click");
+    await nextTick();
+    expect(modal().querySelector(".fil-channel-origin")?.textContent).toContain("CheckpointLoaderSimple");
+    expect(modal().querySelector(".fil-channel-target-reason")?.textContent).toBe("Assigned automatically");
+    wrapper.unmount();
+  });
+
+  it("refreshes an open list when a subscription becomes incompatible", async () => {
+    const { ch, ks } = scene();
+    subscribeInput(ks, "model", "MODEL");
+    const { wrapper, state } = await panelWithState(ch);
+    await wrapper.find(".fil-channel-gear").trigger("click");
+    await nextTick();
+    expect(modal().querySelector(".fil-channel-target-reason")?.textContent).toBe("Assigned manually");
+    ks.inputs[0].type = "CLIP";
+    state.ui.refresh?.();
+    await nextTick();
+    expect(modal().querySelector(".fil-channel-target-reason")?.textContent).toBe("Incompatible types: MODEL → CLIP");
+    expect(modal().querySelector(".fil-channel-target [role='switch']")).toBeNull();
+    wrapper.unmount();
+  });
+
   it("lists one row per wired input, with the count of inputs it feeds", async () => {
     const { ch } = scene();
     const wrapper = await panelFor(ch);
@@ -298,7 +323,7 @@ describe("ChannelPanel.vue", () => {
     // The wire is gone from the graph, and the channel now owns the input.
     expect(ks.inputs[0].link).toBeNull();
     expect(Object.keys(graph.links)).toHaveLength(1); // only src→ch remains
-    expect(ks.properties.fil_wireless).toEqual({ subs: { model: "MODEL" } });
+    expect(ks.properties.fil_wireless).toEqual({ subs: { model: "MODEL" }, sources: { model: expect.any(String) } });
     // The row is now a normal "on" tick.
     expect(modal().querySelector("button.fil-w-switch")?.getAttribute("aria-checked")).toBe("true");
   });
@@ -321,7 +346,7 @@ describe("ChannelPanel.vue", () => {
     await wrapper.find(".fil-channel-gear").trigger("click");
     await nextTick();
 
-    expect(modal().querySelector(".fil-channel-target-reason")?.textContent).toContain("feeds this channel");
+    expect(modal().querySelector(".fil-channel-target-reason")?.textContent).toContain("would create a dependency cycle");
   });
 
   /**
@@ -476,6 +501,7 @@ describe("ChannelPanel.vue", () => {
 
       expect(ks.properties.fil_wireless).toEqual({
         subs: { positive: "CONDITIONING", negative: "CONDITIONING 2" },
+        sources: { positive: expect.any(String), negative: expect.any(String) },
       });
       expect(pairedInputFor("CONDITIONING")).toBe("positive");
       expect(pairedInputFor("CONDITIONING 2")).toBe("negative");
@@ -919,7 +945,7 @@ describe("ChannelPanel.vue", () => {
 
       // Taken over: wire gone, subscription present.
       expect(ks.inputs[0].link).toBeNull();
-      expect(ks.properties.fil_wireless).toEqual({ subs: { model: "MODEL" } });
+      expect(ks.properties.fil_wireless).toEqual({ subs: { model: "MODEL" }, sources: { model: expect.any(String) } });
 
       // The toast offers an Undo; running it restores the wire.
       const toasts = useToastStore();

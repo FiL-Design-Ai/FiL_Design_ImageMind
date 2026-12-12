@@ -47,6 +47,8 @@ const nativeWidgetNames = [
   "free_vram",
   "skip_on_error",
   "weight_dtype",
+  "reset_token",
+  "batch_index",
 ];
 
 // The node deliberately does NOT touch `app.queuePrompt`. An earlier draft

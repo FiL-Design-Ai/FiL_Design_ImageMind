@@ -17,9 +17,7 @@
  * renamed — a router whose outputs say `positive`/`negative` already knows
  * what each wire carries, and the channel might as well say so too. This is
  * only a better default for an unnamed slot; a name typed on the transmitter
- * always wins, and a subscription the user saved under an older name simply
- * reports `unknownChannel` once the name moves, which the diagnostics panel
- * surfaces rather than hiding.
+ * always wins. A rename changes the display name but retains the source.
  */
 
 import {
@@ -103,6 +101,8 @@ function collectFromNode(graph: WirelessGraph, node: WirelessNode, raw: RawChann
       type: origin.type,
       origin_id: origin.origin_id,
       origin_slot: origin.origin_slot,
+      // The physical link survives autogrow compaction, unlike its slot index.
+      sourceKey: JSON.stringify([String(node.id), String(input.link), String(origin.origin_id), origin.origin_slot]),
       customName: slotName(node, input) ?? originName(origin),
     });
   });

@@ -27,7 +27,7 @@ import FilButton from "@/components/widgets/FilButton.vue";
 import { useProviderStore, PROVIDER_LIST } from "@/stores/providerStore";
 import { isFavourite, toggleFavourite } from "@/stores/modelFavourites";
 import { noteRecent, recentsFor } from "@/stores/browserRecents";
-import { PROVIDER_LABEL, PROVIDER_ICON } from "@/composables/providerMeta";
+import { COMFY_LOCAL_PROVIDER, LOCAL_PROVIDERS, PROVIDER_LABEL, PROVIDER_ICON } from "@/composables/providerMeta";
 import { rankItems, type SearchField } from "@/lib/browserSearch";
 import type { BrowserItem, BrowserSidebarSection, BrowserTag } from "@/lib/browserTypes";
 import { useI18n } from "@/composables/useI18n";
@@ -48,7 +48,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useProviderStore();
-const { t, tPlural } = useI18n();
+const { t, tPlural, state: locale } = useI18n();
 
 const selectedProvider = ref<string>(props.provider);
 const selectedModel = ref<string>(props.model);
@@ -84,7 +84,7 @@ const STORAGE_KEY_CONTENT = "fil_model_picker_content_filter";
 const STORAGE_KEY_SORT = "fil_model_picker_sort_mode";
 
 type StatusFilter = "all" | "verified";
-type TypeFilter = "all" | "vision" | "text";
+type TypeFilter = "all" | "vision" | "audio" | "text";
 type TierFilter = "all" | "free" | "paid" | "local";
 type OnlyFilter = "all" | "fav" | "recent";
 type ContentFilter = "all" | "nsfw" | "sfw";
@@ -119,17 +119,16 @@ const currentModels = computed(() => store.modelsFor(selectedProvider.value));
 const visionModels = computed(() => store.visionModelsFor(selectedProvider.value));
 const nsfwModels = computed(() => store.nsfwModelsFor(selectedProvider.value));
 const verifiedModels = computed(() => store.verifiedModelsFor(selectedProvider.value));
+const audioModels = computed(() => store.audioModelsFor(selectedProvider.value));
 const isLoading = computed(() => store.isLoading(selectedProvider.value));
 const probe = computed(() => store.probeState[selectedProvider.value]);
 const catalogueError = computed(() => store.modelsByProvider[selectedProvider.value]?.error);
 const ageLabel = computed(() => store.cachedAgeLabel(selectedProvider.value, t));
 
-const isLocalProvider = computed(
-  () => selectedProvider.value === "ollama" || selectedProvider.value === "lmstudio",
-);
+const isLocalProvider = computed(() => LOCAL_PROVIDERS.has(selectedProvider.value));
 
 function getTier(m: string, p: string): "local" | "free" | "paid" {
-  if (p === "ollama" || p === "lmstudio") return "local";
+  if (LOCAL_PROVIDERS.has(p)) return "local";
   // Hugging Face, Groq, Google AI Studio, Cloudflare Workers AI provide free API tiers for their models
   if (p === "huggingface" || p === "groq" || p === "google" || p === "cloudflare") return "free";
   if (m.toLowerCase().includes(":free") || m.toLowerCase() === "openrouter/free") return "free";
@@ -146,6 +145,9 @@ function getTier(m: string, p: string): "local" | "free" | "paid" {
  */
 const visionSet = computed(() => new Set(visionModels.value));
 const isVision = (m: string) => visionSet.value.has(m);
+
+const audioSet = computed(() => new Set(audioModels.value));
+const isAudio = (m: string) => audioSet.value.has(m);
 
 const nsfwSet = computed(() => new Set(nsfwModels.value));
 const isNsfw = (m: string) => nsfwSet.value.has(m);
@@ -168,7 +170,9 @@ function passes(m: string, skip: "status" | "type" | "tier" | "only" | "content"
     if (statusFilter.value === "verified" && !isVerified(m)) return false;
   }
   if (skip !== "type" && typeFilter.value !== "all") {
-    if (typeFilter.value === "vision" ? !isVision(m) : isVision(m)) return false;
+    if (typeFilter.value === "vision" && !isVision(m)) return false;
+    if (typeFilter.value === "audio" && !isAudio(m)) return false;
+    if (typeFilter.value === "text" && (isVision(m) || isAudio(m))) return false;
   }
   if (skip !== "tier" && tierFilter.value !== "all" && getTier(m, p) !== tierFilter.value) return false;
   if (skip !== "only" && onlyFilter.value !== "all") {
@@ -181,6 +185,16 @@ function passes(m: string, skip: "status" | "type" | "tier" | "only" | "content"
 }
 
 const SEARCH_FIELDS: SearchField<BrowserItem>[] = [{ weight: 100, read: (item) => item.id }];
+const sizeNumber = computed(() => new Intl.NumberFormat(locale.lang, { maximumFractionDigits: 2 }));
+
+function diskSizeTag(model: string): BrowserTag | undefined {
+  const bytes = store.modelsByProvider[selectedProvider.value]?.modelSizesBytes?.[model];
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return;
+  const gib = bytes >= 1024 ** 3;
+  const size = sizeNumber.value.format(bytes / (gib ? 1024 ** 3 : 1024 ** 2));
+  const unit = gib ? t("pmp_gib", "GiB") : t("pmp_mib", "MiB");
+  return { label: `${size} ${unit}`, title: t("pmp_disk_size", "Model file size on disk") };
+}
 
 function tagsFor(m: string): BrowserTag[] {
   const tier = getTier(m, selectedProvider.value);
@@ -188,20 +202,24 @@ function tagsFor(m: string): BrowserTag[] {
   if (isVerified(m)) {
     tags.push({ label: t("pmp_badge_verified", "⚡ Verified"), tone: "ok" as const });
   }
-  tags.push(
-    isVision(m)
-      ? { label: t("pmp_tag_vision", "Vision"), tone: "accent" as const }
-      : { label: t("pmp_tag_text", "Text"), tone: "neutral" as const },
-    {
-      label:
-        tier === "local"
-          ? t("pmp_tag_local", "Local")
-          : tier === "free"
-            ? t("pmp_tag_free", "Free")
-            : t("pmp_tag_paid", "Paid"),
-      tone: tier === "free" ? ("ok" as const) : ("neutral" as const),
-    },
-  );
+  if (isVision(m)) {
+    tags.push({ label: t("pmp_tag_vision", "Vision"), tone: "accent" as const });
+  }
+  if (isAudio(m)) {
+    tags.push({ label: t("pmp_tag_audio", "🎧 Audio"), tone: "accent" as const });
+  }
+  if (!isVision(m) && !isAudio(m)) {
+    tags.push({ label: t("pmp_tag_text", "Text"), tone: "neutral" as const });
+  }
+  tags.push(diskSizeTag(m) ?? {
+    label:
+      tier === "local"
+        ? t("pmp_tag_local", "Local")
+        : tier === "free"
+          ? t("pmp_tag_free", "Free")
+          : t("pmp_tag_paid", "Paid"),
+    tone: tier === "free" ? ("ok" as const) : ("neutral" as const),
+  });
   if (isNsfw(m)) {
     tags.push({ label: t("pmp_tag_nsfw", "🔞 NSFW"), tone: "warn" as const });
   }
@@ -209,7 +227,8 @@ function tagsFor(m: string): BrowserTag[] {
 }
 
 function toItem(m: string): BrowserItem {
-  return { id: m, label: m, title: m, icon: isVision(m) ? "👁" : "📝", tags: tagsFor(m) };
+  const icon = isAudio(m) && isVision(m) ? "👁🎧" : isAudio(m) ? "🎧" : isVision(m) ? "👁" : "📝";
+  return { id: m, label: m, title: m, icon, tags: tagsFor(m) };
 }
 
 function compareModels(a: string, b: string): number {
@@ -260,6 +279,7 @@ const chipFreeCount = computed(
     ).length,
 );
 const chipVisionCount = computed(() => currentModels.value.filter(isVision).length);
+const chipAudioCount = computed(() => currentModels.value.filter(isAudio).length);
 const chipNsfwCount = computed(() => currentModels.value.filter(isNsfw).length);
 
 const hasActiveFilters = computed(() => {
@@ -286,7 +306,7 @@ const sidebarSections = computed<BrowserSidebarSection[]>(() => [
   {
     id: "providers",
     heading: t("pmp_group_provider", "Provider"),
-    rows: PROVIDER_LIST.map((p) => ({
+    rows: [COMFY_LOCAL_PROVIDER, ...PROVIDER_LIST].map((p) => ({
       id: `provider:${p}`,
       label: PROVIDER_LABEL[p] ?? p,
       iconName: PROVIDER_ICON[p],
@@ -470,11 +490,11 @@ function confirmSelection(id?: string) {
           type="button"
           class="pmp-chip pmp-chip-free"
           :class="{ on: tierFilter === 'free' || tierFilter === 'local', zero: chipFreeCount === 0 }"
-          :title="t('pmp_tier_free', 'Free models only')"
+          :title="isLocalProvider ? t('pmp_tier_local', 'Local') : t('pmp_tier_free', 'Free models only')"
           @click="tierFilter = tierFilter === 'free' || tierFilter === 'local' ? 'all' : (isLocalProvider ? 'local' : 'free')"
         >
-          <span class="pmp-chip-icon">🆓</span>
-          <span class="pmp-chip-label">{{ t('pmp_chip_free', 'Free') }}</span>
+          <span class="pmp-chip-icon">{{ isLocalProvider ? '📁' : '🆓' }}</span>
+          <span class="pmp-chip-label">{{ isLocalProvider ? t('pmp_tier_local', 'Local') : t('pmp_chip_free', 'Free') }}</span>
           <span class="pmp-chip-count">{{ chipFreeCount }}</span>
         </button>
         <button
@@ -487,6 +507,17 @@ function confirmSelection(id?: string) {
           <span class="pmp-chip-icon">👁</span>
           <span class="pmp-chip-label">{{ t('pmp_chip_vision', 'Vision') }}</span>
           <span class="pmp-chip-count">{{ chipVisionCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="pmp-chip pmp-chip-audio"
+          :class="{ on: typeFilter === 'audio', zero: chipAudioCount === 0 }"
+          :title="t('pmp_type_audio', 'Audio capable models only')"
+          @click="typeFilter = typeFilter === 'audio' ? 'all' : 'audio'"
+        >
+          <span class="pmp-chip-icon">🎧</span>
+          <span class="pmp-chip-label">{{ t('pmp_chip_audio', 'Audio') }}</span>
+          <span class="pmp-chip-count">{{ chipAudioCount }}</span>
         </button>
         <button
           type="button"
@@ -521,7 +552,8 @@ function confirmSelection(id?: string) {
         <span v-else-if="probe && probe.status && probe.status !== 'available'" class="pmp-badge error">
           ⚠️ {{ probe.message || probe.status }}
         </span>
-        <span v-else class="pmp-badge online">● {{ t('pmp_online', 'Online') }}</span>
+        <span v-else class="pmp-badge online">● {{ selectedProvider === COMFY_LOCAL_PROVIDER
+          ? t('pmp_on_disk', 'On disk') : t('pmp_online', 'Online') }}</span>
         <span v-if="ageLabel" class="pmp-age">{{ ageLabel }}</span>
       </span>
       <FilButton
@@ -543,7 +575,7 @@ function confirmSelection(id?: string) {
              has to be readable in full, and model names run very long. -->
         <div class="pmp-det-id">{{ selectedModel }}</div>
         <div class="pmp-det-tags">
-          <span v-for="tag in detailTags" :key="tag.label" class="pmp-det-tag" :class="tag.tone">{{ tag.label }}</span>
+          <span v-for="tag in detailTags" :key="tag.label" class="pmp-det-tag" :class="tag.tone" :title="tag.title">{{ tag.label }}</span>
         </div>
         <div class="pmp-det-acts">
           <FilButton
@@ -660,6 +692,12 @@ function confirmSelection(id?: string) {
   border-color: var(--fil-accent);
   color: var(--fil-accent-text);
   box-shadow: 0 0 6px color-mix(in srgb, var(--fil-accent) 25%, transparent);
+}
+.pmp-chip.pmp-chip-audio.on {
+  background: color-mix(in srgb, #a855f7 18%, transparent);
+  border-color: #a855f7;
+  color: #c084fc;
+  box-shadow: 0 0 6px color-mix(in srgb, #a855f7 25%, transparent);
 }
 .pmp-chip.pmp-chip-nsfw.on {
   background: color-mix(in srgb, var(--fil-warn) 15%, transparent);

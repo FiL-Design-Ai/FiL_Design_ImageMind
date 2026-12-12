@@ -39,5 +39,6 @@ CONTRACT = NodeContract(
         NodeOutput(name="latent", type="LATENT"),
         NodeOutput(name="vae", type="ANY"),
         NodeOutput(name="image", type="IMAGE"),
+        NodeOutput(name="denoised_output", type="LATENT"),
     ],
 )

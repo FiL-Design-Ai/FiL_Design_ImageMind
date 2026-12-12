@@ -254,7 +254,10 @@ test.describe("wireless channels in a real ComfyUI", () => {
       ) as unknown as { properties?: Record<string, unknown> } | undefined;
       return sampler?.properties?.fil_wireless ?? null;
     });
-    expect(wireless).toEqual({ subs: { positive: "CONDITIONING", negative: "CONDITIONING 2" } });
+    expect(wireless).toEqual({
+      subs: { positive: "CONDITIONING", negative: "CONDITIONING 2" },
+      sources: { positive: expect.any(String), negative: expect.any(String) },
+    });
 
     await expect.poll(() => page.locator(".fil-channel-cluster-row").count(), { timeout: 5_000 }).toBe(0);
     await expect

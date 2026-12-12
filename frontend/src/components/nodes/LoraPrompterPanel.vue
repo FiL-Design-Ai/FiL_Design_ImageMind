@@ -46,14 +46,18 @@ function parseTriggerWords(raw: string): string[] {
 }
 
 /**
- * Live trigger words: extracted from state, or resolved directly from connected LoRA Loader in the graph.
+ * Prefer execution data for the connected input, with a pre-run graph preview.
  */
 const triggerList = computed<string[]>(() => {
-  const fromState = parseTriggerWords(rawTriggers.value);
-  if (fromState.length > 0) return fromState;
-
+  void props.state.ui.linkVersion;
   const node = props.state.node;
   const trigSlot = node?.inputs?.find((i) => i.name === "triggers");
+  if (!isLinked("triggers")) return parseTriggerWords(rawTriggers.value);
+
+  const runtime = props.state.ui.runtimeTriggers;
+  if (typeof runtime === "string" && props.state.ui.runtimeTriggerLink === trigSlot?.link) {
+    return parseTriggerWords(runtime);
+  }
   if (trigSlot && trigSlot.link != null && node?.graph?.links) {
     const link = node.graph.links[trigSlot.link];
     if (link?.origin_id != null) {

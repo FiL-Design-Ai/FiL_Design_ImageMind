@@ -67,6 +67,11 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   projects: [
     {
+      name: "nodes2",
+      testMatch: /scanner(?:Node|SceneMap)Workflow\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },

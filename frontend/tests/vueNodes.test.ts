@@ -89,6 +89,13 @@ describe("hiding a native widget", () => {
 });
 
 describe("a real node registration", () => {
+  beforeEach(() => {
+    (globalThis as { LiteGraph?: { vueNodesMode: boolean } }).LiteGraph = { vueNodesMode: true };
+  });
+  afterEach(() => {
+    delete (globalThis as { LiteGraph?: unknown }).LiteGraph;
+  });
+
   it("leaves 🎬 Cinema Rig with nothing above its panel but the one socket row", async () => {
     vi.doMock("@/nodes2/domWidgetHost", () => ({
       addFilDomWidget: () => ({ name: "fil_cinema_rig_view", value: {} }),

@@ -1,10 +1,10 @@
 import { defineAsyncComponent } from "vue";
-import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
+import type { ComfyLikeWidget, ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
 import { createSyncedNodeState, findFilWidget, hideNativeWidget, sanitizeWidgetValue } from "@/nodes2/util";
-import { exposeWidgetInputSockets, installWidgetSocketSync } from "@/nodes2/widgetInputSockets";
+import { exposeWidgetInputSockets, installWidgetSocketSync, readLinkedInputs } from "@/nodes2/widgetInputSockets";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
 import { FIL_STATE_KEY, installFilStatePersistence, restoreFilState, type PersistedPanelState } from "@/nodes2/statePersistence";
 
@@ -30,6 +30,10 @@ const KSamplerVue = defineAsyncComponent(() => import("@/components/nodes/KSampl
 export const KSAMPLER_SOCKET_INPUTS = [
   "seed", "steps", "cfg", "denoise", "eta", "sampler_name", "scheduler",
 ];
+
+export const KSAMPLER_EXTERNAL_SOCKETS = [
+  ["sigmas", "SIGMAS"], ["sampler", "SAMPLER"], ["noise", "NOISE"], ["guider", "GUIDER"],
+] as const;
 
 const numericDefaults: Record<string, number> = {
   seed: 0, steps: 20, cfg: 7.0, denoise: 1.0, eta: 1.0,
@@ -92,6 +96,16 @@ export const ksamplerNode: NodeModule = {
       for (const name of HIDE) {
         hideNativeWidget(node, name);
       }
+      // A NOISE object owns the seed while connected. Preserve the widget's
+      // saved seed and queue mode for when the wire is removed.
+      const seedControl = findFilWidget(node, "control_after_generate");
+      for (const phase of ["beforeQueued", "afterQueued"] as const) {
+        const run = seedControl?.[phase];
+        if (!seedControl || typeof run !== "function") continue;
+        seedControl[phase] = function (this: ComfyLikeWidget, ...args: unknown[]) {
+          if (!readLinkedInputs(node, ["noise"]).noise) return run.apply(this, args);
+        };
+      }
       const state = {
         nodeState: createSyncedNodeState(node, initial),
         initialValues: { ...initial },
@@ -127,6 +141,18 @@ export const ksamplerNode: NodeModule = {
       const hasFilState = Boolean((args[0] as Record<string, unknown> | undefined)?.[FIL_STATE_KEY]);
       syncAll(node, state.nodeState, hasFilState);
       restoreFilState(state, args[0]);
+      // Old workflows supply their own slot arrays. Append new ports so their
+      // existing graph links keep the indices saved in those arrays.
+      const socketNode = node as LGraphNode & {
+        addInput?: (name: string, type: string) => void;
+        addOutput?: (name: string, type: string) => void;
+      };
+      for (const [name, type] of KSAMPLER_EXTERNAL_SOCKETS) {
+        if (!node.inputs?.some((input) => input.name === name)) socketNode.addInput?.(name, type);
+      }
+      if (!node.outputs?.some((output) => output.name === "denoised_output")) {
+        socketNode.addOutput?.("denoised_output", "LATENT");
+      }
       exposeWidgetInputSockets(this, KSAMPLER_SOCKET_INPUTS);
       return result;
     };

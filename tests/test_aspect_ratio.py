@@ -53,6 +53,7 @@ def test_compute_aspect_ratio_info_orientations():
     res_ut = compute_aspect_ratio_info(1080, 2560)
     assert res_ut["active"] is True
     assert res_ut["orientation"] == "Ultra-Tall"
+    assert compute_aspect_ratio_info(2048, 4096)["ratio_str"] == "1:2"
 
 
 def test_prompt_generator_aspect_ratio_integration():

@@ -267,18 +267,23 @@ def _quoted_literals(source_text: str) -> List[str]:
 
 
 def _normalize_elements(
-    values: Any, *, source_text: str, fallback_desc: str
+    values: Any, *, source_text: str, fallback_desc: str, lettering=None
 ) -> List[Dict[str, Any]]:
-    """Normalize a list of elements, injecting any user quoted literals."""
+    """Scanner passes explicit lettering. Other callers retain their quote policy."""
     normalized: List[Dict[str, Any]] = []
     if isinstance(values, list):
         for value in values:
             element = _normalize_element(value)
             if element:
                 normalized.append(element)
-    existing_text = {item.get("text", "").lower() for item in normalized if item.get("type") == "text"}
-    for literal in _quoted_literals(source_text):
-        if literal.lower() in existing_text:
+    literals = _quoted_literals(source_text) if lettering is None else lettering
+    for literal in literals:
+        matches = [item for item in normalized if item.get("type") == "text"
+                   and item.get("text", "").lower() == literal.lower()]
+        if matches and (lettering is None or any(item["text"] == literal for item in matches)):
+            continue
+        if len(matches) == 1 and matches[0]["text"] not in literals:
+            matches[0]["text"] = literal
             continue
         normalized.append(
             {
@@ -357,6 +362,7 @@ def adapt_ideogram4_caption(
     style_text: str = "",
     style_type: str = "",
     source_text: str = "",
+    lettering=None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Validate / repair an Ideogram 4 JSON caption.
 
@@ -401,7 +407,7 @@ def adapt_ideogram4_caption(
     # For quoted-literal extraction: prefer source_text (LLM output), skip raw JSON.
     elements_source = source_text or ("" if raw_text.strip().startswith(("{", "[")) else raw_text)
     elements = _normalize_elements(
-        composition.get("elements"), source_text=elements_source, fallback_desc=high_level
+        composition.get("elements"), source_text=elements_source, fallback_desc=high_level, lettering=lettering
     )
 
     caption = {
@@ -682,6 +688,7 @@ def convert_to_dit_format(
     *,
     style_enforcer: Any = None,
     agent_output_mode: str = "prose",
+    lettering=None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Convert raw LLM text into the model-specific target format.
 
@@ -719,6 +726,7 @@ def convert_to_dit_format(
     if response_format == "json" and model_uses_ideogram_json_schema(model_type):
         return adapt_ideogram4_caption(
             text, style_text=style_text, style_type=style_type, source_text=source_text,
+            lettering=lettering,
         )
 
     # Generic json mode.
@@ -892,6 +900,7 @@ def post_convert_prompt(
     source_text: str = "",
     style_enforcer: Any = None,
     agent_output_mode: str = "prose",
+    lettering=None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Node-facing entry point. Delegates to convert_to_dit_format.
 
@@ -910,4 +919,5 @@ def post_convert_prompt(
         source_text=source_text,
         style_enforcer=style_enforcer,
         agent_output_mode=agent_output_mode,
+        lettering=lettering,
     )

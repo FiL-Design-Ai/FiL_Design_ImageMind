@@ -31,6 +31,22 @@ export const EDIT_ENCODER_SOCKET_INPUTS = ["prompt", "prompt_strength", "referen
  */
 const LEGACY_WIDGETS = ["reference_treatment", "treatment_per_reference"];
 
+// ComfyUI saves widget values by index and creates required widgets first.
+// Keep the existing order when previously required widgets become optional.
+const EDIT_ENCODER_WIDGET_ORDER = [
+  "prompt", "system_preset", "reference_mode", "reference_treatment",
+  "reference_latents_method", "reference_cards", "system_prompt",
+  "treatment_per_reference", "reference_strength", "vision_megapixels",
+  "latent_megapixels", "prompt_strength",
+];
+
+function restoreWidgetOrder(node: LGraphNode) {
+  const widgets = node.widgets;
+  if (!widgets) return;
+  const ranks = new Map(EDIT_ENCODER_WIDGET_ORDER.map((name, index) => [name, index]));
+  widgets.sort((a, b) => (ranks.get(a.name ?? "") ?? ranks.size) - (ranks.get(b.name ?? "") ?? ranks.size));
+}
+
 // The panel drives all controls that decide what happens to a reference and
 // configures the VLM text encoder and latent injection methods. All native
 // LiteGraph widgets are hidden so they don't break layout or render raw grey boxes.
@@ -135,6 +151,7 @@ export const editEncoderNode: NodeModule = {
     p.onNodeCreated = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalCreated?.apply(this, args);
       const node = this as LGraphNode & { _filEditEncoderState?: { ui: Record<string, unknown> }; _filEditEncoderLastRun?: EditEncoderRun };
+      restoreWidgetOrder(node);
       const initial: Record<string, unknown> = {};
       syncAll(node, initial);
       for (const name of HIDE) {

@@ -11,6 +11,7 @@ from ...dataset.bucketing import (
     CROP_MODES as DATASET_CROP_MODES,
 )
 from ...dataset.captioning import CAPTION_MODES as DATASET_CAPTION_MODES
+from ...dataset.captioning import CAPTION_SOURCES as DATASET_CAPTION_SOURCES
 from ...dataset.writer import (
     CAPTION_EXTENSIONS as DATASET_CAPTION_EXTENSIONS,
     IMAGE_FORMATS as DATASET_IMAGE_FORMATS,
@@ -22,8 +23,8 @@ CONTRACT = NodeContract(
     id="FiLDatasetForge",
     title="📚 LoRA Dataset Forge",
     category=CATEGORY_DATASET,
-    description="Batch → aspect-bucketed images + LLM captions written as a kohya/flat LoRA dataset.",
-    min_size=(350, 460),
+    description="Image batch or list → checked crops and captions in a kohya/flat LoRA dataset.",
+    min_size=(350, 300),
     family="llm",
     inputs=NodeInputs(
         required=[
@@ -49,6 +50,7 @@ CONTRACT = NodeContract(
             _combo("image_format", list(DATASET_IMAGE_FORMATS), "png", section="advanced"),
             _int("jpg_quality", default=95, minv=50, maxv=100, step=1, section="advanced"),
             _int("seed", default=-1, minv=-1, maxv=999999999999, step=1, section="advanced"),
+            _combo("caption_source", list(DATASET_CAPTION_SOURCES), "legacy", label="Caption source", section="settings"),
         ],
     ),
     outputs=[

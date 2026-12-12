@@ -27,6 +27,7 @@ const props = withDefaults(
     label?: string;
     title?: string;
     previewMode?: string;
+    previewSelectedOnHover?: boolean;
     autoOpen?: boolean;
     /**
      * What the closed trigger shows, when that differs from the option's own
@@ -53,38 +54,44 @@ const panelRef = ref<HTMLElement | null>(null);
 const searchRef = ref<HTMLInputElement | null>(null);
 const panelStyle = ref<Record<string, string>>({});
 
-const hoveredOption = ref<string | null>(null);
+const hoverPreviewValue = ref<string | null>(null);
 const hoverPreviewFailed = ref(false);
 const hoverPreviewStyle = ref<Record<string, string>>({});
 
-function onOptionMouseEnter(o: FilComboOption, idx: number, e: MouseEvent) {
-  activeIndex.value = idx;
-  if (!props.previewMode || !o.value) {
-    hoveredOption.value = null;
+function showHoverPreview(value: string, anchor: HTMLElement) {
+  if (!props.previewMode || !value) {
+    hideHoverPreview();
     return;
   }
-  if (hoveredOption.value !== o.value) {
-    hoveredOption.value = o.value;
-    hoverPreviewFailed.value = false;
-  }
-  const el = e.currentTarget as HTMLElement | null;
-  if (el) {
-    const rect = el.getBoundingClientRect();
-    const viewportW = window.innerWidth;
-    const previewW = 160;
-    const openLeft = rect.right + previewW + 16 > viewportW;
-    hoverPreviewStyle.value = {
-      top: `${Math.max(10, rect.top)}px`,
-      ...(openLeft
-        ? { right: `${viewportW - rect.left + 8}px` }
-        : { left: `${rect.right + 8}px` }),
-    };
+  hoverPreviewValue.value = value;
+  hoverPreviewFailed.value = false;
+  const rect = anchor.getBoundingClientRect();
+  const viewportW = window.innerWidth;
+  const openLeft = rect.right + 160 + 16 > viewportW;
+  hoverPreviewStyle.value = {
+    top: `${Math.max(10, Math.min(rect.top, window.innerHeight - 230))}px`,
+    ...(openLeft
+      ? { right: `${viewportW - rect.left + 8}px` }
+      : { left: `${rect.right + 8}px` }),
+  };
+}
+
+function hideHoverPreview() {
+  hoverPreviewValue.value = null;
+}
+
+function onOptionMouseEnter(option: FilComboOption, index: number, event: MouseEvent) {
+  activeIndex.value = index;
+  if (event.currentTarget instanceof HTMLElement) showHoverPreview(option.value, event.currentTarget);
+}
+
+function onTriggerMouseEnter() {
+  if (props.previewSelectedOnHover && !open.value && !props.disabled && triggerRef.value) {
+    showHoverPreview(modelValue.value, triggerRef.value);
   }
 }
 
-function onOptionMouseLeave() {
-  hoveredOption.value = null;
-}
+watch([modelValue, () => props.previewMode, () => props.disabled], hideHoverPreview);
 
 const selected = computed(() => props.options.find((o) => o.value === modelValue.value));
 
@@ -255,6 +262,7 @@ function onWindowChange(e: Event) {
 
 function openPanel() {
   if (props.disabled) return;
+  hideHoverPreview();
   open.value = true;
   query.value = "";
   // Open where the current value lives, not at the root: on a LoRA two folders
@@ -283,6 +291,7 @@ const emit = defineEmits<{
 
 function close() {
   if (!open.value) return;
+  hideHoverPreview();
   open.value = false;
   emit("close");
   window.removeEventListener("resize", onWindowChange);
@@ -378,6 +387,9 @@ defineExpose({
       aria-haspopup="listbox"
       @click="toggle"
       @keydown="onTriggerKeydown"
+      @mouseenter="onTriggerMouseEnter"
+      @mouseleave="hideHoverPreview"
+      @wheel.passive="hideHoverPreview"
     >
       <FilIcon v-if="selected?.icon" :name="selected.icon" :size="16" />
       <span
@@ -400,7 +412,7 @@ defineExpose({
           class="fil-combo-search"
           :placeholder="placeholder"
           spellcheck="false"
-          @keydown.stop
+          @keydown.stop="onPanelKeydown"
         />
         <div v-if="browsing && crumbs.length" class="fil-combo-crumbs">
           <button type="button" class="fil-combo-crumb" @click="curPath = ''">All</button>
@@ -431,7 +443,7 @@ defineExpose({
             :aria-selected="entry.option?.value === modelValue"
             :title="entry.option?.value"
             @mouseenter="entry.option && onOptionMouseEnter(entry.option, i, $event)"
-            @mouseleave="onOptionMouseLeave"
+            @mouseleave="hideHoverPreview"
             @click="activate(entry)"
           >
             <span v-if="entry.kind === 'folder'" class="fil-combo-folder-icon">📁</span>
@@ -447,12 +459,13 @@ defineExpose({
       </div>
       <!-- Hover Image Preview Popup -->
       <div
-        v-if="open && previewMode && hoveredOption && !hoverPreviewFailed"
+        v-if="previewMode && hoverPreviewValue && !hoverPreviewFailed"
         class="fil-combo-hover-preview"
         :style="hoverPreviewStyle"
       >
         <img
-          :src="`${ROUTE_PREFIX}/model_preview/${previewMode}?path=${encodeURIComponent(hoveredOption)}`"
+          :key="hoverPreviewValue"
+          :src="`${ROUTE_PREFIX}/model_preview/${previewMode}?path=${encodeURIComponent(hoverPreviewValue)}`"
           class="fil-combo-hover-img"
           alt="Model Preview"
           @error="hoverPreviewFailed = true"

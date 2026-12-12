@@ -3,7 +3,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from .config import LOCAL_PROVIDERS, PROVIDERS, get_config
+from .config import COMFY_LOCAL_PROVIDER, LOCAL_PROVIDERS, PROVIDERS, get_config
 
 from .brand import BRAND
 
@@ -204,6 +204,8 @@ def get_safe_provider_accounts() -> Dict[str, Dict[str, Any]]:
     stored = _load_auth_json()
     result: Dict[str, Dict[str, Any]] = {}
     for provider, definition in PROVIDERS.items():
+        if provider == COMFY_LOCAL_PROVIDER:
+            continue
         api = stored.get(provider, {}).get("api", {})
         local = provider in LOCAL_PROVIDERS
         key, source = get_api_key_with_source(provider)
