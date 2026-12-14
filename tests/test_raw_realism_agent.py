@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from FiL_Design_ImageMind.common.data import (
     AGENTS,
     AGENT_EMOJIS,
@@ -107,7 +109,16 @@ def test_direct_raw_realism_keeps_framing_and_removes_source_medium(stub_scanner
     assert diagnostic in result[0]
 
 
-def test_direct_photo_rechecks_overlapping_regions_against_the_entire_frame(stub_scanner_generate):
+@pytest.fixture
+def stub_local_vision(monkeypatch, stub_scanner_generate):
+    """The mocked local provider has a vision checkpoint even on a bare CI runner."""
+    from FiL_Design_ImageMind.common import local_llm
+
+    monkeypatch.setattr(local_llm, "supports_vision", lambda model: model == "qwen3.5_9b_w4a8_gptq.safetensors")
+    return stub_scanner_generate
+
+
+def test_direct_photo_rechecks_overlapping_regions_against_the_entire_frame(stub_local_vision):
     import base64
     import io
 
@@ -136,7 +147,7 @@ def test_direct_photo_rechecks_overlapping_regions_against_the_entire_frame(stub
         reply = next(replies)
         return reply if isinstance(reply, str) else json.dumps(reply)
 
-    stub_scanner_generate(generate)
+    stub_local_vision(generate)
     frame = np.ones((1, 400, 600, 3), dtype=np.float32) * np.linspace(0, 1, 600, dtype=np.float32)[None, None, :, None]
     result = _execute(
         config={"provider": "comfy_local", "model": "qwen3.5_9b_w4a8_gptq.safetensors"},
@@ -155,7 +166,7 @@ def test_direct_photo_rechecks_overlapping_regions_against_the_entire_frame(stub
     assert "painted outline" not in result[0]
 
 
-def test_direct_photo_preserves_context_if_one_region_is_unreadable(stub_scanner_generate):
+def test_direct_photo_preserves_context_if_one_region_is_unreadable(stub_local_vision):
     import numpy as np
 
     calls = []
@@ -171,7 +182,7 @@ def test_direct_photo_preserves_context_if_one_region_is_unreadable(stub_scanner
         calls.append(kwargs)
         return next(replies)
 
-    stub_scanner_generate(generate)
+    stub_local_vision(generate)
     result = _execute(
         config={"provider": "comfy_local", "model": "qwen3.5_9b_w4a8_gptq.safetensors"},
         agent="Raw Realism", language="en", model_type="Auto/None",
@@ -183,7 +194,7 @@ def test_direct_photo_preserves_context_if_one_region_is_unreadable(stub_scanner
     assert "Two leather boots." in result[0]
 
 
-def test_direct_photo_reconstructs_flat_art_without_reusing_source_lighting(stub_scanner_generate):
+def test_direct_photo_reconstructs_flat_art_without_reusing_source_lighting(stub_local_vision):
     import numpy as np
 
     calls = []
@@ -202,7 +213,7 @@ def test_direct_photo_reconstructs_flat_art_without_reusing_source_lighting(stub
         reply = next(replies)
         return reply if isinstance(reply, str) else json.dumps(reply)
 
-    stub_scanner_generate(generate)
+    stub_local_vision(generate)
     frame = np.ones((1, 200, 300, 3), dtype=np.float32)
     frame[:, 20:160, 60:210] = 0
     result = _execute(
