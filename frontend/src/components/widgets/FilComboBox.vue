@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { usePanelText } from "@/composables/usePanelText";
+const tr = usePanelText();
+import { useOptionText } from "@/composables/usePanelText";
+const panelOption = useOptionText();
 /**
  * Custom dropdown replacing a native `<select>` when options need an icon
  * (provider logos) and/or a badge (vision-capable models) — native
@@ -22,6 +26,8 @@ const props = withDefaults(
   defineProps<{
     options: FilComboOption[];
     searchable?: boolean;
+    /** Match the width and density of an inline parameter rather than a model browser. */
+    compact?: boolean;
     placeholder?: string;
     disabled?: boolean;
     label?: string;
@@ -108,7 +114,7 @@ const filtered = computed(() => {
 });
 
 function optionLabel(o: FilComboOption): string {
-  return o.label ?? o.value;
+  return props.searchable ? (o.label ?? o.value) : panelOption(o.label ?? o.value);
 }
 
 /**
@@ -214,7 +220,7 @@ function computePosition() {
   const rect = trigger.getBoundingClientRect();
   const viewportH = window.innerHeight;
   const viewportW = window.innerWidth;
-  const maxPanelHeight = 260;
+  const maxPanelHeight = props.compact ? 224 : 260;
   const spaceBelow = viewportH - rect.bottom;
   const openUpward = spaceBelow < maxPanelHeight && rect.top > spaceBelow;
 
@@ -231,9 +237,11 @@ function computePosition() {
   const PANEL_CHROME = 92;
   const EDGE_MARGIN = 16;
   const room = (openUpward ? rect.top : spaceBelow) - PANEL_CHROME - EDGE_MARGIN;
-  const listMaxHeight = Math.round(Math.min(560, Math.max(180, room)));
+  const listMaxHeight = props.compact
+    ? Math.round(Math.min(204, Math.max(24, (openUpward ? rect.top : spaceBelow) - 16)))
+    : Math.round(Math.min(560, Math.max(180, room)));
 
-  const panelWidth = Math.max(rect.width, 380);
+  const panelWidth = props.compact ? Math.min(rect.width, viewportW - 24) : Math.max(rect.width, 380);
   let left = rect.left;
   if (left + panelWidth > viewportW - 12) {
     left = Math.max(12, viewportW - panelWidth - 12);
@@ -243,7 +251,7 @@ function computePosition() {
     left: `${left}px`,
     width: `${panelWidth}px`,
     "--fil-combo-list-max": `${listMaxHeight}px`,
-    minWidth: "320px",
+    minWidth: props.compact ? "0" : "320px",
     maxWidth: "calc(100vw - 24px)",
     ...(openUpward
       ? { bottom: `${viewportH - rect.top + 4}px` }
@@ -276,6 +284,7 @@ function openPanel() {
   nextTick(() => {
     computePosition();
     if (props.searchable) searchRef.value?.focus();
+    scrollActiveOption();
     // Registered after the panel has actually rendered (Teleport target
     // exists) so panelRef is never null while these listeners are live.
     window.addEventListener("resize", onWindowChange as EventListener);
@@ -338,9 +347,11 @@ function onPanelKeydown(e: KeyboardEvent) {
   if (e.key === "ArrowDown") {
     e.preventDefault();
     activeIndex.value = list.length ? (activeIndex.value + 1) % list.length : 0;
+    nextTick(scrollActiveOption);
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
     activeIndex.value = list.length ? (activeIndex.value - 1 + list.length) % list.length : 0;
+    nextTick(scrollActiveOption);
   } else if (e.key === "Enter") {
     e.preventDefault();
     const entry = list[activeIndex.value];
@@ -353,6 +364,10 @@ function onPanelKeydown(e: KeyboardEvent) {
 }
 
 watch(query, () => { activeIndex.value = 0; });
+function scrollActiveOption() {
+  if (!props.compact || !open.value) return;
+  panelRef.value?.querySelector(".fil-combo-option.active")?.scrollIntoView?.({ block: "nearest" });
+}
 
 onMounted(() => {
   if (props.autoOpen) {
@@ -366,6 +381,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", onWindowChange);
   window.removeEventListener("scroll", onWindowChange, true);
   document.removeEventListener("mousedown", onDocMouseDown, true);
+  window.removeEventListener("pointerdown", onDocPointerDown, true);
 });
 
 defineExpose({
@@ -396,67 +412,71 @@ defineExpose({
         class="fil-combo-trigger-label"
         :class="{ 'is-placeholder': !selected && !modelValue }"
       >
-        {{ triggerLabel || (selected ? optionLabel(selected) : (modelValue || placeholder)) }}
+        {{ triggerLabel || (selected ? optionLabel(selected) : (modelValue || (placeholder === 'Search…' ? tr('Search…', 'Поиск…') : placeholder))) }}
       </span>
       <span v-if="selected?.badge" class="fil-combo-badge">{{ selected.badge }}</span>
       <span class="fil-combo-chevron">▾</span>
     </button>
 
     <Teleport to="body">
-      <div v-if="open" ref="panelRef" class="fil-combo-panel" :style="panelStyle" role="listbox" @keydown="onPanelKeydown" @wheel.stop>
-        <input
-          v-if="searchable"
-          ref="searchRef"
-          v-model="query"
-          type="search"
-          class="fil-combo-search"
-          :placeholder="placeholder"
-          spellcheck="false"
-          @keydown.stop="onPanelKeydown"
-        />
-        <div v-if="browsing && crumbs.length" class="fil-combo-crumbs">
-          <button type="button" class="fil-combo-crumb" @click="curPath = ''">All</button>
-          <template v-for="(crumb, i) in crumbs" :key="crumb.path">
-            <span class="fil-combo-crumb-sep">›</span>
+      <Transition name="fil-combo-compact" :css="compact" @before-leave="el => el.toggleAttribute('inert', Boolean(compact))">
+        <div v-if="open" ref="panelRef" class="fil-combo-panel" :class="{ 'is-compact': compact }"
+          :style="panelStyle" role="listbox" @keydown="onPanelKeydown" @wheel.stop>
+          <input
+            v-if="searchable"
+            ref="searchRef"
+            v-model="query"
+            type="search"
+            class="fil-combo-search"
+            :placeholder="placeholder === 'Search…' ? tr('Search…', 'Поиск…') : placeholder"
+            spellcheck="false"
+            @keydown.stop="onPanelKeydown"
+          />
+          <div v-if="browsing && crumbs.length" class="fil-combo-crumbs">
+            <button type="button" class="fil-combo-crumb" @click="curPath = ''">All</button>
+            <template v-for="(crumb, i) in crumbs" :key="crumb.path">
+              <span class="fil-combo-crumb-sep">›</span>
+              <button
+                type="button"
+                class="fil-combo-crumb"
+                :class="{ here: i === crumbs.length - 1 }"
+                @click="curPath = crumb.path"
+              >
+                {{ crumb.label }}
+              </button>
+            </template>
+          </div>
+          <div class="fil-combo-list" @wheel.stop>
             <button
+              v-for="(entry, i) in entries"
+              :key="entry.kind + (entry.option?.value ?? entry.path ?? entry.label)"
               type="button"
-              class="fil-combo-crumb"
-              :class="{ here: i === crumbs.length - 1 }"
-              @click="curPath = crumb.path"
+              class="fil-combo-option"
+              :class="{
+                active: i === activeIndex,
+                selected: entry.option?.value === modelValue,
+                folder: entry.kind !== 'option',
+              }"
+              role="option"
+              :aria-selected="entry.option?.value === modelValue"
+              :title="entry.option?.value"
+              @mouseenter="entry.option && onOptionMouseEnter(entry.option, i, $event)"
+              @mouseleave="hideHoverPreview"
+              @click="activate(entry)"
             >
-              {{ crumb.label }}
+              <span v-if="entry.kind === 'folder'" class="fil-combo-folder-icon">📁</span>
+              <FilIcon v-else-if="entry.option?.icon" :name="entry.option.icon" :size="16" />
+              <span class="fil-combo-option-label">{{ entry.label }}</span>
+              <span v-if="entry.sub" class="fil-combo-option-sub">{{ entry.sub }}</span>
+              <span v-if="entry.count" class="fil-combo-folder-count">{{ entry.count }}</span>
+              <span v-if="entry.kind === 'folder'" class="fil-combo-folder-chevron">›</span>
+              <span v-if="entry.option?.badge" class="fil-combo-badge">{{ entry.option.badge }}</span>
+              <span v-if="compact && entry.option?.value === modelValue" aria-hidden="true">✓</span>
             </button>
-          </template>
+            <div v-if="entries.length === 0" class="fil-combo-empty">{{ tr('No matches', 'Нет совпадений') }}</div>
+          </div>
         </div>
-        <div class="fil-combo-list" @wheel.stop>
-          <button
-            v-for="(entry, i) in entries"
-            :key="entry.kind + (entry.option?.value ?? entry.path ?? entry.label)"
-            type="button"
-            class="fil-combo-option"
-            :class="{
-              active: i === activeIndex,
-              selected: entry.option?.value === modelValue,
-              folder: entry.kind !== 'option',
-            }"
-            role="option"
-            :aria-selected="entry.option?.value === modelValue"
-            :title="entry.option?.value"
-            @mouseenter="entry.option && onOptionMouseEnter(entry.option, i, $event)"
-            @mouseleave="hideHoverPreview"
-            @click="activate(entry)"
-          >
-            <span v-if="entry.kind === 'folder'" class="fil-combo-folder-icon">📁</span>
-            <FilIcon v-else-if="entry.option?.icon" :name="entry.option.icon" :size="16" />
-            <span class="fil-combo-option-label">{{ entry.label }}</span>
-            <span v-if="entry.sub" class="fil-combo-option-sub">{{ entry.sub }}</span>
-            <span v-if="entry.count" class="fil-combo-folder-count">{{ entry.count }}</span>
-            <span v-if="entry.kind === 'folder'" class="fil-combo-folder-chevron">›</span>
-            <span v-if="entry.option?.badge" class="fil-combo-badge">{{ entry.option.badge }}</span>
-          </button>
-          <div v-if="entries.length === 0" class="fil-combo-empty">No matches</div>
-        </div>
-      </div>
+      </Transition>
       <!-- Hover Image Preview Popup -->
       <div
         v-if="previewMode && hoverPreviewValue && !hoverPreviewFailed"
@@ -570,6 +590,33 @@ defineExpose({
 .fil-combo-option.active { background: var(--fil-surface-2); }
 .fil-combo-option.selected { color: var(--fil-accent-text); font-weight: 600; }
 .fil-combo-option-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fil-combo-panel.is-compact {
+  background: var(--fil-ui-panelAlt);
+  border-color: var(--fil-ui-line);
+  border-radius: 6px;
+  padding: 4px;
+}
+.is-compact .fil-combo-list { gap: 0; scrollbar-width: thin; }
+.is-compact .fil-combo-option { min-height: 24px; padding: 3px 7px; color: #f5f5f5; font-weight: 600; }
+.is-compact .fil-combo-option.active { background: var(--fil-ui-hover); }
+.is-compact .fil-combo-option.selected { background: var(--fil-ui-accent); color: #121212; }
+.is-compact .fil-combo-option.selected::before { background: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-fil-motion="off"]) .fil-combo-compact-enter-active {
+    transition: opacity 180ms ease-out, translate 180ms cubic-bezier(.22, 1, .36, 1);
+  }
+  :root:not([data-fil-motion="off"]) .fil-combo-compact-leave-active {
+    transition: opacity 140ms ease-in, translate 140ms ease-in;
+  }
+  :root:not([data-fil-motion="off"]) :is(.fil-combo-compact-enter-from, .fil-combo-compact-leave-to) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  :root:not([data-fil-motion="off"]) .fil-combo-panel[style*="bottom:"]:is(.fil-combo-compact-enter-from, .fil-combo-compact-leave-to) {
+    translate: 0 4px;
+  }
+}
 .fil-combo-empty { padding: 10px; text-align: center; color: var(--fil-muted); font-size: 12px; }
 
 .fil-combo-hover-preview {

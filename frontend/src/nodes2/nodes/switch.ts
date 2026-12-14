@@ -1,3 +1,4 @@
+import { graphLink, inputLinkId } from "@/nodes2/graphAccess";
 import { defineAsyncComponent } from "vue";
 import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
@@ -10,15 +11,16 @@ const SwitchVue = defineAsyncComponent(() => import("@/components/nodes/Switch.v
 
 function updateDynamicOutputSocket(node: LGraphNode): void {
   if (!node.inputs?.[0] || !node.outputs?.[0]) return;
-  const inputSlot = node.inputs[0];
+  const inputSlot = node.inputs.find(slot => slot.name === "input") ?? node.inputs[0];
   const outputSlot = node.outputs[0];
 
-  const linkId = inputSlot.link;
-  if (linkId != null && node.graph?.links) {
-    const link = node.graph.links[linkId];
+  const linkId = inputLinkId(node, inputSlot);
+  const graph = node.graph;
+  if (linkId != null && graph) {
+    const link = graphLink(graph, linkId);
     if (link) {
       const originNode =
-        link.origin_id != null ? node.graph.getNodeById?.(link.origin_id) : undefined;
+        link.origin_id != null ? graph.getNodeById?.(link.origin_id) : undefined;
       const originSlot =
         link.origin_slot != null ? originNode?.outputs?.[link.origin_slot] : undefined;
       // `LGraphSlot.type` is `string | number` — LiteGraph spells a wildcard
@@ -29,8 +31,10 @@ function updateDynamicOutputSocket(node: LGraphNode): void {
       outputSlot.label = detectedType === "*" ? "output" : detectedType.toLowerCase();
       inputSlot.label = detectedType === "*" ? "input" : detectedType.toLowerCase();
       if (originSlot?.color_on) outputSlot.color_on = originSlot.color_on;
+      else delete outputSlot.color_on;
       if (originSlot?.color_off) outputSlot.color_off = originSlot.color_off;
-      node.graph.setDirtyCanvas?.(true, true);
+      else delete outputSlot.color_off;
+      graph.setDirtyCanvas?.(true, true);
       return;
     }
   }

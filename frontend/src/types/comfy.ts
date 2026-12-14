@@ -209,6 +209,7 @@ export interface LGraphLike {
   /** A removed link leaves a hole, so the values are optional — `FakeGraph`
    *  models this and typing the seam is what surfaced it. */
   links?: Record<number, LGraphLink | undefined>;
+  getLink?: (id: number) => LGraphLink | null | undefined;
   getNodeById?: (id: string | number) => LGraphNode | null;
   setDirtyCanvas?: (foreground: boolean, background?: boolean) => void;
   _nodes?: LGraphNode[];

@@ -1,3 +1,4 @@
+import { inputConnected } from "@/nodes2/graphAccess";
 /**
  * Build the ComfyUI extension object for the FiL_Design_ImageMind frontend.
  *
@@ -26,6 +27,7 @@ import { installWorkflowGalleryModal } from "@/nodes2/installers/workflowGallery
 import { restorePauseOutputs } from "@/nodes2/nodes/pause";
 import { installShowAnyEarlyResults, restoreShowAnyOutputs } from "@/nodes2/nodes/show_any";
 import { migratePauseWorkflow } from "@/nodes2/pauseWorkflow";
+import { restorePrimitiveValues } from "@/nodes2/primitiveWorkflow";
 import { installCanvasMotion } from "@/nodes2/installers/canvasMotion";
 import { installSmartFixNode } from "@/nodes2/installers/smartFixNode";
 import { wirelessBottomPanelTab } from "@/nodes2/installers/wirelessPanel";
@@ -96,7 +98,7 @@ function graphToPromptPreflight(prompt: unknown): unknown {
       };
       if (n.comfyClass === "FiLOpticScanner") {
         const configSlot = n.inputs?.find((input) => input.name === "config");
-        if (!configSlot || configSlot.link == null) {
+        if (!inputConnected(n, configSlot)) {
           console.warn(`${LOG_TAG} Optic Scanner #${n.id} has no Provider Loader wired to its "config" slot — execution will fail.`);
         }
       }
@@ -265,6 +267,7 @@ export function createFilExtension(app: ComfyApp): ComfyExtension {
     // hooks are what move that counter. See `nodes2/wireless/graphLoadGuard.ts`.
     async beforeConfigureGraph(graphData: unknown): Promise<void> {
       migratePauseWorkflow(graphData);
+      restorePrimitiveValues(graphData, NODE_MODULES);
       beginGraphConfigure();
     },
 

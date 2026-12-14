@@ -68,11 +68,12 @@ export default defineConfig({
   projects: [
     {
       name: "nodes2",
-      testMatch: /scanner(?:Node|SceneMap)Workflow\.spec\.ts$/,
+      testMatch: /(?:(?:scanner(?:Node|SceneMap)|ultimateUpscale|ksampler|promptDirector)Workflow|seedSocketRows)\.spec\.ts$/,
       use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "chromium",
+      testIgnore: /seedSocketRows\.spec\.ts$/,
       use: { ...devices["Desktop Chrome"] },
     },
   ],

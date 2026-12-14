@@ -25,6 +25,8 @@ import { createFilExtension } from "@/nodes2/filExtension";
 import { injectFilBrandVars } from "@/styles/brand";
 import { initStores } from "@/stores";
 import { selfCheckNodeContracts } from "@/api/contractCheck";
+import { NODE_MODULES } from "@/nodes2/nodeRegistry";
+import { registerPanels } from "@/ui/register.js";
 
 injectFilBrandVars();
 initStores(app);
@@ -33,5 +35,6 @@ void selfCheckNodeContracts().catch((err) => {
 });
 
 const ext = createFilExtension(app);
+registerPanels(ext, Object.keys(NODE_MODULES));
 app.registerExtension(ext);
 console.info(`[FiL_Design_ImageMind] extension registered as "${ext.name}"`);

@@ -5,11 +5,13 @@
  * state flipped per-instance through onConnectionsChange, and a busy spinner
  * while the `/director_assist` call runs.
  */
+import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import { providerApi } from "@/api/client";
 import { useI18n } from "@/composables/useI18n";
 import type { IconName } from "@/composables/icons";
 import { findFilWidget } from "@/nodes2/util";
+import { instructionDefaults } from "@/nodes2/directorDefaults";
 import { toast } from "@/stores/toastStore";
 import type { LGraphNode } from "@/types/comfy";
 
@@ -29,6 +31,7 @@ export interface AssistSettings {
   creativity: number;
   length: AssistLength;
   target_language: AssistLanguage;
+  preview_all?: boolean;
 }
 
 export const DEFAULT_PROMPT_SETTINGS: AssistSettings = {
@@ -38,12 +41,7 @@ export const DEFAULT_PROMPT_SETTINGS: AssistSettings = {
   target_language: "auto",
 };
 
-export const DEFAULT_INSTRUCTION_SETTINGS: AssistSettings = {
-  style: "precise",
-  creativity: 0.7,
-  length: "targeted",
-  target_language: "auto",
-};
+export const DEFAULT_INSTRUCTION_SETTINGS: AssistSettings = { ...instructionDefaults };
 
 export const DEFAULT_ASSIST_SETTINGS: AssistSettings = DEFAULT_PROMPT_SETTINGS;
 
@@ -61,18 +59,18 @@ type ConnectionsChangeHook = (...args: unknown[]) => unknown;
 
 function findProviderNode(node: LGraphNode | undefined): LGraphNode | null {
   const graph = node?.graph;
-  let linkId = node?.inputs?.find(slot => slot.name === "config")?.link;
-  const seen = new Set<number>();
+  let linkId = inputLinkId(node, "config");
+  const seen = new Set<string | number>();
   while (linkId != null && !seen.has(linkId)) {
     seen.add(linkId);
-    const link = graph?.links?.[linkId];
+    const link = graphLink(graph, linkId);
     if (link?.origin_id == null) return null;
     const origin = graph?.getNodeById?.(link.origin_id);
     if (!origin || origin.mode === 2 || link.origin_slot !== 0) return null;
     const kind = origin.comfyClass ?? origin.type;
     if (kind === "FiLProviderLoader") return origin.mode === 4 ? null : origin;
-    if (kind === "FiLShowAny") linkId = origin.inputs?.find(slot => slot.name === "source")?.link;
-    else if (kind === "Reroute") linkId = origin.inputs?.[0]?.link;
+    if (kind === "FiLShowAny") linkId = inputLinkId(origin, "source");
+    else if (kind === "Reroute") linkId = inputLinkId(origin, 0);
     else return null;
   }
   return null;
@@ -89,7 +87,7 @@ export function useAssist(
   const configLinked = ref(false);
   function refreshConfigLinked() {
     const node = getNode();
-    configLinked.value = node?.inputs?.some((i) => i.name === "config" && i.link != null) ?? false;
+    configLinked.value = inputConnected(node, "config");
   }
 
   const busyOp = ref<string | null>(null);
@@ -258,6 +256,7 @@ export function useAssist(
     }
     restoreSettings();
     const requested = text.value;
+    const preview = context === "instruction" && (op.id === "expand" || settings.value.preview_all === true);
     commitText(requested);
     busyOp.value = op.id;
     try {
@@ -273,7 +272,7 @@ export function useAssist(
       });
       if (!active || !editable.value) return;
       if (res.result) {
-        if (text.value !== requested || (context === "instruction" && op.id === "expand")) {
+        if (text.value !== requested || preview) {
           review.value = { requested, proposal: res.result };
         } else {
           applyText(res.result);

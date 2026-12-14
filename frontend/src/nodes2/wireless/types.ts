@@ -101,7 +101,7 @@ export interface WirelessGraph {
   id?: NodeId;
   /** LiteGraph's own flat node list for *this* graph only — a subgraph's nodes live in a separate `WirelessGraph`. */
   _nodes?: WirelessNode[];
-  links?: Record<number, WirelessLink | undefined>;
+  links?: Map<NodeId, WirelessLink> | Record<NodeId, WirelessLink | undefined>;
   getNodeById?: (id: NodeId) => WirelessNode | null | undefined;
   /**
    * The top-level graph this one descends from — itself when this *is* the

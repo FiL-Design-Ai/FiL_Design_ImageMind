@@ -13,7 +13,7 @@
   <a href="https://www.python.org/"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python"></a>
   <a href="https://github.com/comfyanonymous/ComfyUI"><img alt="ComfyUI 0.3.60+" src="https://img.shields.io/badge/ComfyUI-0.3.60%2B-111111?style=flat-square"></a>
   <a href="https://docs.comfy.org/custom-nodes/backend/lifecycle"><img alt="ComfyUI API V3" src="https://img.shields.io/badge/ComfyUI_API-V3-7c5cff?style=flat-square"></a>
-  <a href="#node-reference"><img alt="Nodes" src="https://img.shields.io/badge/Nodes-25-f08a45?style=flat-square"></a>
+  <a href="#node-reference"><img alt="Nodes" src="https://img.shields.io/badge/Nodes-32-f08a45?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square"></a>
 </p>
 
@@ -58,7 +58,7 @@
 
 A custom node pack for **ComfyUI**, written against the **V3 node API** (`io.ComfyNode`,
 declarative `define_schema()`, async `execute()`), with a Vue 3 + TypeScript frontend bundled
-into `frontend/dist`. It covers four main areas across 24 specialized nodes:
+into `frontend/dist`. It covers four main areas across 32 node types:
 
 | Area | What you get |
 |---|---|
@@ -116,6 +116,8 @@ The frontend is shipped pre-built (`frontend/dist` is committed), so Node.js is 
 run the pack — only to develop it.
 
 ### Installation
+
+**ZIP installation.** Stop ComfyUI. Back up the current pack outside `custom_nodes`, including local configuration and credentials. Extract the archive into `ComfyUI/custom_nodes/` so that `FiL_Design_ImageMind/__init__.py` is directly inside the pack. Install the requirements using the ComfyUI interpreter, restore your local settings, restart ComfyUI and reload the browser. Do not overlay a previous version.
 
 **ComfyUI Manager** — search for `FiL_Design_ImageMind` and install.
 
@@ -215,7 +217,7 @@ Five core workflows the pack simplifies into compact node chains:
 
 ### Node reference
 
-All 30 nodes, grouped by category. Ranges below are the real schema limits.
+All 32 nodes, grouped by category. Ranges below are the real schema limits.
 
 #### 🎨 FiL Design/🧠 LLM
 
@@ -460,8 +462,13 @@ range.
 
 </details>
 
+Classic and Nodes 2.0 use the same FiL panels. Select the canvas mode in ComfyUI.
+
+- **Two Stage Sampler V2** (`FiLTwoStageSamplerV2`) places RAW and Turbo controls side by side. Open Advanced to resize or swap the output dimensions. In older workflows replace the original sampler with V2. Its input and output order is unchanged.
+- **Save Image** (`FiLSaveImage`) saves batches with filename tags, optional workflow metadata and a preview switch. Use the viewer to inspect a result or open it in a separate tab.
+
 <details>
-<summary><b>🎲 Two-Stage Sampler</b> — <code>FiLTwoStageSampler</code> — base/refine sampling with a sigma-locked handoff</summary>
+<summary><b>🎲 Two Stage Sampler V2</b> — <code>FiLTwoStageSamplerV2</code> — base/refine sampling with a sigma-locked handoff</summary>
 
 | Input | Type | Default | Range / options |
 |---|---|---|---|
@@ -819,7 +826,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 - [С чего начать](#с-чего-начать-1)
 - [Превью интерфейса](#превью-интерфейса-1)
 - [Требования](#требования-1)
-- [Установка](#установка-1)
+- [Установка](#установка)
 - [Настройка провайдеров](#настройка-провайдеров-1)
 - [Быстрый старт](#быстрый-старт-1)
 - [Примеры](#примеры-1)
@@ -833,7 +840,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 
 Набор кастомных узлов для **ComfyUI** на **V3 API** (`io.ComfyNode`, декларативный
 `define_schema()`, асинхронный `execute()`) с фронтендом на Vue 3 + TypeScript, собранным в
-`frontend/dist`. Четыре основных направления (24 узла):
+`frontend/dist`. Четыре основных направления (32 типа узлов):
 
 | Направление | Что даёт |
 |---|---|
@@ -843,6 +850,15 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 | 🎨 **Интерфейс и UX** | У каждого узла настоящая Vue-панель — 12 HUD-тем (Cyberpunk Neon, Pip-Boy Green, Vault-Tec Amber), полная ru/en локализация, Graph Undo Guard (защита от срыва графа при Ctrl+Z), Takeover Wire Replacement с тоастом отмены, компактные тумблеры, степперы |
 
 ---
+
+### Установка
+
+1. Останови ComfyUI. Если обновляешь пакет, сохрани старую папку целиком за пределами `custom_nodes`.
+2. Распакуй ZIP в `ComfyUI/custom_nodes/`. Проверь путь `FiL_Design_ImageMind/__init__.py` без вложенной копии папки.
+3. В Windows запусти `install_requirements.bat`. Для ручной установки используй Python из ComfyUI и файл `requirements.txt`.
+4. При обновлении верни из своей копии локальные настройки и ключи. Запусти ComfyUI и обнови страницу.
+
+В 1.2.0 Classic и Nodes 2.0 используют единый интерфейс FiL. Прежнего переключателя оформления больше нет. Для старого Sampler в копии JSON замени точное значение `"FiLTwoStageSampler"` на `"FiLTwoStageSamplerV2"`. Открой копию и проверь связи перед сохранением. Для отката сохрани исходный граф.
 
 ### Настройка провайдеров и ввод API-ключей
 
@@ -896,7 +912,8 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 
 #### 🎨 FiL Design/⚡ Sampling
 - ⚡ **KSampler** (`FiLKSampler`) — сэмплер с passthrough и скриптами.
-- 🎲 **Two-Stage Sampler** (`FiLTwoStageSampler`) — двухстадийный base/refine сэмплинг с точной точкой перехода и отчётом.
+- 🎲 **Two Stage Sampler V2** (`FiLTwoStageSamplerV2`) — отдельный узел с двумя колонками RAW и Turbo, настройкой перехода и обменом размеров в Advanced. В старых графах замени прежний Sampler на V2. Порядок входов и выходов сохранён.
+- 💾 **Save Image** (`FiLSaveImage`) — сохранение пакетов с тегами имени, настройкой метаданных и отключаемым предпросмотром.
 - 🔬 **HighRes Fix** (`FiLHighResFix`) — скрипт двухстадийного апскейла и повторного сэмплинга.
 - 🎛️ **Noise Control** (`FiLNoiseControl`) — управление RNG и вариативный шум.
 

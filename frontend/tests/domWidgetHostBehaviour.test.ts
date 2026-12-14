@@ -143,6 +143,22 @@ describe("growable panels", () => {
   // node box that exactly fits it is `NODE_CHROME_HEIGHT + 40`. Dragging the
   // node to 260 is therefore 260 - (NODE_CHROME_HEIGHT + 100) of stretch, the
   // subtrahend being the box the node reported before anything was published.
+  it("restores explicit panel stretch independently of frame chrome and clamps shrinking", () => {
+    restoreHeights = stubElementHeights({ client: 100, scroll: 100 });
+    const node = Object.assign(createWidgetNode({ contentHeight: 100 }), {
+      properties: { filPanelStretch: 84 },
+    });
+    const panel = mount(node, { growable: true });
+    expect(panel?.host.style.height).toBe("184px");
+    panel?.resizePanel?.(180);
+    expect(node.properties.filPanelStretch).toBe(180);
+    expect(panel?.host.style.height).toBe("280px");
+    panel?.resizePanel?.(-24);
+    expect(panel?.host.style.height).toBe("100px");
+    expect(node.properties.filPanelStretch).toBe(0);
+    panel?.unmount();
+  });
+
   const DRAGGED_TO = 260;
   const STRETCH = DRAGGED_TO - (NODE_CHROME_HEIGHT + 100);
 

@@ -15,6 +15,10 @@ export default tseslint.config(
     ignores: ["dist/**", "node_modules/**", "coverage/**"],
   },
   eslint.configs.recommended,
+  {
+    files: ["src/ui/**/*.js"],
+    languageOptions: { globals: { ...globals.browser, LiteGraph: "readonly" } },
+  },
   ...tseslint.configs.recommended,
   ...pluginVue.configs["flat/essential"],
   {

@@ -11,7 +11,7 @@ function makeState(
   const raw = {
     nodeState: { prompt: "", triggers: "", ...nodeState },
     initialValues: { prompt: "", triggers: "", ...initialValues },
-    ui: {},
+    ui: {} as Record<string, unknown>,
   };
   Object.defineProperty(raw, "node", { value: undefined, enumerable: false, configurable: true });
   return reactive(raw);
@@ -41,6 +41,45 @@ describe("LoraPrompterPanel.vue", () => {
     expect(chips[1].text()).toContain("neon city");
     expect(chips[2].text()).toContain("robotic eye");
     expect(wrapper.find(".fil-lp-badge").text()).toBe("3");
+  });
+
+  it("reads a linked FiL Prompter from the graph API and follows edits to the source", async () => {
+    const state = makeState({ triggers: "local" });
+    const source = {
+      comfyClass: "FiLPrompter",
+      _filPrompterState: reactive({ nodeState: { prompt: "ohwx, neon" } }),
+    };
+    const wire = { id: 7, origin_id: 3, origin_slot: 0 };
+    let connected = true;
+    const slot = {
+      name: "triggers",
+      get link(): never { throw new Error("Use the node's connection API"); },
+    };
+    const node = {
+      inputs: [slot],
+      getInputLink: () => connected ? wire : null,
+      isInputConnected: () => connected,
+      graph: {
+        getLink: (id: number) => id === wire.id ? wire : null,
+        getNodeById: () => source,
+      },
+    };
+    Object.defineProperty(state, "node", { value: node, configurable: true });
+    const wrapper = mount(LoraPrompterPanel, { props: { state: state as never } });
+    await nextTick();
+    expect(wrapper.findAll(".fil-lp-chip-text").map((el) => el.text())).toEqual(["ohwx", "neon"]);
+
+    source._filPrompterState.nodeState.prompt = "film grain";
+    await nextTick();
+    expect(wrapper.findAll(".fil-lp-chip-text").map((el) => el.text())).toEqual(["film grain"]);
+
+    connected = false;
+    state.ui.linkVersion = 1;
+    await nextTick();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await nextTick();
+    expect(wrapper.findAll(".fil-lp-chip-text").map((el) => el.text())).toEqual(["local"]);
+    wrapper.unmount();
   });
 
   it("toggles trigger into prompt on click and highlights active chip", async () => {

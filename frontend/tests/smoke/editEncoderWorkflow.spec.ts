@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
+import { openBlankWorkflow, closeScratchWorkflow, fillNumber } from "./comfyWindow";
 
 test.describe("Edit Encoder on a real ComfyUI canvas", () => {
   test.afterEach(async ({ page }) => {
@@ -26,11 +26,8 @@ test.describe("Edit Encoder on a real ComfyUI canvas", () => {
     await panel.getByRole("button", { name: /latents/i }).click();
 
     const numberInputs = panel.locator('input[type="text"]');
-    await expect(numberInputs.first()).toBeVisible();
-    await numberInputs.first().fill("1.35");
-    await numberInputs.first().press("Enter");
-    await numberInputs.nth(2).fill("3.5");
-    await numberInputs.nth(2).press("Enter");
+    await fillNumber(numberInputs.first(), "1.35");
+    await fillNumber(numberInputs.nth(2), "3.5");
 
     const stateBefore = await page.evaluate(() => {
       const node = (window.app.graph._nodes as Array<{

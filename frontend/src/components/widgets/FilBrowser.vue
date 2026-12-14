@@ -565,6 +565,7 @@ defineExpose({ focusSearch });
 /* ── toolbar ── */
 .fb-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
@@ -575,7 +576,7 @@ defineExpose({ focusSearch });
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
 }
 .fb-search-icon {

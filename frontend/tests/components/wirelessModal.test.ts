@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { nextTick } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -13,6 +13,7 @@ let wrapper: VueWrapper | null = null;
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+  vi.restoreAllMocks();
 });
 
 describe("FilWirelessModal visibility and store control", () => {
@@ -45,5 +46,28 @@ describe("FilWirelessModal visibility and store control", () => {
     await nextTick();
 
     expect(store.activeTab).toBe("diagnostics");
+  });
+
+  it("only starts polling while open and cleans up on close and unmount", async () => {
+    const intervals = vi.spyOn(window, "setInterval");
+    const cancel = vi.spyOn(window, "clearInterval");
+    const store = useWirelessStore();
+    wrapper = mount(FilWirelessModal);
+    expect(intervals).not.toHaveBeenCalled();
+
+    store.openDashboard();
+    await nextTick();
+    expect(intervals).toHaveBeenCalledTimes(1);
+    expect(intervals).toHaveBeenLastCalledWith(expect.any(Function), 500);
+    store.closeDashboard();
+    await nextTick();
+    expect(cancel).toHaveBeenCalledWith(intervals.mock.results[0].value);
+
+    store.openDashboard();
+    await nextTick();
+    expect(intervals).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+    wrapper = null;
+    expect(cancel).toHaveBeenCalledWith(intervals.mock.results[1].value);
   });
 });

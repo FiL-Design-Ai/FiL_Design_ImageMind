@@ -103,11 +103,11 @@ describe("Pixaroma XY Plot compatibility (pixSweepable)", () => {
     }
   });
 
-  it("FiLUltimateUpscale, FiLHighResFix, FiLTwoStageSampler, FiLNoiseControl, FiLColorWizard, FiLTileAssembly expose sweepable widgets", () => {
+  it("FiLUltimateUpscale, FiLHighResFix, FiLTwoStageSamplerV2, FiLNoiseControl, FiLColorWizard, FiLTileAssembly expose sweepable widgets", () => {
     for (const nodeId of [
       "FiLUltimateUpscale",
       "FiLHighResFix",
-      "FiLTwoStageSampler",
+      "FiLTwoStageSamplerV2",
       "FiLNoiseControl",
       "FiLColorWizard",
       "FiLTileAssembly",

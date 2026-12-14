@@ -117,8 +117,10 @@ export function createHeightModel(
       // coalesced sync calls this, never `getHeight`.
       const explicit = host.style.height;
       host.style.height = "auto";
+      host.style.setProperty("--fil-stretch", "0px");
       naturalHeight = snap(el.scrollHeight);
       host.style.height = explicit;
+      host.style.setProperty("--fil-stretch", stretch + "px");
       return true;
     },
 
@@ -129,6 +131,7 @@ export function createHeightModel(
 
     applyStretch() {
       currentHeight = naturalHeight + stretch;
+      host.style.setProperty("--fil-stretch", stretch + "px");
       host.style.height = `${currentHeight}px`;
       publish();
     },

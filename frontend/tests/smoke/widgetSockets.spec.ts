@@ -24,6 +24,65 @@ import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
  *  300ms poll to have ticked. */
 const SETTLE_FRAMES = 6;
 
+for (const vue of [false, true]) {
+  test(`modern controls have distinct left-edge wire targets in ${vue ? "Nodes 2.0" : "Classic"}`, async ({ page }) => {
+    await page.route("**/settings", async route => {
+      if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+      const response = await route.fetch();
+      return route.fulfill({ response, json: {
+        ...await response.json(), "Comfy.VueNodes.Enabled": vue,
+        "FiL_Design_ImageMind.Appearance.Modern": true,
+      } });
+    });
+    await page.setViewportSize({ width: 1340, height: 1040 });
+    await page.goto("/");
+    await openBlankWorkflow(page);
+    try {
+      for (const [type, fields] of Object.entries({
+        FiLUpscaleTileCalc: ["tile_size", "tile_overlap"],
+        FiLUpscaleSimple: ["tile_size", "tile_overlap"],
+        FiLEditEncoder: ["prompt_strength", "reference_strength"],
+        FiLKrea2TiledDiffusion: ["steps", "upscale_factor", "denoise", "texture_injection", "seed"],
+        FiLNoiseControl: ["seed", "weight"],
+      })) {
+        await page.evaluate(type => {
+          const graph = window.app.graph as typeof window.app.graph & { remove(n: unknown): void };
+          for (const n of [...graph._nodes]) graph.remove(n);
+          const n = window.LiteGraph.createNode(type) as { pos: number[]; setSize(size: number[]): void };
+          n.pos = [210, 140];
+          graph.add(n);
+          n.setSize([496, 450]);
+        }, type);
+        await expect.poll(() => page.evaluate(({ type, fields, vue }) => {
+          const n = window.app.graph._nodes[0] as {
+            pos: number[]; size: number[]; inputs: { name: string }[];
+            getInputPos(i: number): number[];
+            getSlotInPosition(x: number, y: number): { input?: unknown } | null;
+          };
+          const ys = new Set<number>();
+          if (type === "FiLUpscaleTileCalc" && !vue && n.size[1] > 500) return false;
+          return fields.every(key => {
+            const el = document.querySelector<HTMLElement>(`[data-fil-field="${key}"]`);
+            const box = el?.offsetHeight ? el : el?.firstElementChild;
+            if (!box?.getBoundingClientRect().height) return false;
+            const i = n.inputs.findIndex(s => s.name === key);
+            const [x, y] = n.getInputPos(i);
+            const canvas = window.app.canvas!;
+            const ds = canvas.ds!;
+            const rect = box.getBoundingClientRect();
+            const screenY = canvas.canvas!.getBoundingClientRect().top + (y + ds.offset![1]) * ds.scale;
+            if (Math.abs(screenY - rect.top - rect.height / 2) > 2 || ys.has(y)) return false;
+            ys.add(y);
+            return Math.abs(x - n.pos[0]) < 1 && n.getSlotInPosition(x, y)?.input === n.inputs[i];
+          });
+        }, { type, fields, vue }), { message: type }).toBe(true);
+      }
+    } finally {
+      await closeScratchWorkflow(page);
+    }
+  });
+}
+
 test.describe("widget input sockets in a real graph", () => {
   test.afterEach(async ({ page }) => {
     await closeScratchWorkflow(page);

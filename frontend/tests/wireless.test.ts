@@ -8,6 +8,7 @@
  * only reason the rollback test can claim anything.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { WirelessNode } from "@/nodes2/wireless/types";
 
 import {
   createApp,
@@ -1116,6 +1117,50 @@ describe("setChannelTarget", () => {
 });
 
 describe("applyWirelessLinks", () => {
+  it.each([false, true])("only removes temporary entries from the modern link Map (failure=%s)", (fails) => {
+    const obsolete = () => { throw new Error("obsolete slot accessor"); };
+    const input = (name: string) => ({
+      name, type: "MODEL",
+      get link(): never { return obsolete(); },
+      set link(_: never) { obsolete(); },
+    });
+    const links = new Map([
+      [10, { id: 10, origin_id: 1, origin_slot: 0, target_id: 2, target_slot: 0 }],
+    ]);
+    const graph = { links, getLink: (id: number) => links.get(id), _nodes: [] as WirelessNode[] };
+    const source: WirelessNode = {
+      id: 1,
+      outputs: [{ name: "MODEL", type: "MODEL", get links(): never { return obsolete(); } }],
+      connect(origin_slot, target, target_slot) {
+        const link = { id: 11, origin_id: 1, origin_slot, target_id: Number(target.id), target_slot };
+        links.set(link.id, link);
+        if (fails) throw new Error("connection callback failed");
+        return link;
+      },
+    };
+    const target = {
+      id: 2, graph, inputs: [input("reference"), input("model")],
+      getInputLink(index: number) {
+        return [...links.values()].find((link) => link.target_id === this.id && link.target_slot === index) ?? null;
+      },
+    };
+    graph._nodes.push(source, target);
+    const request = { channelName: "MODEL", origin_id: 1, origin_slot: 0, target_id: 2, target_slot: 1 };
+    if (fails) {
+      expect(() => applyWirelessLinks(graph, [request])).toThrow("connection callback failed");
+    } else {
+      const applied = applyWirelessLinks(graph, [request]);
+      expect(applied.created).toBe(1);
+      expect(applied.temporaryIds).toEqual(new Set(["11"]));
+      expect(target.getInputLink(1)?.id).toBe(11);
+      applied.restore();
+      applied.restore();
+    }
+    expect(Array.from(links.keys())).toEqual([10]);
+    expect(target.getInputLink(0)?.id).toBe(10);
+    expect(target.getInputLink(1)).toBeNull();
+  });
+
   it("wires the resolution into the graph for real", () => {
     const src = source(1);
     const ch = channel(2);

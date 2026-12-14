@@ -5,7 +5,9 @@
  * (temperature), length/density, and target language, plus persist defaults
  * across new nodes or reset.
  */
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import FilSection from "./FilSection.vue";
+import FilToggle from "./FilToggle.vue";
 import FilModal from "./FilModal.vue";
 import FilSegmented from "./FilSegmented.vue";
 import FilButton from "./FilButton.vue";
@@ -27,6 +29,8 @@ const emit = defineEmits<{
 }>();
 
 const open = defineModel<boolean>("open", { default: false });
+const collapsed = ref(true);
+watch(open, () => { collapsed.value = true; });
 const { t } = useI18n();
 
 const modalTitle = computed(() =>
@@ -112,8 +116,9 @@ function onResetDefaults() {
         />
       </div>
 
-      <!-- Creativity / Temperature Slider -->
-      <div class="fil-asm-section">
+      <FilSection v-if="context === 'instruction'" v-model="collapsed"
+        :title="t('pda_advanced', 'Advanced')" />
+      <div v-if="context === 'prompt' || !collapsed" class="fil-asm-section">
         <div class="fil-asm-label-row">
           <span class="fil-asm-section-label">{{ t('pda_sec_creativity', 'Creativity (Temperature)') }}</span>
           <span class="fil-asm-badge">{{ settings.creativity.toFixed(2) }}</span>
@@ -122,6 +127,7 @@ function onResetDefaults() {
           <input
             type="range"
             class="fil-asm-range"
+            :aria-label="t('pda_temperature', 'Temperature')"
             min="0.1"
             max="1.0"
             step="0.05"
@@ -133,6 +139,10 @@ function onResetDefaults() {
             <span>1.0 ({{ t('pda_cr_creative', 'Creative') }})</span>
           </div>
         </div>
+        <FilToggle v-if="context === 'instruction'"
+          :model-value="settings.preview_all === true ? 'ON' : 'OFF'"
+          :label="t('pda_preview_all', 'Preview all edits')"
+          @update:model-value="settings.preview_all = $event === 'ON'" />
       </div>
 
       <!-- Section 3: Length & Detail (Prompter) OR Editing Scope (Director) -->

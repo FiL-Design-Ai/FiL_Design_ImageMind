@@ -25,6 +25,7 @@
  * стыком ComfyUI" section asks to be argued for before doing, not assumed.
  */
 
+import { inputLinkId } from "@/nodes2/graphAccess";
 import { resolveLinkOrigin } from "./graphAccess";
 import { isChannelValueInput } from "./types";
 import type { WirelessGraph, WirelessNode, WirelessSlot } from "./types";
@@ -50,7 +51,8 @@ export function applySlotColors(graph: WirelessGraph, node: WirelessNode): boole
   for (const slot of (node.inputs ?? []) as WirelessSlot[]) {
     if (!slot || !isChannelValueInput(slot.name)) continue;
 
-    if (slot.link == null) {
+    const linkId = inputLinkId(node, slot);
+    if (linkId == null) {
       if (slot.type !== WILDCARD_TYPE) {
         slot.type = WILDCARD_TYPE;
         changed = true;
@@ -58,7 +60,7 @@ export function applySlotColors(graph: WirelessGraph, node: WirelessNode): boole
       continue;
     }
 
-    const origin = resolveLinkOrigin(graph, slot.link);
+    const origin = resolveLinkOrigin(graph, linkId);
     if (!origin || slot.type === origin.type) continue;
     slot.type = origin.type;
     changed = true;

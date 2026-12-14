@@ -95,6 +95,8 @@ test("Dataset Forge syncs manual captions and image links through workflow reloa
 });
 
 test("Dataset Forge checks without a provider and keeps Nodes 2.0 actions in the panel", async ({ page }) => {
+  // Keep the Manual button clear of the host's persistent version warning.
+  await page.setViewportSize({ width: 1800, height: 1100 });
   await configureRenderer(page, true);
   await page.goto("/");
   await openBlankWorkflow(page);

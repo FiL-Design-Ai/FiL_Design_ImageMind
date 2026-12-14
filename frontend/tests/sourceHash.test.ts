@@ -33,11 +33,12 @@ function project(lineEnding: "\n" | "\r\n"): void {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "fil-source-hash-"));
+  root = join(mkdtempSync(join(tmpdir(), "fil-source-hash-")), "frontend");
+  write("../data/modelResolutionProfiles.json", "{}");
 });
 
 afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
+  rmSync(join(root, ".."), { recursive: true, force: true });
 });
 
 describe("the source hash", () => {
@@ -51,7 +52,14 @@ describe("the source hash", () => {
     const windows = computeSourceHash(root);
 
     expect(windows.hash).toBe(unix.hash);
-    expect(unix.fileCount).toBe(4);
+    expect(unix.fileCount).toBe(5);
+  });
+
+  it("tracks the shared resolution profiles", () => {
+    project("\n");
+    const before = computeSourceHash(root).hash;
+    write("../data/modelResolutionProfiles.json", '{"new":{}}');
+    expect(computeSourceHash(root).hash).not.toBe(before);
   });
 
   it("changes when a source changes", () => {

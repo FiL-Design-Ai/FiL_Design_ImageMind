@@ -1,0 +1,117 @@
+.lg-node[data-node-type="FiLDatasetForge"] {
+  --node-foreground: #f5f5f5;
+  --node-title-font-size: 14px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+
+  [data-part="node-frame"] {
+    background: var(--fil-ui-header) !important;
+    border-radius: 10px !important;
+    box-shadow: inset 0 0 0 1px var(--fil-ui-line);
+  }
+
+  [data-part="node-body"] { background: var(--fil-ui-panel) !important; }
+  [data-testid="advanced-inputs-button"] {
+    background: var(--fil-ui-header) !important;
+    color: #bcbcbc;
+
+    &:is(:hover, :focus-visible) { color: var(--fil-ui-accent); }
+  }
+  .lg-node-header::before { background: transparent !important; }
+  [data-part="node-slots"] { box-shadow: inset 0 -1px var(--fil-ui-hover); }
+  [data-part="slot-label"] { color: var(--fil-ui-muted); font-size: 11px; }
+
+  [data-part="widget-row"]:is(
+    [data-widget-name="dataset_name"], [data-widget-name="captions"], [data-widget-name="trigger_word"],
+    [data-widget-name="class_token"], [data-widget-name="repeats"], [data-widget-name="dont_caption"],
+    [data-widget-name="caption_instruction"], [data-widget-name="seed"]
+  ) {
+    height: var(--node-slot-height, 20px) !important;
+    > :not([data-part="row-slot"]) { display: none !important; }
+    > [data-part="row-slot"] { height: 100%; }
+  }
+
+  [data-fil-dataset-docked] {
+    position: absolute;
+    inset-inline-start: 0;
+    top: var(--fil-dataset-port-center);
+    width: 12px;
+    min-height: 0;
+    height: 20px !important;
+    margin: 0;
+    z-index: 20;
+    transform: translateY(-50%);
+
+    > [data-part="row-slot"] { opacity: 1 !important; transition: none !important; }
+    [data-part="slot-label"] { display: none; }
+  }
+}
+
+[data-fil-dataset-prototype]:not(.lg-node *) { margin-block-start: -10px; }
+
+[data-fil-dataset-prototype] .fil-ds-root {
+  --fil-panel: var(--fil-ui-panel);
+  --fil-panel-alt: var(--fil-ui-panelAlt);
+  --fil-inset: var(--fil-ui-panelAlt);
+  --fil-surface-1: var(--fil-ui-panelAlt);
+  --fil-surface-2: var(--fil-ui-hover);
+  --fil-surface-3: var(--fil-ui-line);
+  --fil-pill-bg: var(--fil-ui-panelAlt);
+  --fil-pill-border: var(--fil-ui-hover);
+  --fil-border: var(--fil-ui-line);
+  --fil-text: #f5f5f5;
+  --fil-muted: var(--fil-ui-muted);
+  --fil-accent: var(--fil-ui-accent);
+  --fil-accent-text: var(--fil-ui-accent);
+  --fil-accent-ink: #121212;
+  --fil-field-radius: 5px;
+  --fil-pill-radius: 4px;
+  --fil-node-gap: 7px;
+  --fil-node-pad: 8px;
+  gap: 8px;
+  font: 400 12px/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+
+  .fil-w-section {
+    min-height: 26px;
+    padding: 3px 8px 3px 0;
+    border-top: 1px solid var(--fil-ui-hover);
+    border-radius: 0;
+    background: transparent;
+    font: inherit;
+    font-weight: 550;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .fil-w-section:hover { background: var(--fil-ui-panelAlt); }
+  .fil-ds-card.is-ready strong { color: var(--fil-accent-text); }
+}
+
+[data-fil-dataset-picker] {
+  --fil-panel: var(--fil-ui-header);
+  --fil-panel-alt: var(--fil-ui-panelAlt);
+  --fil-surface-1: var(--fil-ui-panelAlt);
+  --fil-surface-2: var(--fil-ui-hover);
+  --fil-border: var(--fil-ui-line);
+  --fil-accent: var(--fil-ui-accent);
+  --fil-accent-text: var(--fil-ui-accent);
+}
+
+[data-fil-dataset-picker][data-fil-ui-preview-exit] { pointer-events: none; }
+
+@keyframes fil-dataset-reveal {
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-fil-motion="off"]) :is(
+    [data-fil-dataset-picker]:not([data-fil-ui-preview-exit]),
+    [data-fil-dataset-prototype] .fil-ds-result,
+    [data-fil-dataset-prototype] .fil-ds-group > .fil-w-section[aria-expanded="true"] ~ *,
+    [data-fil-dataset-prototype] .fil-ds-group > .fil-w-row
+  ) { animation: fil-dataset-reveal 175ms cubic-bezier(.22, 1, .36, 1) both; }
+}

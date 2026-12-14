@@ -49,6 +49,7 @@
  * component existed still lands, and on every poll after, as the fallback if
  * `onMounted` itself is what was too slow.
  */
+import { inputConnected } from "@/nodes2/graphAccess";
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import type { FilNodeState } from "@/nodes2/filState";
 import { useI18n } from "@/composables/useI18n";
@@ -485,7 +486,7 @@ function openCluster(nodeId: string | number, type: string): void {
   const rows: ClusterRow[] = [];
   for (const input of receiver.inputs ?? []) {
     if (!input || input.type !== type) continue;
-    if (input.link != null) continue;
+    if (inputConnected(receiver, input)) continue;
     if (subscribedChannel(receiver, input.name)) continue;
     rows.push({ inputName: input.name, inputLabel: input.label?.trim() || input.name, chosen: null });
   }
@@ -872,6 +873,12 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
 </template>
 
 <style scoped>
+/* Off-screen Vue widgets get a fixed host height from ComfyUI. Measuring
+   that height as content would add the socket row again on every frame. */
+:global(.fil-node-shell:has(> .fil-channel-panel)) {
+  height: auto;
+}
+
 .fil-channel-panel {
   display: flex;
   flex-direction: column;

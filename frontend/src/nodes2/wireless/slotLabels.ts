@@ -38,7 +38,8 @@
  * is to follow the links.
  */
 
-import { defaultChannelSlotLabel, isChannelValueInput, type WirelessNode, type WirelessSlot } from "./types";
+import { inputLinkId } from "@/nodes2/graphAccess";
+import { defaultChannelSlotLabel, isChannelValueInput, type NodeId, type WirelessNode, type WirelessSlot } from "./types";
 
 /** Receipts for the labels this pack wrote, keyed by slot name. */
 export const AUTO_LABEL_PROPERTY = "fil_channel_auto";
@@ -180,11 +181,11 @@ function currentUserName(node: WirelessNode, slot: WirelessSlot): string | undef
  * (which it defers a frame), so `remapUserSlotNames` can tell where every
  * surviving link ended up.
  */
-export function snapshotSlotLinks(node: WirelessNode): Map<string, number | null> {
-  const snapshot = new Map<string, number | null>();
+export function snapshotSlotLinks(node: WirelessNode): Map<string, NodeId | null> {
+  const snapshot = new Map<string, NodeId | null>();
   for (const slot of node.inputs ?? []) {
     if (!slot || !isChannelValueInput(slot.name)) continue;
-    snapshot.set(slot.name, slot.link ?? null);
+    snapshot.set(slot.name, inputLinkId(node, slot));
   }
   return snapshot;
 }
@@ -206,7 +207,7 @@ export function snapshotSlotLinks(node: WirelessNode): Map<string, number | null
  *
  * Returns true when anything moved, so the caller can redraw and re-plan.
  */
-export function remapUserSlotNames(node: WirelessNode, before: Map<string, number | null>): boolean {
+export function remapUserSlotNames(node: WirelessNode, before: Map<string, NodeId | null>): boolean {
   const slots = (node.inputs ?? []).filter(
     (slot): slot is WirelessSlot => !!slot && isChannelValueInput(slot.name),
   );
@@ -214,7 +215,7 @@ export function remapUserSlotNames(node: WirelessNode, before: Map<string, numbe
   // Read every name first: the loop below rewrites labels, and a name must be
   // read from before that started, not from a slot already rewritten.
   const nameBySlot = new Map<string, string | undefined>();
-  const slotByLink = new Map<number, string>();
+  const slotByLink = new Map<NodeId, string>();
   for (const [slotName, link] of before) {
     const slot = slots.find((s) => s.name === slotName);
     nameBySlot.set(slotName, slot ? currentUserName(node, slot) : userNames(node)?.[slotName]);
@@ -224,7 +225,7 @@ export function remapUserSlotNames(node: WirelessNode, before: Map<string, numbe
   let changed = false;
   for (const slot of slots) {
     const wasLink = before.get(slot.name) ?? null;
-    const nowLink = slot.link ?? null;
+    const nowLink = inputLinkId(node, slot);
     if (wasLink === nowLink) continue; // the host left this one where it was
 
     if (nowLink != null && !slotByLink.has(nowLink)) continue; // a wire drawn since the snapshot

@@ -4,6 +4,8 @@ import type { HeightModel } from "@/nodes2/host/heightModel";
 export const LITEGRAPH_TITLE_HEIGHT = 35;
 
 export interface SizableNode {
+  properties?: { filPanelStretch?: number };
+  onSerialize?: (info: { properties?: Record<string, unknown> }) => void;
   graph?: { setDirtyCanvas?: (a: boolean, b: boolean) => void };
   computeSize?: () => [number, number];
   setSize?: (s: [number, number]) => void;
@@ -92,6 +94,15 @@ export function createNodeSizeSync(
     // end of it — the only announcement that a box came from a saved workflow
     // rather than from the estimate. Per-node and chained, not a prototype
     // patch: another pack's own `onConfigure` still runs.
+    const priorOnSerialize = node.onSerialize?.bind(node);
+    node.onSerialize = (info) => {
+      priorOnSerialize?.(info);
+      // The preview may arrive after configure. Persist only the user delta,
+      // never the difference between the empty and loaded preview heights.
+      if (initialized && info.properties) {
+        info.properties = { ...info.properties, filPanelStretch: model.stretch() };
+      }
+    };
     const priorOnConfigure = node.onConfigure?.bind(node);
     node.onConfigure = (info) => {
       const saved = (info?.size as [number, number] | undefined)?.[1];
@@ -145,7 +156,9 @@ export function createNodeSizeSync(
       // A node the user just dropped has no stretch to recover — its box is
       // the estimate, and subtracting a measurement from an estimate would
       // invent one.
-      model.setStretch(configuredHeight != null ? configuredHeight - baseHeight : 0);
+      const saved = node.properties?.filPanelStretch;
+      model.setStretch(typeof saved === "number" && Number.isFinite(saved)
+        ? saved : configuredHeight != null ? configuredHeight - baseHeight : 0);
       initialized = true;
     }
     // Content-driven changes land here: collapsing a section shrinks the panel

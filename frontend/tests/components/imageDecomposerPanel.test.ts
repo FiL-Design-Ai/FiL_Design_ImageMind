@@ -44,10 +44,27 @@ describe("ImageDecomposerPanel.vue", () => {
     expect(wrapper.find(".fil-idc-hint").exists()).toBe(false);
   });
 
+  it("refreshes the hint when the host connects and disconnects a raw image slot", async () => {
+    const node = nodeWithImage(null);
+    const state = makeState({ node });
+    const wrapper = mount(ImageDecomposerPanel, { props: { state: state as never } });
+
+    node.inputs[0].link = 7;
+    state.ui.linkVersion = 1;
+    await nextTick();
+    expect(wrapper.find(".fil-idc-hint").exists()).toBe(false);
+
+    node.inputs[0].link = null;
+    state.ui.linkVersion = 2;
+    await nextTick();
+    expect(wrapper.find(".fil-idc-hint").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it("stores the two-letter code the backend reads, not the flag caption", async () => {
     const state = makeState({ node: nodeWithImage(1) });
     const wrapper = mount(ImageDecomposerPanel, { props: { state: state as never } });
-    const russian = wrapper.findAll("button").find((b) => b.text().includes("Русский"));
+    const russian = wrapper.findAll("button").find((b) => b.text().includes("Russian"));
     if (!russian) throw new Error("no Russian option rendered");
     await russian.trigger("click");
     expect(state.nodeState.language).toBe("ru");

@@ -12,7 +12,7 @@ import { HIRESFIX_SOCKET_INPUTS } from "@/nodes2/nodes/hiresfix";
 import type { FilNodeState } from "@/nodes2/filState";
 
 const props = defineProps<{ state: FilNodeState }>();
-const { t } = useI18n();
+const { t, state: panelLocale } = useI18n();
 
 // These fields can also be driven from the graph. The dots are lined up with
 // their fields so it is obvious which socket feeds which, and a field with a
@@ -65,7 +65,7 @@ function comboOptions(name: string, fallback: string[]): string[] {
   return Array.isArray(vals) && vals.length ? (vals as string[]) : fallback;
 }
 
-const upscaleType = stringField("upscale_type", "latent");
+const upscaleType = stringField("upscale_type", "auto");
 const hiresCkpt = stringField("hires_ckpt_name", "(use same)");
 const latentUpscaler = stringField("latent_upscaler", "nearest-exact");
 const pixelUpscaler = stringField("pixel_upscaler", "");
@@ -85,8 +85,9 @@ const pixelOptions = computed(() => comboOptions("pixel_upscaler", ["(none)"]));
 const controlNetOptions = computed(() => comboOptions("control_net_name", ["(none)"]));
 const preprocessorOptions = computed(() => comboOptions("preprocessor", ["none", "canny"]));
 
-const showLatent = computed(() => upscaleType.value === "latent");
-const showPixel = computed(() => upscaleType.value === "pixel" || upscaleType.value === "both");
+const autoUpscale = computed(() => upscaleType.value === "auto");
+const showLatent = computed(() => autoUpscale.value || upscaleType.value === "latent");
+const showPixel = computed(() => upscaleType.value !== "latent");
 const showResample = computed(() => upscaleType.value !== "pixel");
 
 const effectiveScale = computed(() => {
@@ -138,7 +139,7 @@ const seedValue = computed({
     if (w) w.value = value;
   },
 });
-const seedDisplay = computed(() => (seedMode.value === "fixed" ? `${seedValue.value}` : "random"));
+const seedDisplay = computed(() => (seedMode.value === "fixed" ? `${seedValue.value}` : panelLocale.lang === "ru" ? "Случайно" : "random"));
 
 // Point core's seed control at the mode the panel wants:
 //   same-seed OR own+fixed → "fixed": seed stays put; in same-seed mode the
@@ -186,12 +187,15 @@ watch(seedLinked, (linked) => {
     <div class="fil-hrf-role-bar" :title="t('hrf_role_script_tt', 'Configures upscale passes and passes the script into FiL KSampler\'s script input.')">
       <span class="fil-hrf-role-badge">⚡ {{ t('hrf_role_script', 'Script module for FiL KSampler') }}</span>
     </div>
-    <!-- No option-labels: the emoji they used to carry pushed all three past
-         the pill's share of the row and every one of them ellipsised. -->
-    <FilSegmented :options="['latent', 'pixel', 'both']"
+    <FilSegmented class="fil-hrf-upscale-type" :options="['auto', 'latent', 'pixel', 'both']"
       :model-value="upscaleType" :label="t('lbl_upscale_type', '⬆️ Upscale type')"
-      :title="t('hrf_upscale_type', 'Upscale in latent space, pixel space, or both.')"
+      :title="t('hrf_upscale_type', 'Choose automatically or set an upscale mode manually.')"
       @update:model-value="setUpscaleType" />
+
+    <div v-if="autoUpscale" class="fil-hrf-auto-note">
+      <span class="fil-hrf-note-icon">ℹ️</span>
+      <span class="fil-hrf-note-text">{{ t('hrf_auto_mode_note', 'Ideogram 4.6 upscales once in pixel space when Iterations is above 0. Connect a VAE. Without a pixel model, Auto uses Lanczos. Other models use latent upscale.') }}</span>
+    </div>
 
     <template v-if="showLatent">
       <FilSelect :options="latentMethods" :model-value="latentUpscaler" inline-label
@@ -231,7 +235,7 @@ watch(seedLinked, (linked) => {
       <div class="fil-iterations-row">
         <FilNumberInput v-model="iterations" :min="0" :max="5" :step="1" inline-label
           :label="t('lbl_iterations', '🔁 Iterations')" :title="t('hrf_iterations', 'How many upscale+resample passes to run.')" />
-        <span v-if="iterations > 1" class="fil-effective-scale-badge" :title="t('hrf_total_scale_tt', 'Total cumulative upscale ratio across passes')">
+        <span v-if="!autoUpscale && iterations > 1" class="fil-effective-scale-badge" :title="t('hrf_total_scale_tt', 'Total cumulative upscale ratio across passes')">
           ⚡ {{ effectiveScale }}x {{ t('hrf_total_scale', 'Total') }}
         </span>
       </div>
@@ -352,6 +356,14 @@ watch(seedLinked, (linked) => {
   flex-shrink: 0;
 }
 
+.fil-hrf-upscale-type {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fil-hrf-upscale-type :deep(.fil-w-pill) {
+  grid-column: 1;
+}
+
+.fil-hrf-auto-note,
 .fil-hrf-pixel-note {
   display: flex;
   align-items: flex-start;

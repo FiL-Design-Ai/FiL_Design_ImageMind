@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePanelText } from "@/composables/usePanelText";
+const tr = usePanelText();
 /**
  * FiLSignalSwitch Vue panel — one big button carrying the `enable` state.
  *
@@ -69,7 +71,7 @@ watch(
       :aria-label="hint"
       @click="toggle"
     >
-      <span class="fil-switch-text">{{ enable ? "ON" : "OFF" }}</span>
+      <span class="fil-switch-text">{{ enable ? tr("ON", "ВКЛ") : tr("OFF", "ВЫКЛ") }}</span>
     </button>
   </div>
 </template>

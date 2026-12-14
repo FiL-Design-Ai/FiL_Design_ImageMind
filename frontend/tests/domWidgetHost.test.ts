@@ -68,6 +68,20 @@ describe("domWidgetHost size observation", () => {
     expect(observed).toContain(panelRoot);
   });
 
+  it("stops scheduling measurements once a mounted panel is stable", () => {
+    const queue: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(cb => queue.push(cb));
+    const controller = addFilDomWidget(makeNode(), "test_view", Panel, { state: {}, height: 40 });
+    const observer = FakeResizeObserver.instances[0];
+    observer.cb();
+    observer.cb();
+    expect(queue).toHaveLength(1);
+    queue.shift()?.(0);
+    expect(queue).toHaveLength(0);
+    observer.cb();
+    expect(queue).toHaveLength(1);
+    controller?.unmount();
+  });
   it("installs no lifetime timer", () => {
     const timer = vi.spyOn(globalThis, "setInterval");
     addFilDomWidget(makeNode(), "test_view", Panel, { state: {}, height: 40 });

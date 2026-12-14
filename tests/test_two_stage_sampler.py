@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from FiL_Design_ImageMind.common import two_stage_sampling as sampling
-from FiL_Design_ImageMind.nodes.node_two_stage_sampler import FiLTwoStageSampler
+from FiL_Design_ImageMind.nodes.node_two_stage_sampler_v2 import FiLTwoStageSamplerV2
 
 
 def test_exact_boundary_and_monotonic_tail():
@@ -121,16 +121,25 @@ def test_incompatible_latent_formats_rejected_before_sampling():
         sampling.run_two_stage(**inputs)
 
 
-def test_explicit_zero_negative(monkeypatch):
+@pytest.mark.parametrize("handoff_percent, expected_negative", [(0, "ZERO"), (100, "N")])
+def test_zero_negative_applies_only_when_stage2_is_active(monkeypatch, handoff_percent, expected_negative):
     import nodes
+
     captured = []
+    zero_calls = []
+
+    def zero_out(self, negative):
+        zero_calls.append(negative)
+        return ("ZERO",)
+
     monkeypatch.setattr(sampling, "sigma_schedule", lambda *args: torch.tensor([2., 1., 0.]))
-    monkeypatch.setattr(nodes.ConditioningZeroOut, "zero_out", lambda self, neg: ("ZERO",))
+    monkeypatch.setattr(nodes.ConditioningZeroOut, "zero_out", zero_out)
     monkeypatch.setattr(sampling, "sample_stage", lambda m, latent, sigmas, **kw: captured.append(kw["negative"]) or latent)
     inputs = params()
-    inputs.update(handoff_percent=0, zero_negative_stage2=True)
+    inputs.update(handoff_percent=handoff_percent, zero_negative_stage2=True, stage2_negative="N2")
     sampling.run_two_stage(**inputs)
-    assert captured == ["ZERO"]
+    assert captured == [expected_negative]
+    assert zero_calls == (["N2"] if handoff_percent == 0 else [])
 
 
 def test_sample_api_retains_partial_sigma_and_mask(monkeypatch):
@@ -158,14 +167,14 @@ def test_sample_api_retains_partial_sigma_and_mask(monkeypatch):
 
 
 def test_schema_and_execute(monkeypatch):
-    schema = FiLTwoStageSampler.define_schema()
-    assert schema.node_id == "FiLTwoStageSampler"
+    schema = FiLTwoStageSamplerV2.define_schema()
+    assert schema.node_id == "FiLTwoStageSamplerV2"
     input_ids = [item.id for item in schema.inputs]
     assert input_ids[-2:] == ["settings_mode", "auto_profile"]
     assert next(item for item in schema.inputs if item.id == "settings_mode").default == "manual"
     assert next(item for item in schema.inputs if item.id == "auto_profile").default == "maximum_detail"
     monkeypatch.setattr(sampling, "run_two_stage", lambda **kwargs: ("FINAL", "MIDDLE", "{}"))
-    result = FiLTwoStageSampler.execute()
+    result = FiLTwoStageSamplerV2.execute()
     assert result[0] == "FINAL"
     assert result[1] == "MIDDLE"
     from comfy_execution.graph_utils import ExecutionBlocker
@@ -188,13 +197,13 @@ def test_image_decodes_final_latent_with_matching_vae(monkeypatch):
         return image
 
     monkeypatch.setattr(shared_sampling, "_decode", decode)
-    result = FiLTwoStageSampler.execute(vae=vae)
+    result = FiLTwoStageSamplerV2.execute(vae=vae)
     assert calls == [(vae, final_latent)]
     assert result[0] is final_latent
     assert result[1] is intermediate
     assert result[3] is image
     assert json.loads(result[2])["image_status"] == "decoded"
-    schema = FiLTwoStageSampler.define_schema()
+    schema = FiLTwoStageSamplerV2.define_schema()
     assert [output.display_name for output in schema.outputs] == ["latent", "stage1_latent", "report", "image"]
     assert next(item for item in schema.inputs if item.id == "vae").optional
 
@@ -209,7 +218,7 @@ def test_without_vae_skips_decode(monkeypatch):
 
     monkeypatch.setattr(shared_sampling, "_decode", fail)
     from comfy_execution.graph_utils import ExecutionBlocker
-    assert isinstance(FiLTwoStageSampler.execute()[3], ExecutionBlocker)
+    assert isinstance(FiLTwoStageSamplerV2.execute()[3], ExecutionBlocker)
 
 
 @pytest.mark.parametrize("method", ["auto", "latent2rgb", "taesd", "none"])
@@ -269,8 +278,9 @@ def test_krea_wan21_native_single_frame_image_supported():
         sampling.target_size({"samples": torch.zeros(1, 16, 2, 8, 12)}, model(Wan21()), 0, 0)
 
 
-@pytest.mark.parametrize("percent,resize,state", [(0, False, "input"), (100, True, "clean"),
-                                                   (50, False, "residual_noise"), (50, True, "clean")])
+@pytest.mark.parametrize("percent,resize,state", [(0, False, "input"), (0, True, "input"),
+                                                   (100, True, "clean"), (50, False, "residual_noise"),
+                                                   (50, True, "clean")])
 def test_report_explains_state_steps_and_dimensions(monkeypatch, percent, resize, state):
     monkeypatch.setattr(sampling, "sigma_schedule", lambda *args: torch.tensor([10., 7., 4., 1., 0.]))
     monkeypatch.setattr(sampling, "sample_stage", lambda m, latent, sigmas, **kw: latent)
@@ -281,6 +291,9 @@ def test_report_explains_state_steps_and_dimensions(monkeypatch, percent, resize
     result, middle, report = sampling.run_two_stage(**inputs)
     data = json.loads(report)
     assert data["stage1_latent_state"] == state
+    assert data["stage1_latent_is_clean"] is (state == "clean")
+    if state == "input":
+        assert middle is inputs["latent"]
     assert data["total_actual_steps"] == data["stage1_actual_steps"] + data["stage2_actual_steps"]
     assert data["resize_ignored"] is (percent == 100 and resize)
     assert data["final_pixel_size"]["width"] == result["samples"].shape[-1] * 8
@@ -375,7 +388,7 @@ def test_executor_blocks_image_consumer_but_keeps_latent(monkeypatch):
     latent = {"samples": torch.zeros(1, 4, 8, 8)}
     monkeypatch.setattr(sampling, "run_two_stage", lambda **kw: (latent, latent, "{}"))
     output_data, _, _, _ = asyncio.run(execution.get_output_data(
-        "test", "sampler", FiLTwoStageSampler, {}))
+        "test", "sampler", FiLTwoStageSamplerV2, {}))
     result = [items[0] for items in output_data]
     observed = []
     monkeypatch.setattr(nodes.SaveImage, "save_images", lambda *a, **kw: observed.append("save"))
@@ -389,7 +402,7 @@ def test_executor_blocks_image_consumer_but_keeps_latent(monkeypatch):
     image = torch.zeros(1, 64, 64, 3)
     monkeypatch.setattr(shared, "_decode", lambda *a, **kw: image)
     decoded, _, _, _ = asyncio.run(execution.get_output_data(
-        "test", "sampler", FiLTwoStageSampler, {"vae": [object()]}))
+        "test", "sampler", FiLTwoStageSamplerV2, {"vae": [object()]}))
     asyncio.run(execution._async_map_node_over_list(
         "test", "save", nodes.SaveImage(), {"images": decoded[3]}, "save_images"))
     assert observed == ["save"]
@@ -402,7 +415,7 @@ def test_decode_failure_is_not_hidden(monkeypatch):
         raise RuntimeError("VAE decode failed")
     monkeypatch.setattr(shared, "_decode", fail)
     with pytest.raises(RuntimeError, match="VAE decode failed"):
-        FiLTwoStageSampler.execute(vae=object())
+        FiLTwoStageSamplerV2.execute(vae=object())
 
 
 @pytest.mark.parametrize("method,expect_frames", [("auto", True), ("none", False)])

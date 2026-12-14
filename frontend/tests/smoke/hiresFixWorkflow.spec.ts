@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeScratchWorkflow, expectInputTextToFit, expectRestoredWidgetLinks, openBlankWorkflow } from "./comfyWindow";
+import { closeScratchWorkflow, fillNumber, expectInputTextToFit, expectRestoredWidgetLinks, openBlankWorkflow } from "./comfyWindow";
 
 test("HighRes Fix restores its execution widget connections", async ({ page }) => {
   await page.goto("/");
@@ -11,12 +11,16 @@ test("HighRes Fix restores its execution widget connections", async ({ page }) =
       seed: 741, hires_steps: 4, denoise: 0.5, iterations: 2, use_controlnet: false,
       control_net_name: "(none)", strength: 0.8, preprocessor: "canny",
     });
+    const panel = page.locator(".fil-hrf-root");
+    await expect(panel.getByRole("button", { name: "both", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(panel.getByRole("slider", { name: "💧 Denoise" })).toHaveValue("0.5");
+    await expect(panel.locator(".fil-iterations-row input")).toHaveValue("2");
   } finally {
     await closeScratchWorkflow(page);
   }
 });
 
-test("HighRes Fix sends its zero settings through the KSampler script link", async ({ page }) => {
+test("HighRes Fix restores auto and zero settings through the KSampler script link", async ({ page }, testInfo) => {
   await page.goto("/");
   await openBlankWorkflow(page);
   const promptRequests: string[] = [];
@@ -52,10 +56,25 @@ test("HighRes Fix sends its zero settings through the KSampler script link", asy
     });
 
     const panel = page.locator(".fil-hrf-root");
-    await panel.getByRole("button", { name: "both" }).click();
-    const denoise = panel.getByRole("textbox", { name: "💧 Denoise" });
-    await denoise.fill("0");
-    await denoise.press("Enter");
+    const autoMode = panel.getByRole("button", { name: "auto", exact: true });
+    await expect(autoMode).toHaveAttribute("aria-pressed", "true");
+    await expect(panel.locator(".fil-hrf-auto-note")).toBeVisible();
+    await page.evaluate((id) => {
+      const node = window.app.graph._nodes.find((item) => (item as { id: number }).id === id);
+      if (node) window.app.canvas?.centerOnNode?.(node);
+    }, ids.hiresId);
+    await expect.poll(async () => (await panel.boundingBox())?.x ?? -1).toBeGreaterThan(0);
+    const bounds = await panel.boundingBox();
+    if (!bounds) throw new Error("Missing HighRes Fix panel bounds");
+    const top = Math.max(0, bounds.y - 74);
+    await page.screenshot({
+      path: testInfo.outputPath("highres-auto.png"),
+      clip: { x: bounds.x - 6, y: top, width: bounds.width + 12, height: bounds.y + bounds.height - top + 6 },
+    });
+    await panel.getByRole("button", { name: "both", exact: true }).click();
+    await autoMode.click();
+    const denoise = panel.getByRole("slider", { name: "💧 Denoise" });
+    await fillNumber(panel.locator('input[type="text"][aria-label="💧 Denoise"]'), "0");
     const iterations = panel.locator(".fil-iterations-row input");
     await iterations.fill("0");
     await iterations.press("Enter");
@@ -63,7 +82,7 @@ test("HighRes Fix sends its zero settings through the KSampler script link", asy
     await expect(iterations).toHaveValue("0");
 
     await panel.getByRole("button", { name: /own/i }).click();
-    await panel.getByRole("button", { name: "New fixed", exact: true }).click();
+    await panel.locator(".fil-w-seedrow-pill.is-accent").click();
     const seed = panel.locator(".fil-w-seedrow-field");
     await seed.fill(String(Number.MAX_SAFE_INTEGER));
     await seed.press("Tab");
@@ -92,14 +111,16 @@ test("HighRes Fix sends its zero settings through the KSampler script link", asy
       const prompt = await app.graphToPrompt();
       return {
         scriptLink: prompt.output[String(samplerId)]?.inputs.script,
+        scriptMode: prompt.output[String(hiresId)]?.inputs.upscale_type,
         widgetValues: Object.fromEntries(node.widgets.map((widget) => [widget.name, widget.value])),
         state: node._filHiResFixState?.nodeState,
       };
     }, { hiresId: ids.hiresId, samplerId: ids.samplerId });
 
     expect(restored.scriptLink).toEqual([String(ids.hiresId), ids.outputSlot]);
-    expect(restored.widgetValues).toMatchObject({ upscale_type: "both", denoise: 0, iterations: 0 });
-    expect(restored.state).toMatchObject({ upscale_type: "both", denoise: 0, iterations: 0 });
+    expect(restored.scriptMode).toBe("auto");
+    expect(restored.widgetValues).toMatchObject({ upscale_type: "auto", denoise: 0, iterations: 0 });
+    expect(restored.state).toMatchObject({ upscale_type: "auto", denoise: 0, iterations: 0 });
     await expect(denoise).toHaveValue("0");
     await expect(iterations).toHaveValue("0");
     await expect(seed).toHaveValue(String(Number.MAX_SAFE_INTEGER));

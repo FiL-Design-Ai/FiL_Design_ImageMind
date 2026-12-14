@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeScratchWorkflow, openBlankWorkflow } from "./comfyWindow";
+import { closeScratchWorkflow, fillNumber, openBlankWorkflow } from "./comfyWindow";
 
 test("Tile Assembly keeps its real tile/layout links and controls in ComfyUI workflow data", async ({ page }) => {
   await page.goto("/");
@@ -53,10 +53,9 @@ test("Tile Assembly keeps its real tile/layout links and controls in ComfyUI wor
     });
 
     const panel = page.locator(".fil-tla-root");
-    const feather = panel.getByRole("textbox", { name: "Feather depth" });
+    const feather = panel.getByRole("slider", { name: "Feather depth" });
     await expect(feather).toBeVisible();
-    await feather.fill("1.25");
-    await feather.press("Enter");
+    await fillNumber(panel.locator('input[type="text"][aria-label="Feather depth"]'), "1.25");
 
     const blend = panel.getByRole("combobox", { name: "Blend curve" });
     await blend.selectOption("Linear");

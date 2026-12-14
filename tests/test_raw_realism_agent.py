@@ -183,6 +183,78 @@ def test_direct_photo_preserves_context_if_one_region_is_unreadable(stub_scanner
     assert "Two leather boots." in result[0]
 
 
+def test_direct_photo_reconstructs_flat_art_without_reusing_source_lighting(stub_scanner_generate):
+    import numpy as np
+
+    calls = []
+    replies = iter([
+        {"framing": "Front view.", "subject": "A seated cartoon animal with upright ears."},
+        "Left patch ends at a blank margin.",
+        "Right patch has no depth cues.",
+        {"shot": "A seated animal.", "physical_scene": "White coat with a rust patch and black outlines.",
+         "exposure": "Black outlines. No directional shading."},
+        {"shot": "A seated animal faces the camera.", "physical_scene": "Rust and white fur.",
+         "exposure": "Light falls across the ears and casts a shadow under the chin."},
+    ])
+
+    def generate(**kwargs):
+        calls.append(kwargs)
+        reply = next(replies)
+        return reply if isinstance(reply, str) else json.dumps(reply)
+
+    stub_scanner_generate(generate)
+    frame = np.ones((1, 200, 300, 3), dtype=np.float32)
+    frame[:, 20:160, 60:210] = 0
+    result = _execute(
+        config={"provider": "comfy_local", "model": "qwen3.5_9b_w4a8_gptq.safetensors"},
+        agent="Raw Realism", language="en", model_type="Auto/None", image=frame,
+        scene_map_enabled=False, creative_freedom="Exact",
+    )
+    reads = result[2]["direct_photo_reads"][1]
+    assert reads["physical_reconstruction"]
+    assert "Black outlines" in reads["whole_frame"]["exposure"]
+    assert "left 20%, right 30%, top 10%, bottom 20%" in reads["measured_framing"]
+    assert len(calls) == 5 and not calls[-1]["images"]
+    for call in (calls[0], calls[-2], calls[-1]):
+        assert reads["measured_framing"] in call["user_prompt"]
+    assert "rust patch" in calls[-1]["user_prompt"]
+    assert "black outlines" not in calls[-1]["user_prompt"].lower()
+    assert "cartoon" not in calls[-1]["user_prompt"]
+    assert "upright ears" in calls[-1]["user_prompt"]
+    assert "depth cues" not in calls[-1]["user_prompt"]
+    assert "shadow under the chin" in result[0]
+
+
+def test_direct_photo_preserves_real_surface_markings():
+    from FiL_Design_ImageMind.common.scanner_direct_photo import PHOTO_CAPTION, photo_caption_context
+
+    observations = {
+        "layout": {"subject": "A ceramic bowl with black lines on the rim."},
+        "whole_frame": {"shot": "A close view.", "physical_scene": "Black outlines around blue flowers.",
+                        "exposure": "Sunlight grazes the glaze."},
+    }
+    assert photo_caption_context(observations) == (PHOTO_CAPTION, observations)
+    observations["whole_frame"]["exposure"] = "Black outlines. No directional shading."
+    assert photo_caption_context(observations)[0] != PHOTO_CAPTION
+
+
+def test_isolated_framing_abstains_on_empty_cropped_and_nonuniform_frames():
+    import numpy as np
+
+    from FiL_Design_ImageMind.common.scanner_direct_photo import DIRECT_PHOTO_LAYOUT, DIRECT_PHOTO_REGION, photo_framing
+
+    frame = np.zeros((1, 200, 300, 3), dtype=np.float32)
+    assert not photo_framing(frame)[2]
+    frame[:, 1:150, 100:200] = 1
+    assert not photo_framing(frame)[2]
+    frame[:, :30] = 0
+    frame[:, 0, :15] = .5
+    layout, region, margins = photo_framing(frame)
+    assert "clear space" in layout and "Skip blank margins" in region and not margins
+    frame[:, :, -1] = .5
+    assert photo_framing(frame) == (DIRECT_PHOTO_LAYOUT, DIRECT_PHOTO_REGION, "")
+
+
 def test_mesh_scale_uses_colocated_repetition_along_both_axes():
     import numpy as np
     from FiL_Design_ImageMind.common.scanner_direct_photo import (

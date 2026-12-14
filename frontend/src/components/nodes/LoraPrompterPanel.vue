@@ -3,12 +3,14 @@
  * FiLLoraPrompter — Dynamic LoRA prompt composer with interactive trigger chips.
  * Shows available trigger words as clickable chips that toggle into the prompt.
  */
-import { computed } from "vue";
+import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
+import { computed, reactive, toRaw } from "vue";
 import { FilTextArea } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
 import { LORA_PROMPTER_SOCKET_INPUTS } from "@/nodes2/nodes/lora_prompter";
 import type { FilNodeState } from "@/nodes2/filState";
+import { findFilWidget } from "@/nodes2/util";
 
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
@@ -46,32 +48,43 @@ function parseTriggerWords(raw: string): string[] {
 }
 
 /**
- * Prefer execution data for the connected input, with a pre-run graph preview.
+ * A local text source can be read before execution. For other sources the
+ * last result is authoritative until the wire changes.
  */
 const triggerList = computed<string[]>(() => {
   void props.state.ui.linkVersion;
-  const node = props.state.node;
-  const trigSlot = node?.inputs?.find((i) => i.name === "triggers");
+  const node = toRaw(props.state.node);
+  const triggerLinkId = inputLinkId(node, "triggers");
   if (!isLinked("triggers")) return parseTriggerWords(rawTriggers.value);
 
+  const graph = node?.graph;
   const runtime = props.state.ui.runtimeTriggers;
-  if (typeof runtime === "string" && props.state.ui.runtimeTriggerLink === trigSlot?.link) {
-    return parseTriggerWords(runtime);
-  }
-  if (trigSlot && trigSlot.link != null && node?.graph?.links) {
-    const link = node.graph.links[trigSlot.link];
+  const hasRuntime = typeof runtime === "string" && props.state.ui.runtimeTriggerLink === triggerLinkId;
+  if (graph && triggerLinkId != null) {
+    const link = graphLink(graph, triggerLinkId);
     if (link?.origin_id != null) {
-      const originNode = node.graph.getNodeById?.(link.origin_id);
+      const originNode = graph.getNodeById?.(link.origin_id);
       if (originNode) {
-        const w = originNode.widgets?.find((item: { name?: string; value?: unknown }) => item.name === "triggers" || item.name === "text");
-        if (typeof w?.value === "string" && w.value.trim()) {
-          return parseTriggerWords(w.value);
+        const type = originNode.comfyClass ?? originNode.type;
+        // A text pass-through can be previewed from its local widget only
+        // when there is no second wire overriding that widget.
+        const local = type === "FiLPrompter" ? "prompt"
+          : type === "PrimitiveNode" || type === "PrimitiveString" || type === "PrimitiveStringMultiline" ? "value" : undefined;
+        if (local && !inputConnected(originNode, local)) {
+          const state = originNode._filPrompterState as FilNodeState | undefined;
+          const live = type === "FiLPrompter" && state ? reactive(state).nodeState.prompt : undefined;
+          const value = typeof live === "string" ? live : findFilWidget(originNode, local)?.value;
+          if (typeof value === "string") return parseTriggerWords(value);
+        }
+        if (!local && !hasRuntime) {
+          const w = originNode.widgets?.find((item) => item.name === "triggers" || item.name === "text");
+          if (typeof w?.value === "string") return parseTriggerWords(w.value);
         }
       }
     }
   }
 
-  return [];
+  return hasRuntime ? parseTriggerWords(runtime) : [];
 });
 
 /**
@@ -144,7 +157,7 @@ function clearAllTriggers() {
   <div class="fil-lp-root">
     <!-- Trigger Chips Header & Strip -->
     <div class="fil-lp-trigger-box">
-      <div class="fil-lp-trigger-header">
+      <div class="fil-lp-trigger-header" data-fil-field="triggers">
         <div class="fil-lp-trigger-title">
           <span class="fil-lp-icon">🧬</span>
           <span>{{ t("lp_triggers_title", "LoRA Triggers") }}</span>

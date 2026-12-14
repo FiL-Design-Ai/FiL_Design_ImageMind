@@ -10,6 +10,29 @@
     "max_side": 16384,
     "latent": "h3_image"
   },
+  "ideogram_4_6_dev": {
+    "label": "Ideogram 4.6 Dev",
+    "default_mp": 1,
+    "min_mp": 0.25,
+    "max_mp": 16,
+    "quick_mp": [1, 4, 9, 16],
+    "multiple": 16,
+    "min_side": 256,
+    "max_side": 8192,
+    "max_ratio": 6,
+    "latent": "flux2"
+  },
+  "moss_image": {
+    "label": "MOSS-Image",
+    "default_mp": 1,
+    "min_mp": 0.25,
+    "max_mp": 4,
+    "quick_mp": [1, 1.5, 2, 4],
+    "multiple": 16,
+    "min_side": 16,
+    "max_side": 16384,
+    "latent": "flux2"
+  },
   "krea_2_turbo": {
     "label": "Krea 2 (Turbo)",
     "default_mp": 1,

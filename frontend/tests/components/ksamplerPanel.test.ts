@@ -3,6 +3,17 @@ import { reactive, nextTick } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import KSamplerPanel from "@/components/nodes/KSamplerPanel.vue";
+import { attachKSamplerPortOrder } from "@/ui/ksampler/port-order.js";
+import type { LGraphNode, LGraphSlot } from "@/types/comfy";
+
+vi.mock("@/ui/jelly/widget-motion.js", () => ({
+  widgetMotionPreference: () => ({ disabled: true, subscribe: () => () => {} }),
+}));
+vi.mock("@/ui/jelly/jelly-sally-motion.js", () => ({
+  createSallyJellyMotion: () => ({
+    setValue: () => {}, setRaised: () => {}, move: () => {}, destroy: () => {},
+  }),
+}));
 
 /**
  * FiLKSampler kept its native ComfyUI widgets until now, and the reason it was
@@ -37,44 +48,179 @@ describe("KSamplerPanel.vue", () => {
     setActivePinia(createPinia());
   });
 
+  it("uses compact ranges while preserving and editing values outside them", async () => {
+    const state = makeState({ nodeState: { steps: 101, cfg: 14.5, denoise: 0.53 } });
+    const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
+    const steps = wrapper.get<HTMLInputElement>('input[type=range][aria-label="Steps"]');
+    const cfg = wrapper.get<HTMLInputElement>('input[type=range][aria-label="CFG"]');
+    expect(steps.element.max).toBe("100");
+    expect(cfg.element.max).toBe("10");
+    expect(steps.attributes("aria-valuetext")).toBe("101");
+    expect(cfg.attributes("aria-valuetext")).toBe("14.5");
+    expect(state.nodeState).toMatchObject({ steps: 101, cfg: 14.5, denoise: 0.53 });
+
+    await cfg.trigger("keydown", { key: "Enter" });
+    const exact = wrapper.get('input[aria-label="Exact CFG"]');
+    expect(exact.attributes("max")).toBe("100");
+    await exact.setValue("27.5");
+    await wrapper.get(".fil-ks-jelly-edit").trigger("submit");
+    expect(state.nodeState.cfg).toBe(27.5);
+    await steps.setValue("70");
+    expect(state.nodeState.steps).toBe(70);
+    wrapper.unmount();
+  });
+
+  it("keeps Seed steps and stock generation modes on the same row", async () => {
+    const state = makeState({ nodeState: { seed: 3, control_after_generate: "fixed" } });
+    const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
+    const row = wrapper.get(".fil-ks-seed");
+    await row.get('[aria-label="Increment"]').trigger("click");
+    expect(state.nodeState.seed).toBe(4);
+    await row.get('[aria-label="Decrement"]').trigger("click");
+    expect(state.nodeState.seed).toBe(3);
+    await row.get(".fil-combo-trigger").trigger("click");
+    await nextTick();
+    const options = Array.from(document.body.querySelectorAll<HTMLButtonElement>(".fil-combo-option"));
+    expect(options.map((option) => option.title)).toEqual(["fixed", "increment", "decrement", "randomize"]);
+    options.at(-1)?.click();
+    expect(state.nodeState.control_after_generate).toBe("randomize");
+    wrapper.unmount();
+  });
+
+  it("orders Classic sockets visually and serializes their original order and positions", () => {
+    const outputs: LGraphSlot[] = [
+      { name: "model", type: "MODEL", pos: [390, 14] },
+      { name: "latent", type: "LATENT", links: [9] },
+      { name: "image", type: "IMAGE", links: [8] },
+    ];
+    const inputs: LGraphSlot[] = [
+      { name: "script", type: "FIL_HIRES_SCRIPT" },
+      { name: "latent", type: "LATENT" },
+    ];
+    const node = {
+      inputs, outputs, size: [400, 450], arrange: vi.fn(),
+      onSerialize: vi.fn(), onRemoved: vi.fn(),
+    } satisfies LGraphNode;
+    vi.stubGlobal("LiteGraph", { vueNodesMode: false, NODE_SLOT_HEIGHT: 20 });
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      attachKSamplerPortOrder(node, undefined);
+      node.arrange();
+      expect(inputs.map((input) => input.pos)).toEqual([[2, 34], [2, 14]]);
+      expect(outputs.map((output) => output.pos)).toEqual([[398, 54], [398, 14], [398, 34]]);
+      const archive = { inputs, outputs };
+      node.onSerialize(archive);
+      expect(archive.inputs[0].pos).toBeUndefined();
+      expect(archive.outputs.map((output) => output.pos)).toEqual([[390, 14], undefined, undefined]);
+      expect(archive.outputs.map((output) => [output.name, output.links])).toEqual([
+        ["model", undefined], ["latent", [9]], ["image", [8]],
+      ]);
+      expect(outputs.map((output) => output.pos)).toEqual([[398, 54], [398, 14], [398, 34]]);
+    } finally {
+      node.onRemoved();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("reads the sampler list from the running ComfyUI, not from a literal", async () => {
     // Sampler packs add entries; a hardcoded list would hide every sampler the
     // panel had not been told about, which is worse than the plain widget was.
     const node = nodeWithSamplers(["res_2m", "gradient_estimation", "euler"]);
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
-    await wrapper.findAll(".fil-combo-trigger")[0].trigger("click");
+    await wrapper.findAll(".fil-ks-choice .fil-combo-trigger")[0].trigger("click");
     await nextTick();
     const options = Array.from(document.body.querySelectorAll(".fil-combo-option-label"))
       .map((option) => option.textContent?.trim());
     expect(options).toEqual(["res_2m", "gradient_estimation", "euler"]);
+    wrapper.unmount();
   });
 
-  it("keeps control_after_generate as one of ComfyUI's own four values", () => {
-    const wrapper = mount(KSamplerPanel, { props: { state: makeState() as never } });
-    const options = wrapper.findAll("select")[0].findAll("option").map((o) => o.text());
-    expect(options).toEqual(["fixed", "increment", "decrement", "randomize"]);
+  it("uses the compact sampler list with keyboard selection in the modern panel", async () => {
+    const node = nodeWithSamplers(["euler", "dpmpp_2m"]);
+    const state = makeState({ node, nodeState: { sampler_name: "euler" } });
+    const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
+    const trigger = wrapper.get(".fil-ks-choice .fil-combo-trigger");
+    await trigger.trigger("keydown", { key: "Enter" });
+    const popup = document.body.querySelector(".fil-combo-panel.is-compact");
+    expect(popup).not.toBeNull();
+    expect(popup!.querySelector(".fil-combo-search")).toBeNull();
+    const selected = popup!.querySelector('[aria-selected="true"]');
+    expect(selected?.querySelector(".fil-combo-option-label")?.textContent?.trim()).toBe("euler");
+    expect(selected?.querySelector('[aria-hidden="true"]')?.textContent).toBe("✓");
+    await trigger.trigger("keydown", { key: "ArrowDown" });
+    await trigger.trigger("keydown", { key: "Enter" });
+    expect(state.nodeState.sampler_name).toBe("dpmpp_2m");
+    wrapper.unmount();
   });
 
   it("starts with the advanced fields folded away", () => {
     const wrapper = mount(KSamplerPanel, { props: { state: makeState() as never } });
     expect(wrapper.text()).toContain("Steps");
     expect(wrapper.text()).not.toContain("Bongmath");
+    expect(wrapper.find('input[aria-label="Start step"]').exists()).toBe(false);
   });
 
-  it("shows eta, bongmath, preview and vae_decode once advanced is opened", async () => {
+  it("appends the step range and noise controls to the existing Advanced settings", async () => {
     const state = makeState();
     const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
     (state.ui as Record<string, unknown>).collapsed_advanced = false;
     await nextTick();
-    for (const label of ["Eta", "Bongmath", "Preview", "VAE decode"]) {
-      expect(wrapper.text()).toContain(label);
+    const labels = ["Eta", "Bongmath", "Preview", "VAE decode", "Add noise", "Start step", "End step", "Keep leftover noise"];
+    const positions = labels.map((label) => wrapper.text().indexOf(label));
+    expect(positions.every((position, index) => position > (positions[index - 1] ?? -1))).toBe(true);
+  });
+
+  it("uses the legacy sampling defaults and writes Advanced edits to the corresponding widgets", async () => {
+    const state = makeState();
+    state.ui.collapsed_advanced = false;
+    const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
+    const addNoise = wrapper.get('button[aria-label="Add noise"]');
+    const keepNoise = wrapper.get('button[aria-label="Keep leftover noise"]');
+    expect(addNoise.attributes("aria-checked")).toBe("true");
+    expect(keepNoise.attributes("aria-checked")).toBe("true");
+    await addNoise.trigger("click");
+    await keepNoise.trigger("click");
+
+    for (const [label, fallback, min, edit] of [["Start step", "0", "0", "2"], ["End step", "-1", "-1", "9"]]) {
+      const input = wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+      expect(input.element.value).toBe(fallback);
+      expect(input.attributes()).toMatchObject({ min, max: "10000", step: "1" });
+      await input.trigger("focus");
+      await input.setValue(edit);
+      await input.trigger("keydown", { key: "Enter" });
     }
+
+    expect(state.nodeState).toMatchObject({
+      add_noise: false, start_at_step: 2, end_at_step: 9, keep_leftover_noise: false,
+    });
+  });
+
+  it("keeps the noise and range controls available with external NOISE and SIGMAS", async () => {
+    const node = {
+      ...nodeWithSamplers(["euler"]),
+      inputs: [{ name: "noise", link: 7 }, { name: "sigmas", link: 8 }],
+    };
+    const state = makeState({ node, nodeState: { seed: 8123 } });
+    state.ui.collapsed_advanced = false;
+    const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
+    await nextTick();
+    expect(wrapper.get<HTMLInputElement>('input[aria-label="Seed"]').element.disabled).toBe(true);
+    expect(wrapper.get<HTMLInputElement>('input[aria-label="Steps"]').element.disabled).toBe(true);
+    expect(wrapper.get<HTMLInputElement>('input[aria-label="Start step"]').element.disabled).toBe(false);
+    expect(wrapper.get<HTMLInputElement>('input[aria-label="End step"]').element.disabled).toBe(false);
+    const addNoise = wrapper.get<HTMLButtonElement>('button[aria-label="Add noise"]');
+    expect(addNoise.element.disabled).toBe(false);
+    await addNoise.trigger("click");
+    expect(state.nodeState).toMatchObject({ seed: 8123, add_noise: false });
   });
 
   it("writes an edited value back under the widget's own name", async () => {
     const state = makeState();
     const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
-    const stepsInput = wrapper.findAll("input.fil-w-num")[1];
+    const stepsInput = wrapper.get('input[aria-label="Steps"]');
     await stepsInput.trigger("focus");
     await stepsInput.setValue("35");
     await stepsInput.trigger("keydown", { key: "Enter" });
@@ -87,7 +233,7 @@ describe("KSamplerPanel.vue", () => {
     // step count.
     const state = makeState({ nodeState: { steps: "not a number" } });
     const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
-    expect((wrapper.findAll("input.fil-w-num")[1].element as HTMLInputElement).value).toBe("20");
+    expect((wrapper.get('input[aria-label="Steps"]').element as HTMLInputElement).value).toBe("20");
   });
 
   it("writes the seed under its own name, the field the prompt is built from", async () => {
@@ -123,7 +269,7 @@ describe("KSamplerPanel.vue", () => {
     // useWidgetSockets reads the links in onMounted, so the lock lands on the
     // render after the first one.
     await nextTick();
-    const combos = wrapper.findAll(".fil-combo-trigger");
+    const combos = wrapper.findAll(".fil-ks-choice .fil-combo-trigger");
     expect((combos[0].element as HTMLButtonElement).disabled).toBe(true);
     expect((combos[1].element as HTMLButtonElement).disabled).toBe(false);
   });
@@ -131,7 +277,7 @@ describe("KSamplerPanel.vue", () => {
   it("leaves both combos editable when nothing is connected", () => {
     const node = nodeWithSamplers(["euler", "dpmpp_2m"]);
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
-    const combos = wrapper.findAll(".fil-combo-trigger");
+    const combos = wrapper.findAll(".fil-ks-choice .fil-combo-trigger");
     expect((combos[0].element as HTMLButtonElement).disabled).toBe(false);
     expect((combos[1].element as HTMLButtonElement).disabled).toBe(false);
   });
@@ -145,15 +291,15 @@ describe("KSamplerPanel.vue", () => {
     };
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
     await nextTick();
-    const selects = wrapper.findAll("select");
-    const combos = wrapper.findAll(".fil-combo-trigger");
-    expect((selects[0].element as HTMLSelectElement).disabled).toBe(true);
+    const seedMode = wrapper.get<HTMLButtonElement>(".fil-ks-seed .fil-combo-trigger");
+    const combos = wrapper.findAll(".fil-ks-choice .fil-combo-trigger");
+    expect(seedMode.element.disabled).toBe(true);
     expect((combos[0].element as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("keeps CFG driven by the guider until the script chain includes HighRes Fix", async () => {
     const noiseControl = { comfyClass: "FiLNoiseControl", inputs: [{ name: "script", link: null as number | null }] };
-    const hiresFix = { comfyClass: "FiLHighResFix" };
+    const hiresFix = { comfyClass: "FiLHighResFix", widgets: [{ name: "upscale_type", value: "auto" }] };
     const graph = {
       links: { 7: { origin_id: 7 }, 8: { origin_id: 8 } },
       getNodeById: (id: number) => id === 7 ? noiseControl : hiresFix,
@@ -165,10 +311,12 @@ describe("KSamplerPanel.vue", () => {
     Object.assign(noiseControl, { graph });
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
     try {
-      const cfg = wrapper.findAll<HTMLInputElement>("input.fil-w-num")[2].element;
+      const cfg = wrapper.get<HTMLInputElement>('input[aria-label="CFG"]').element;
       expect(cfg.disabled).toBe(true);
       noiseControl.inputs[0].link = 8;
       await vi.waitFor(() => expect(cfg.disabled).toBe(false));
+      hiresFix.widgets[0].value = "pixel";
+      await vi.waitFor(() => expect(cfg.disabled).toBe(true));
       noiseControl.inputs[0].link = null;
       await vi.waitFor(() => expect(cfg.disabled).toBe(true));
     } finally {
@@ -213,9 +361,7 @@ describe("KSamplerPanel.vue eta/bongmath grayout", () => {
   }
 
   function etaInput(wrapper: ReturnType<typeof mount>) {
-    // FilSlider wraps a FilNumberInput, so with the advanced section open the
-    // number inputs are: [0] seed, [1] steps, [2] cfg, [3] denoise, [4] eta.
-    return wrapper.findAll("input.fil-w-num")[4].element as HTMLInputElement;
+    return wrapper.get('input[aria-label$="Eta"]').element as HTMLInputElement;
   }
   function bongmathSwitch(wrapper: ReturnType<typeof mount>) {
     return wrapper.find("button.fil-w-switch").element as HTMLButtonElement;

@@ -4,6 +4,7 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import UpscaleTileCalcVue from "@/components/nodes/UpscaleTileCalc.vue";
 import { FilNumberInput } from "@/components/widgets";
+import { setLocale } from "@/composables/useI18n";
 
 function makeState(overrides: { nodeState?: Record<string, unknown>; node?: unknown } = {}) {
   const raw = {
@@ -92,6 +93,47 @@ describe("UpscaleTileCalc.vue", () => {
     const inputs = wrapper.findAllComponents(FilNumberInput);
     const tileOverlapInput = inputs[2];
     expect(tileOverlapInput.find("input.fil-w-num").attributes("disabled")).toBeDefined();
+  });
+
+  it("switches the HUD and visible profile labels on the mounted panel even with an older locale payload", async () => {
+    await setLocale("en");
+    const state = makeState();
+    const wrapper = mount(UpscaleTileCalcVue, { props: { state: state as never } });
+    try {
+      expect(wrapper.findAll(".fil-up-hud-lbl").map((label) => label.text())).toEqual(["Scale", "Tile", "Overlap"]);
+      await setLocale("ru");
+      await nextTick();
+      expect(wrapper.findAll(".fil-up-hud-lbl").map((label) => label.text())).toEqual(["Масштаб", "Тайл", "Перекрытие"]);
+      expect(wrapper.text()).toContain("Вручную");
+      await segmentedButton(wrapper, "Профиль VRAM").trigger("click");
+      expect(state.nodeState.auto_mode).toBe(true);
+      const profile = wrapper.get<HTMLSelectElement>("select");
+      expect(profile.element.value).toBe("Balanced");
+      expect(profile.text()).toContain("Баланс (768 px)");
+      await setLocale("en");
+      await nextTick();
+      expect(wrapper.text()).toContain("Balanced (768px)");
+      expect(profile.element.value).toBe("Balanced");
+    } finally {
+      wrapper.unmount();
+      await setLocale("en");
+    }
+  });
+
+  it("shows both settings branches and locks the ten controls when inputs are linked", async () => {
+    const node = {
+      inputs: [
+        "upscale_factor", "auto_mode", "auto_profile", "tile_size", "tile_overlap", "auto_overlap",
+        "manual_tile_cols", "manual_tile_rows", "auto_fix_thin_edges", "non_square_tiles",
+      ].map((name, index) => ({ name, link: index + 1 })),
+    };
+    const wrapper = mount(UpscaleTileCalcVue, { props: { state: makeState({ node }) as never } });
+    await nextTick();
+    expect(wrapper.findAll("select:disabled")).toHaveLength(1);
+    expect(wrapper.findAll("button.fil-w-seg:disabled")).toHaveLength(2);
+    expect(wrapper.findAll("button[role=switch]:disabled")).toHaveLength(3);
+    expect(wrapper.findAll("input.fil-w-num:disabled")).toHaveLength(5);
+    wrapper.unmount();
   });
 
   it("toggling non-square tiles writes nodeState", async () => {

@@ -8,6 +8,44 @@ import pytest
 from FiL_Design_ImageMind.common import sampling
 
 
+def test_ideogram_guider_single_frame_to_image(monkeypatch):
+    import torch
+    import comfy.sample
+    from comfy.latent_formats import Ideogram46
+    from comfy.ldm.ideogram4.model import Ideogram4Transformer2DModel
+
+    ns = types.SimpleNamespace
+    config = ns(unet_config={"image_model": "ideogram4", "ref_in_channels": 512})
+    model = ns(model=ns(model_config=config), get_model_object=lambda key: Ideogram46())
+    source = {"samples": torch.zeros(2, 16, 1, 16, 24), "downscale_ratio_spacial": 8,
+              "downscale_ratio_temporal": 4, "noise_mask": torch.ones(2, 1, 1, 16, 24)}
+
+    def check_core(model, *, latent, **kwargs):
+        x = comfy.sample.fix_empty_latent_channels(model, latent["samples"], latent["downscale_ratio_spacial"])
+        assert x.shape == (2, 128, 8, 12)
+        assert latent["noise_mask"].shape == (2, 1, 16, 24)
+        assert "downscale_ratio_temporal" not in latent
+        tokens = Ideogram4Transformer2DModel._img_to_tokens(ns(ae_channels=32, patch_size=2), x)
+        assert tokens.shape == (2, 96, 128)
+
+    monkeypatch.setattr(sampling, "_sample_core", check_core)
+    sampling.sample_unified(model, seed=7, steps=4, cfg=1, sampler_name="lcm", scheduler="simple",
+                            positive=None, negative=None, latent=source, guider=object())
+    assert source["samples"].ndim == source["noise_mask"].ndim == 5
+    assert source["downscale_ratio_temporal"] == 4
+
+
+def test_ideogram_preserves_images_and_rejects_video():
+    import torch
+
+    image = {"samples": torch.randn(2, 128, 4, 6)}
+    assert sampling._ideogram_image_latent(image) is image
+    single = sampling._ideogram_image_latent({"samples": image["samples"].unsqueeze(2)})
+    assert torch.equal(single["samples"], image["samples"])
+    with pytest.raises(ValueError, match="single frame"):
+        sampling._ideogram_image_latent({"samples": torch.zeros(1, 128, 3, 4, 6)})
+
+
 @pytest.mark.parametrize("eta,expected", [
     (0.0, [0.017221421, 0.248364389, 0.344048083, -0.090818763]),
     (0.98, [0.230100576, 0.210237954, 0.126893949, 0.177932338]),
@@ -170,10 +208,9 @@ def test_noise_control_forwarded_to_base_sample_call(monkeypatch):
     assert captured.get("noise_control") == noise_control
 
 
-def test_sample_core_zero_weight_skips_variation_noise_generation(monkeypatch):
-    """add_seed_noise=True with weight=0.0 must take the short-circuit path in
-    _sample_core: only base noise is generated, no variation noise is
-    prepared or blended."""
+@pytest.mark.parametrize("weight,variation_seed", [(0.0, 99), (0.5, 1)])
+def test_sample_core_skips_redundant_variation_noise(monkeypatch, weight, variation_seed):
+    """Zero weight and identical seeds must both preserve the original noise."""
     import torch
 
     prepare_calls: list = []
@@ -183,7 +220,7 @@ def test_sample_core_zero_weight_skips_variation_noise_generation(monkeypatch):
         return torch.zeros_like(latent_image)
 
     def _blend_boom(base, variation, weight):
-        raise AssertionError("_blend_noise must not run when weight == 0.0")
+        raise AssertionError("Redundant variation must not amplify the base noise")
 
     monkeypatch.setattr(sampling, "_prepare_noise", _fake_prepare_noise)
     monkeypatch.setattr(sampling, "_blend_noise", _blend_boom)
@@ -213,7 +250,7 @@ def test_sample_core_zero_weight_skips_variation_noise_generation(monkeypatch):
     result = sampling._sample_core(
         model, seed=1, steps=1, cfg=7.0, sampler_name="euler", scheduler="normal",
         positive=None, negative=None, latent=latent, denoise=1.0,
-        noise_control={"add_seed_noise": True, "weight": 0.0, "seed": 99},
+        noise_control={"add_seed_noise": True, "weight": weight, "seed": variation_seed},
     )
 
     assert prepare_calls == [1]  # only the base-noise call, keyed to the real seed

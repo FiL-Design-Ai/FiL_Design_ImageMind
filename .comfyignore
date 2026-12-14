@@ -32,6 +32,8 @@ frontend/playwright.comfy.config.ts
 # it; CHANGELOG.md is the user-facing half. install_requirements.bat stays:
 # the README documents it in both language halves.
 tests/
+experiments/
+.codex-attachments/
 tools/
 scripts/
 scratch/
@@ -105,3 +107,14 @@ docs/prompting.md
 docs/styles.md
 docs/release/
 docs/design/
+docs/research/
+docs/superpowers/
+docs/audits/
+docs/TWO_STAGE_HARDENING_PLAN.md
+docs/TWO_STAGE_HARDENING_RESULTS.md
+docs/KSAMPLER_ADVANCED_PLAN.md
+docs/ULTIMATE_UPSCALE_IMPROVEMENT_PLAN.md
+.ruff_cache/
+.pytest_cache/
+routes_diag.log
+run_tests.bat

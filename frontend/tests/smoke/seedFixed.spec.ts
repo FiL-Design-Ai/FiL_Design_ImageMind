@@ -160,16 +160,10 @@ test("SEED fixed value survives workflow reload and stays stable in queued promp
     expect(firstRandomRun.queuedSeeds[0]).toBeGreaterThan(0);
     expect(firstRandomRun.queuedSeeds[1]).not.toBe(firstRandomRun.queuedSeeds[0]);
 
-    await page.evaluate(({ id, executedSeed }) => {
-      const node = window.app.graph._nodes.find((item) => (item as { id: number }).id === id) as {
-        onExecuted(output: { fil_seed: string[] }): void;
-      };
-      node.onExecuted({ fil_seed: [String(executedSeed)] });
-    }, { id: randomId, executedSeed: firstRandomRun.queuedSeeds[1] });
     const completedGraph = await page.evaluate(() => window.app.graph.serialize?.());
     await page.evaluate(async (graph) => window.app.loadGraphData?.(graph), completedGraph);
     const randomPanel = page.locator(".fil-seed-actions").last();
-    await randomPanel.getByRole("button", { name: "♻️" }).click();
+    await randomPanel.locator("button").nth(1).click();
     await expect(page.locator(".fil-seed-display").last()).toHaveValue(String(firstRandomRun.queuedSeeds[1]));
   } finally {
     await closeScratchWorkflow(page);

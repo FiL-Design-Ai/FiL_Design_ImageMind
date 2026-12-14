@@ -355,7 +355,8 @@ test("Optic Scanner preserves prompt and seed in real ComfyUI queue data", async
     const scannerPanel = page.locator(".fil-scanner-root");
     const seedField = scannerPanel.locator(".fil-w-seedrow-field");
     await expect(seedField).toBeVisible();
-    await scannerPanel.getByRole("button", { name: "New fixed", exact: true }).click();
+    await scannerPanel.locator(".fil-review-seed-mode").click();
+    await page.getByRole("dialog", { name: "Seed" }).getByRole("button", { name: "New fixed", exact: true }).click();
     await seedField.fill("0");
 
     const savedGraph = await page.evaluate(() => window.app.graph.serialize?.());
@@ -419,7 +420,8 @@ test("Optic Scanner preserves prompt and seed in real ComfyUI queue data", async
     expect(queuedSeeds).toEqual([0, 0]);
     expect(promptRequests, "the smoke must not submit a real prompt").toEqual([]);
 
-    await page.getByRole("button", { name: "Random", exact: true }).click();
+    await scannerPanel.locator(".fil-review-seed-mode").click();
+    await page.getByRole("dialog", { name: "Seed" }).getByRole("button", { name: "Random", exact: true }).click();
     const randomRun = await page.evaluate(async (id) => {
       const app = window.app as unknown as {
         api: { queuePrompt: (...args: unknown[]) => unknown };
@@ -465,7 +467,8 @@ test("Optic Scanner preserves prompt and seed in real ComfyUI queue data", async
       if (!node?.onExecuted) throw new Error("Optic Scanner execution hook is unavailable");
       node.onExecuted({ fil_scanner: [{ seed }] });
     }, { id: scannerId, seed: lastRunSeed });
-    await page.getByRole("button", { name: "Use last", exact: true }).click();
+    await scannerPanel.locator(".fil-review-seed-mode").click();
+    await page.getByRole("dialog", { name: "Seed" }).getByRole("button", { name: "Use last", exact: true }).click();
     await expect(seedField).toHaveValue(String(lastRunSeed));
     const reused = await page.evaluate((id) => {
       const node = window.app.graph._nodes.find((item) => (item as { id: number }).id === id) as {

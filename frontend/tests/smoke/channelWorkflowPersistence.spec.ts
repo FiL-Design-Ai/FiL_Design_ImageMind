@@ -25,7 +25,7 @@ test("multiple Channel assignments and names survive a saved workflow round trip
         for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
       };
       const seed = make("FiLSeed", [60, 70]);
-      const sampler = make("FiLTwoStageSampler", [1080, 60]);
+      const sampler = make("FiLTwoStageSamplerV2", [1080, 60]);
       const steps = make("PrimitiveInt", [60, 340]);
       const nativeSampler = make("KSampler", [1080, 500]);
       const textSource = make("PrimitiveString", [60, 620]);

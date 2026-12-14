@@ -21,7 +21,7 @@ const numericDefaults: Record<string, number> = {
   seed: 0, hires_steps: 12,
 };
 const stringDefaults: Record<string, string> = {
-  upscale_type: "latent", hires_ckpt_name: "(use same)",
+  upscale_type: "auto", hires_ckpt_name: "(use same)",
   latent_upscaler: "nearest-exact", pixel_upscaler: "", control_net_name: "",
   preprocessor: "none",
 };

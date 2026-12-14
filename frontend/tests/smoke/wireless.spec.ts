@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
 
 /**
@@ -59,12 +60,12 @@ async function buildScene(page: Page, rename: boolean): Promise<void> {
 
     if (rename) {
       // What core's "Rename Slot" writes — the label field, and nothing else.
-      channel.inputs![0].label = "positive";
-      channel.inputs![1].label = "negative";
+      channel.inputs!.find(input => input.name === "value.value0")!.label = "positive";
+      channel.inputs!.find(input => input.name === "value.value1")!.label = "negative";
     }
 
-    encPos.connect(0, channel, 0);
-    encNeg.connect(0, channel, 1);
+    encPos.connect(0, channel, channel.inputs!.findIndex(input => input.name === "value.value0"));
+    encNeg.connect(0, channel, channel.inputs!.findIndex(input => input.name === "value.value1"));
     await frames(90);
   }, rename);
 }
@@ -93,6 +94,25 @@ async function channelCounts(page: Page): Promise<string[]> {
 test.describe("wireless channels in a real ComfyUI", () => {
   test.afterEach(async ({ page }) => {
     await closeScratchWorkflow(page).catch(() => {});
+  });
+
+  test("wireless bus demo preserves sampler defaults and latent connections", async ({ page }) => {
+    const demo = JSON.parse(readFileSync(new URL("../../../example_workflows/fil-wireless-bus-demo.json", import.meta.url), "utf8"));
+    await page.goto("/");
+    await openBlankWorkflow(page);
+    const result = await page.evaluate(async (workflow) => {
+      const app = window.app as typeof window.app & {
+        graphToPrompt(): Promise<{ output: Record<string, { inputs: Record<string, unknown> }> }>;
+      };
+      await app.loadGraphData?.(workflow);
+      const { output } = await app.graphToPrompt();
+      return { sampler: output["9"].inputs, decode: output["10"].inputs };
+    }, demo);
+    expect(result.sampler).toMatchObject({
+      latent: ["8", 0], seed: 42, steps: 20, cfg: 7, scheduler: "normal",
+      add_noise: true, start_at_step: 0, end_at_step: -1, keep_leftover_noise: true,
+    });
+    expect(result.decode.samples).toEqual(["9", 3]);
   });
 
   test("the prompt a queue would send carries the channel's links", async ({ page }) => {
@@ -129,11 +149,11 @@ test.describe("wireless channels in a real ComfyUI", () => {
 
       // Checkpoint outputs are MODEL, CLIP, VAE — all three into one Channel,
       // one slot each, which is the node's whole reason for autogrowing.
-      loader.connect(0, channel, 0);
+      loader.connect(0, channel, channel.inputs!.findIndex(input => input.name === "value.value0"));
       await frames(30);
-      loader.connect(1, channel, 1);
+      loader.connect(1, channel, channel.inputs!.findIndex(input => input.name === "value.value1"));
       await frames(30);
-      loader.connect(2, channel, 2);
+      loader.connect(2, channel, channel.inputs!.findIndex(input => input.name === "value.value2"));
       await frames(60);
 
       // The wires a user still draws by hand.
@@ -289,7 +309,7 @@ test.describe("wireless channels in a real ComfyUI", () => {
         for (let i = 0; i < count; i++) await new Promise((r) => requestAnimationFrame(r));
       };
       await frames(60);
-      encPos.connect(0, channel, 0);
+      encPos.connect(0, channel, channel.inputs!.findIndex(input => input.name === "value.value0"));
       await frames(90);
 
       return { encNeg: encNeg.id as number, channel: channel.id as number };
@@ -305,7 +325,8 @@ test.describe("wireless channels in a real ComfyUI", () => {
     // deduction, decides positive versus negative (decided 2026-08-10).
     await page.evaluate(({ encNeg, channel }) => {
       const graph = window.app.graph as unknown as { getNodeById(id: number): SceneNode };
-      graph.getNodeById(encNeg).connect(0, graph.getNodeById(channel), 1);
+      const target = graph.getNodeById(channel);
+      graph.getNodeById(encNeg).connect(0, target, target.inputs!.findIndex(input => input.name === "value.value1"));
     }, ids);
 
     await expect.poll(() => buttons.count(), { timeout: 15_000 }).toBe(3);
@@ -372,7 +393,7 @@ test.describe("wireless channels in a real ComfyUI", () => {
         for (let i = 0; i < count; i++) await new Promise((r) => requestAnimationFrame(r));
       };
       await frames(60);
-      loader.connect(0, channel, 0); // MODEL
+      loader.connect(0, channel, channel.inputs!.findIndex(input => input.name === "value.value0")); // MODEL
       await frames(90);
 
       return channel.id as number;

@@ -14,7 +14,9 @@ import type { FilNodeState } from "@/nodes2/filState";
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
 
-const { setFieldEl, isLinked } = useWidgetSockets(props.state, LATENT_UPSCALE_PRO_SOCKET_INPUTS);
+const { setFieldEl, isLinked } = useWidgetSockets(props.state, LATENT_UPSCALE_PRO_SOCKET_INPUTS, [
+  "mode", "target_width", "target_height", "longest_edge", "upscale_method", "snap_to", "round_mode",
+]);
 const linkedTip = (name: string, own: string) =>
   isLinked(name) ? t("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : own;
 
@@ -71,13 +73,14 @@ const roundModeOptions = computed(() => comboOptions("round_mode", ["nearest", "
     <FilSelect
       :model-value="mode"
       :options="modeOptions"
+      :disabled="isLinked('mode')"
       :label="t('lup_p_mode', '⚙️ Mode')"
       :title="t('lup_mode', 'Scaling mode: By Factor, Target Size, or Longest Edge.')"
       @update:model-value="(v: string) => (mode = v)"
     />
 
     <!-- Scale by factor (shown if By Factor) -->
-    <div v-if="mode === 'By Factor'" class="fil-row">
+    <div v-if="isLinked('mode') || mode === 'By Factor'" class="fil-row">
       <FilSlider
         :ref="(el: unknown) => setFieldEl('scale_by', el)"
         :model-value="scaleBy"
@@ -93,7 +96,7 @@ const roundModeOptions = computed(() => comboOptions("round_mode", ["nearest", "
     </div>
 
     <!-- Target Width & Height (shown if Target Size) -->
-    <div v-else-if="mode === 'Target Size'" class="fil-size-grid">
+    <div v-if="isLinked('mode') || mode === 'Target Size'" class="fil-size-grid">
       <FilNumberInput
         :ref="(el: unknown) => setFieldEl('target_width', el)"
         :model-value="targetWidth"
@@ -119,7 +122,7 @@ const roundModeOptions = computed(() => comboOptions("round_mode", ["nearest", "
     </div>
 
     <!-- Longest Edge (shown if Longest Edge) -->
-    <div v-else-if="mode === 'Longest Edge'" class="fil-row">
+    <div v-if="isLinked('mode') || mode === 'Longest Edge'" class="fil-row">
       <FilNumberInput
         :ref="(el: unknown) => setFieldEl('longest_edge', el)"
         :model-value="longestEdge"
@@ -137,6 +140,7 @@ const roundModeOptions = computed(() => comboOptions("round_mode", ["nearest", "
     <FilSelect
       :model-value="upscaleMethod"
       :options="upscaleMethodOptions"
+      :disabled="isLinked('upscale_method')"
       :label="t('lup_p_method', '⚡ Method')"
       :title="t('lup_upscale_method', 'Interpolation method for latent tensors (bislerp recommended).')"
       @update:model-value="(v: string) => (upscaleMethod = v)"
@@ -146,6 +150,7 @@ const roundModeOptions = computed(() => comboOptions("round_mode", ["nearest", "
     <FilSelect
       :model-value="snapTo"
       :options="snapToOptions"
+      :disabled="isLinked('snap_to')"
       :label="t('lup_p_snap', '📐 Snap Grid')"
       :title="t('lup_snap_to', 'Aligns dimensions to prevent border artifacts.')"
       @update:model-value="(v: string) => (snapTo = v)"
@@ -155,6 +160,7 @@ const roundModeOptions = computed(() => comboOptions("round_mode", ["nearest", "
     <FilSelect
       :model-value="roundMode"
       :options="roundModeOptions"
+      :disabled="isLinked('round_mode')"
       :label="t('lup_p_round', '🎯 Rounding')"
       :title="t('lup_round_mode', 'Rounding direction when snapping.')"
       @update:model-value="(v: string) => (roundMode = v)"

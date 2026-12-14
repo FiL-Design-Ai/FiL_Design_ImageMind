@@ -86,8 +86,12 @@ export const upscaleNode: NodeModule = {
         if (w) hideWidget(w);
       }
       const state = { nodeState: createSyncedNodeState(node, initialNodeState), initialValues, ui: {} };
+      Object.defineProperty(state, "node", { value: node, enumerable: false, configurable: true });
       node._filUpscaleState = state;
-      addFilDomWidget(node, "fil_upscale_view", UpscaleVue, { state, height: 460 });
+      // Initial body only. The shared observer measures the actual mode and width.
+      addFilDomWidget(node, "fil_upscale_view", UpscaleVue, {
+        state, height: 320,
+      });
       exposeWidgetInputSockets(this, UPSCALE_SOCKET_INPUTS);
       return result;
     };

@@ -1,23 +1,9 @@
 import type { ComfyExtensionSettings } from "@/types/comfy";
-import { applyFilBaseTheme, applyFilTheme, detectComfyBase, type FilThemeName } from "@/styles/brand";
+import { applyFilBaseTheme, applyFilTheme, detectComfyBase } from "@/styles/brand";
 import { reapplyThemeToGraph } from "@/nodes2/nodeStyle";
 import { SETTINGS_CATEGORY } from "@/constants/brand";
 import { renderAppearance, syncWholeUiPalette } from "@/stores/settings/appearanceSettings";
-
-const THEME_VALUE_TO_NAME: Record<string, FilThemeName> = {
-  Default: "default",
-  Cyberpunk: "cyberpunk",
-  "Cyberpunk 2077": "cyberpunk_2077",
-  Fallout: "fallout",
-  Pipboy: "pipboy",
-  "FiL Green": "travelmate",
-  Pixaroma: "pixaroma",
-  "Neo Emerald": "neo_emerald",
-  "NFT Vibe": "nft_vibe",
-  "Hollywood Teal": "hollywood_teal",
-  "Cyber Punch": "cyber_punch",
-  "Cyber Punch HUD": "cyber_punch_hud",
-};
+import { THEME_VALUE_TO_NAME } from "@/styles/panelTheme";
 
 /**
  * Applies immediately (Settings panel `onChange` — confirmed working via
@@ -43,7 +29,7 @@ export const THEME_SETTINGS: ComfyExtensionSettings[] = [
     name: "Theme",
     type: "combo",
     defaultValue: "Default",
-    options: ["Default", "Cyberpunk", "Cyberpunk 2077", "Fallout", "Pipboy", "FiL Green", "Pixaroma", "Neo Emerald", "NFT Vibe", "Hollywood Teal", "Cyber Punch", "Cyber Punch HUD"],
+    options: Object.keys(THEME_VALUE_TO_NAME),
     // The third level is required, and the comment that used to sit here had it
     // backwards: it claimed a third level "put this entry behind an extra
     // heading of its own". It does not — the visible heading is the second
@@ -52,7 +38,7 @@ export const THEME_SETTINGS: ComfyExtensionSettings[] = [
     // collided and only the last registered survived. This picker was one of
     // the four that silently vanished from the panel.
     category: [SETTINGS_CATEGORY, "Appearance", "Theme"],
-    tooltip: "Recolors every FiL_Design_ImageMind node panel. Options: Cyberpunk Neon, official Cyberpunk 2077 High-Voltage Yellow, Vault-Tec CRT Fallout/Pipboy, FiL Green, Web3 Neo Emerald, NFT Vibe, Hollywood Teal, Cyber Punch (glass) and Cyber Punch HUD. Applies instantly, no reload.",
+    tooltip: "Changes the colours of FiL panels, controls and menus immediately. Default uses graphite and lime.",
     onChange: onThemeChange,
   },
 ];

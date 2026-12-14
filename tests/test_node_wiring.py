@@ -88,6 +88,11 @@ def test_every_node_mounts_a_panel_that_exists():
             for alias in _ALIAS_IMPORT_RE.findall(path.read_text(encoding="utf-8"))
             if alias.startswith("@/components/nodes/") and alias.endswith(".vue")
         ]
+        if node_id == "FiLTwoStageSamplerV2":
+            # Both canvas modes mount the same DOM panel in the Vue host.
+            runtime = _resolve("@/ui/shared/runtime.js").read_text(encoding="utf-8")
+            assert 'from "./two-stage.js"' in runtime and "attachTwoStage(node," in runtime
+            panels = ["@/ui/shared/two-stage.js"]
         if not panels:
             missing.append(f"{node_id} ({path.name}) mounts no panel")
             continue

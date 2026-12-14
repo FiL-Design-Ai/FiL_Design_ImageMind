@@ -78,30 +78,13 @@ export function observeContent(
     });
   }
 
-  // The root component is normally a `defineAsyncComponent(...)` (see
-  // nodes2/nodes/*.ts): it resolves and mounts its real content *after*
-  // `app.mount(host)` already returned, so the very first paint can still be
-  // mid-layout when the ResizeObserver's first callback fires. A few follow-up
-  // passes across the next several frames catches the settled size independent
-  // of exactly when the async chunk + first layout finish.
-  let settleFrames = 20;
-  let settleTimer: number | null = null;
-  (function settle() {
-    onChange();
-    if (settleFrames-- > 0) {
-      settleTimer = requestAnimationFrame(settle);
-    } else {
-      settleTimer = null;
-    }
-  })();
+  // Publish once for synchronous mounts. The arrival observer handles async
+  // roots, and ResizeObserver delivers their first layout and later changes.
+  // A fixed run of follow-up frames forced layout even on stable panels.
+  onChange();
 
   return {
     disconnect() {
-      settleFrames = 0;
-      if (settleTimer) {
-        cancelAnimationFrame(settleTimer);
-        settleTimer = null;
-      }
       resizeObserver.disconnect();
       arrivalObserver?.disconnect();
       growObserver?.disconnect();

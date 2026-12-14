@@ -20,6 +20,7 @@
  * always wins. A rename changes the display name but retains the source.
  */
 
+import { inputLinkId } from "@/nodes2/graphAccess";
 import {
   isChannelValueInput,
   type WirelessChannel,
@@ -90,9 +91,10 @@ function collectFromNode(graph: WirelessGraph, node: WirelessNode, raw: RawChann
     // same array, and an autogrown node's slots are `value0`, `value1`, ... in
     // whatever order the schema hands them over.
     if (!input || !isChannelValueInput(input.name)) return;
-    if (input.link == null) return;
+    const linkId = inputLinkId(node, slotIndex);
+    if (linkId == null) return;
 
-    const origin = resolveLinkOrigin(graph, input.link);
+    const origin = resolveLinkOrigin(graph, linkId);
     if (!origin) return; // dangling link id — treat as if nothing were plugged in
 
     raw.push({
@@ -102,7 +104,7 @@ function collectFromNode(graph: WirelessGraph, node: WirelessNode, raw: RawChann
       origin_id: origin.origin_id,
       origin_slot: origin.origin_slot,
       // The physical link survives autogrow compaction, unlike its slot index.
-      sourceKey: JSON.stringify([String(node.id), String(input.link), String(origin.origin_id), origin.origin_slot]),
+      sourceKey: JSON.stringify([String(node.id), String(linkId), String(origin.origin_id), origin.origin_slot]),
       customName: slotName(node, input) ?? originName(origin),
     });
   });

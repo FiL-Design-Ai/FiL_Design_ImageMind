@@ -1,3 +1,4 @@
+import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 import type { LGraphNode } from "@/types/comfy";
 import { findFilWidget } from "@/nodes2/util";
 import { livePlan } from "@/nodes2/wireless/livePlan";
@@ -9,10 +10,10 @@ export const SCANNER_VIEW_WIDGET = "fil_scanner_view";
 export function scannerSource(node: LGraphNode | undefined, name: "clip" | "config") {
   const index = node?.inputs?.findIndex((slot) => slot.name === name) ?? -1;
   const graph = node?.graph;
-  const link = index < 0 ? null : node?.inputs?.[index]?.link;
+  const link = inputLinkId(node, index);
   const native = node as (LGraphNode & { getInputNode?(index: number): LGraphNode | null }) | undefined;
   if (link != null) {
-    const originId = graph?.links?.[link]?.origin_id;
+    const originId = graphLink(graph, link)?.origin_id;
     const origin = graph ? native?.getInputNode?.(index) : undefined;
     return {
       connected: true,
@@ -27,7 +28,7 @@ export function scannerSource(node: LGraphNode | undefined, name: "clip" | "conf
 }
 
 export function analysisWidget(node: LGraphNode | null | undefined, name: string): string {
-  if (!node || node.inputs?.some((input) => input.name === name && input.link != null)) return "";
+  if (!node || inputConnected(node, name)) return "";
   const value = findFilWidget(node, name)?.value;
   if (typeof value !== "string") return "";
   const plain = value.trim().replace(/^(?:✅|💰|👁️)\s+/, "");

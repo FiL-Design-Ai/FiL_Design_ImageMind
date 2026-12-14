@@ -80,6 +80,9 @@ audit-next.md
 fix.md
 wireless.md
 docs/archive/
+/.codex-attachments/
+/docs/research/
+/docs/superpowers/
 
 # Local runtime/cache
 .fil_cache/

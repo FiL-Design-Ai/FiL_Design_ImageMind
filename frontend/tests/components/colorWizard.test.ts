@@ -59,6 +59,25 @@ describe("ColorWizard panel", () => {
     expect(text).not.toBe("Color Wizard");
   });
 
+  it("refreshes the reference badge on a raw graph connection change", async () => {
+    const state = makeState();
+    const node = { widgets: [], inputs: [{ name: "reference", link: null as number | null }] };
+    Object.defineProperty(state, "node", { value: node, configurable: true });
+    const wrapper = mount(ColorWizardVue, { props: { state: state as never } });
+    expect(wrapper.find(".fil-cw-status-badge").exists()).toBe(false);
+
+    node.inputs[0].link = 8;
+    state.ui.linkVersion = 1;
+    await nextTick();
+    expect(wrapper.find(".fil-cw-status-badge").exists()).toBe(true);
+
+    node.inputs[0].link = null;
+    state.ui.linkVersion = 2;
+    await nextTick();
+    expect(wrapper.find(".fil-cw-status-badge").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("offers only method values the backend accepts", async () => {
     const wrapper = mount(ColorWizardVue, { props: { state: makeState() as never } });
     await nextTick();

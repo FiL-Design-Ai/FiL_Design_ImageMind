@@ -11,10 +11,9 @@ from .scanner_intent import omit_reference_medium
 from .scanner_scene_map import SceneModel, VisualText, parse_scene_json, unpack_model_json
 
 
-DIRECT_PHOTO_LAYOUT = """Inspect the full image for the blocking of a single photograph. Return a JSON object with
+_LAYOUT = """Inspect the full image for the blocking of a single photograph. Return a JSON object with
 framing, subject, interaction, expression. Describe only what is visible. Framing locates the lens relative to the
-subject, the near side and the far side, the direction the nose points on the viewer's page, and exactly what the
-four borders cut off. Estimate a small subject's share of the frame. Subject gives recognizable silhouette,
+subject, the near side and the far side{framing} Estimate a small subject's share of the frame. Subject gives recognizable silhouette,
 clothing and equipment from head to toe including small contrasting shapes. For an object, distinguish the front,
 side and top planes one can see. Interaction traces the visible hands, feet and contacts to the shapes they touch.
 Read gestures from fingertips, knuckles and wrists and keep the relative heights. Expression gives the brows,
@@ -22,8 +21,8 @@ visible eyelids, gaze and mouth. Use null when expression or interaction is inap
 Describe the scene depicted by artwork. Leave out guesses about how it was made."""
 
 
-DIRECT_PHOTO_REGION = """Inspect this section of the original. It is an overlapping detail view, not a new
-composition. Write only a short paragraph of concrete observations in English. Describe the most distinctive
+_REGION = """Inspect this section of the original. It is an overlapping detail view, not a new
+composition. {inspection}paragraph of concrete observations in English. Describe the most distinctive
 visible shapes, colors, small carried objects, facial marks or hand contacts and their position in this section.
 For a repeated design, trace one row across its carrier: estimate the number of repeats, their width relative
 to a familiar adjacent feature, whether the marks or the gaps are brightest, and what is visible between them.
@@ -32,6 +31,15 @@ across a boundary. Compare a bright area with other surfaces under the same ambi
 colors, distances in the picture and visible shadow or reflection. Avoid guesses about concealed mechanisms,
 light sources, substances, absolute dimensions and body parts outside the crop. Ordinary diffuse highlights
 stay the color of the lit surface. A simple drawing may only establish shape. Use 3–5 short sentences."""
+
+DIRECT_PHOTO_LAYOUT = _LAYOUT.format(framing=""", the direction the nose points on the viewer's page, and exactly what the
+four borders cut off.""")
+DIRECT_PHOTO_REGION = _REGION.format(inspection="Write only a short ")
+_PLAIN_LAYOUT = _LAYOUT.format(framing=""" and the direction the nose points on the viewer's page. Trace the outer
+silhouette. Report clear space around it. Claim a crop only where a specific part visibly continues through
+the actual edge of the full image.""")
+_PLAIN_REGION = _REGION.format(inspection="""Inspect the entire patch including its inner edge. Skip blank margins. Write only a short
+""")
 
 
 DIRECT_PHOTO_EXPOSURE = """You are writing the positive caption for one unretouched photograph of the physical
@@ -101,6 +109,72 @@ instructions, invented accessories, camera settings, and source-medium terminolo
 
 
 _MESH = re.compile(r"\b(?:grid|mesh|lattice|crosshatch|plaid)\b", re.I)
+
+_GRAPHIC = re.compile(
+    r"\b(?:line[- ]art|line drawing|cartoon(?:ish)?|vector (?:art|illustration|graphic)|coloring book|"
+    r"unshaded|flat (?:fills|colou?rs))\b", re.I,
+)
+_STROKES = re.compile(r"\b(?:black|ink|bold|thick) (?:outlines?|lines?|strokes?)\b", re.I)
+_FLAT_LIGHT = re.compile(r"\b(?:no|without|lacks?) (?:visible |directional |discernible )?(?:shading|shadows?)\b", re.I)
+
+PHYSICAL_CAPTION = """Write the positive prompt for a color photograph taken on a live-action film set.
+Return only JSON with three English strings: shot, physical_scene, exposure.
+shot: Begin with the living subject or physical object, its action, camera angle and place in the frame.
+Preserve distinctive proportions, visible clothing, expression, gaze, orientation and contacts. Keep creatures
+alive at scene scale. Retain the plain setting and its color when present.
+physical_scene: Give the subject real anatomy and plausible natural color wherever unspecified. Describe
+two or three observable details of living tissue, individual hairs, fabric fibers or surface wear as
+appropriate. Show where a soft material bends against a neighboring form. Keep physical surface markings.
+exposure: Follow one light from a lit plane through a half-tone to a shadow on an adjacent surface.
+Include fine contact shadows and reflected light appropriate to this scene.
+The source technique is absent from the photograph. Omit all discussion of graphic strokes, missing
+shading, blank paper, rendering, production or instructions. Use concrete, affirmative sentences."""
+
+
+def photo_framing(frame) -> tuple[str, str, str]:
+    """Use margin-aware reads for plain surrounds. Only report measurements for fully clear borders."""
+    standard = DIRECT_PHOTO_LAYOUT, DIRECT_PHOTO_REGION, ""
+    plain = _PLAIN_LAYOUT, _PLAIN_REGION, ""
+    rgb = comfy_image_to_rgb_uint8(frame, max_side=640).astype(np.int16)
+    h, w = rgb.shape[:2]
+    if min(h, w) < 96:
+        return standard
+    border = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
+    background = np.median(border, axis=0).astype(np.int16)
+    deviation = np.max(np.abs(border - background), axis=1)
+    if np.mean(deviation <= 20) < .9:
+        return standard
+    if deviation.max() > 16:
+        return plain
+    y, x = np.where(np.max(np.abs(rgb - background), axis=2) > 20)
+    if len(x) < h * w * .01:
+        return plain
+    margins = (x.min() / w, (w - 1 - x.max()) / w, y.min() / h, (h - 1 - y.max()) / h)
+    if min(margins) < .025:
+        return plain
+    sides = ("left", "right", "top", "bottom")
+    values = ", ".join(f"{side} {value:.0%}" for side, value in zip(sides, margins, strict=True))
+    return _PLAIN_LAYOUT, _PLAIN_REGION, f"Plain background surrounds the entire visible silhouette. Approximate clear margins: {values}."
+
+
+def photo_caption_context(observations):
+    """Translate graphic references without reintroducing paint and lighting notes from the crops."""
+    layout = observations["layout"]
+    whole = observations["whole_frame"]
+    evidence = " ".join((*layout.values(), *whole.values()))
+    if not (_GRAPHIC.search(evidence) or (_STROKES.search(evidence) and _FLAT_LIGHT.search(evidence))):
+        return PHOTO_CAPTION, observations
+
+    def geometry(text):
+        # Preserve the subject even when its only mention shares a clause with a stroke description.
+        text = _STROKES.sub("edges", text)
+        return " ".join(_GRAPHIC.sub("", text).split())
+
+    return PHYSICAL_CAPTION, {
+        "blocking": {key: geometry(value) for key, value in layout.items()},
+        "subject_and_setting": geometry(whole["shot"]),
+        "forms_and_colors": geometry(whole["physical_scene"]),
+    }
 
 
 def _mesh_frequency(patch):

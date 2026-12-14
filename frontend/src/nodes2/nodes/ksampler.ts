@@ -1,5 +1,5 @@
 import { defineAsyncComponent } from "vue";
-import type { ComfyLikeWidget, ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
+import type { ComfyApp, ComfyLikeWidget, ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
@@ -7,8 +7,27 @@ import { createSyncedNodeState, findFilWidget, hideNativeWidget, sanitizeWidgetV
 import { exposeWidgetInputSockets, installWidgetSocketSync, readLinkedInputs } from "@/nodes2/widgetInputSockets";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
 import { FIL_STATE_KEY, installFilStatePersistence, restoreFilState, type PersistedPanelState } from "@/nodes2/statePersistence";
+import { attachKSamplerPortOrder } from "@/ui/ksampler/port-order.js";
 
 const KSamplerVue = defineAsyncComponent(() => import("@/components/nodes/KSamplerPanel.vue"));
+
+// ComfyUI frontend 1.61 keeps live frames and executed images in separate
+// stores of URLs. Nodes 2.0 renders both, and Classic prefers the live frame.
+// The legacy app.nodePreviewImages is only a mirror. Let the host release
+// its shared blob reference, including when this sampler is in a subgraph.
+function releaseSamplingPreview(node: LGraphNode) {
+  type HostStore = {
+    nodeToNodeLocatorId?(node: LGraphNode): string;
+    revokePreviewsByLocatorId?(id: string): void;
+  };
+  // No public extension hook for per-node release in this frontend version.
+  const root = document.getElementById("vue-app") as (HTMLElement & {
+    __vue_app__?: { config?: { globalProperties?: { $pinia?: { _s?: Map<string, HostStore> } } } };
+  }) | null;
+  const stores = root?.__vue_app__?.config?.globalProperties?.$pinia?._s;
+  const id = stores?.get?.("workflow")?.nodeToNodeLocatorId?.(node);
+  if (id) stores?.get?.("nodeOutput")?.revokePreviewsByLocatorId?.(id);
+}
 
 /**
  * Widgets that may also be driven from the graph. The Vue panel hides the
@@ -29,6 +48,7 @@ const KSamplerVue = defineAsyncComponent(() => import("@/components/nodes/KSampl
  */
 export const KSAMPLER_SOCKET_INPUTS = [
   "seed", "steps", "cfg", "denoise", "eta", "sampler_name", "scheduler",
+  "add_noise", "start_at_step", "end_at_step", "keep_leftover_noise",
 ];
 
 export const KSAMPLER_EXTERNAL_SOCKETS = [
@@ -37,6 +57,7 @@ export const KSAMPLER_EXTERNAL_SOCKETS = [
 
 const numericDefaults: Record<string, number> = {
   seed: 0, steps: 20, cfg: 7.0, denoise: 1.0, eta: 1.0,
+  start_at_step: 0, end_at_step: -1,
 };
 const stringDefaults: Record<string, string> = {
   sampler_name: "euler", scheduler: "normal", preview_method: "auto", vae_decode: "true",
@@ -45,7 +66,9 @@ const stringDefaults: Record<string, string> = {
   // user already knows, and core is what acts on it when the prompt is queued.
   control_after_generate: "randomize",
 };
-const boolDefaults: Record<string, boolean> = { bongmath: true };
+const boolDefaults: Record<string, boolean> = {
+  bongmath: true, add_noise: true, keep_leftover_noise: true,
+};
 const HIDE = [
   ...Object.keys(numericDefaults), ...Object.keys(stringDefaults), ...Object.keys(boolDefaults),
 ];
@@ -122,6 +145,8 @@ export const ksamplerNode: NodeModule = {
       installFilStatePersistence(node, state);
       addFilDomWidget(node, "fil_ksampler_view", KSamplerVue, { state, height: 240 });
       exposeWidgetInputSockets(this, KSAMPLER_SOCKET_INPUTS);
+      const canvas = (globalThis as { app?: ComfyApp }).app?.canvas;
+      attachKSamplerPortOrder(node, canvas);
       return result;
     };
 
@@ -155,6 +180,13 @@ export const ksamplerNode: NodeModule = {
       }
       exposeWidgetInputSockets(this, KSAMPLER_SOCKET_INPUTS);
       return result;
+    };
+
+    const executed = nodeType.prototype.onExecuted;
+    nodeType.prototype.onExecuted = function (this: LGraphNode, output: unknown, ...args: unknown[]) {
+      const images = (output as { images?: unknown } | null)?.images;
+      if (Array.isArray(images) && images.length) releaseSamplingPreview(this);
+      return executed?.call(this, output, ...args);
     };
 
     const originalRemoved = p.onRemoved;

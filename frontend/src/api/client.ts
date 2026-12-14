@@ -161,6 +161,11 @@ function getFetch(): (url: string, opts?: RequestInit) => Promise<Response> {
   throw new Error(`${LOG_TAG} no HTTP transport (api.fetchApi or window.fetch undefined)`);
 }
 
+/** Use the host transport while retaining the HTTP status for conflict handling. */
+export function fetchComfy(url: string, options?: RequestInit): Promise<Response> {
+  return getFetch()(url, options);
+}
+
 export async function getJson<T>(url: string): Promise<T> {
   const res = await getFetch()(url);
   return readJson<T>(res);

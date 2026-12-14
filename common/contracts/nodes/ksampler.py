@@ -30,6 +30,10 @@ CONTRACT = NodeContract(
                    default="auto", label="Preview", section="advanced"),
             _combo("vae_decode", values=["true", "true (tiled)", "false"], default="true",
                    label="VAE decode", section="advanced"),
+            _bool("add_noise", default=True, label="Add noise", section="advanced"),
+            _int("start_at_step", default=0, minv=0, maxv=10000, label="Start step", section="advanced"),
+            _int("end_at_step", default=-1, minv=-1, maxv=10000, label="End step", section="advanced"),
+            _bool("keep_leftover_noise", default=True, label="Keep leftover noise", section="advanced"),
         ],
     ),
     outputs=[

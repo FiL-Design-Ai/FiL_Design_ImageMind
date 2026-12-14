@@ -140,6 +140,35 @@ def test_latent_masks_use_actual_dimensions_without_mixing_batch_and_time(shape)
     assert torch.all(stock_mask[1] == 0.5)
 
 
+@pytest.mark.parametrize("not_video", [False, True])
+def test_video_vae_keeps_tiles_independent_in_one_sampling_batch(sampler, not_video):
+    class VideoVAE:
+        latent_dim = 3
+
+        def encode(self, pixels):
+            sizes.append(len(pixels))
+            samples = pixels.movedim(-1, 1)
+            if self.not_video:
+                return samples.unsqueeze(2)
+            return samples.movedim(1, 0).unsqueeze(0)[:, :, ::4]
+
+        def decode(self, samples):
+            return samples.movedim(1, -1)
+
+    sizes = []
+    vae = VideoVAE()
+    vae.not_video = not_video
+    tiles = torch.rand(3, 32, 32, 3)
+    mask = torch.tensor([0.25, 0.5, 1.0])[:, None, None].expand(-1, 32, 32)
+    result = engine._sample_and_decode_tile_batch(
+        tiles, object(), vae, [], [], 42, 4, 1.0, "euler", "simple", 0.2, refine_mask=mask,
+    )
+    assert sizes == ([3] if not_video else [1, 1, 1])
+    assert len(sampler) == 1
+    assert torch.equal(sampler[0][:, 0, 0], mask)
+    assert torch.equal(result, tiles)
+
+
 def test_legacy_defaults_equal_white_mask_and_full_strength(sampler):
     image = torch.rand(1, 112, 112, 3) * 0.3
     expected = run(image)
@@ -151,6 +180,9 @@ def test_legacy_defaults_equal_white_mask_and_full_strength(sampler):
 def test_new_schema_fields_append_after_existing_inputs():
     names = [inp.id for inp in FiLUltimateUpscale.GET_SCHEMA().inputs]
     assert names[-3:] == ["batch_size", "refine_mask", "refine_strength"]
+    # A default alone does not let the server validate pre-mask API graphs.
+    strength = FiLUltimateUpscale.GET_SCHEMA().inputs[-1]
+    assert strength.optional and strength.default == 1.0
 
 
 def test_pipeline_soft_mask_mix_is_not_applied_twice(sampler):

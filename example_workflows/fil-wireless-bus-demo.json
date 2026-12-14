@@ -174,6 +174,10 @@
         {"name": "latent", "type": "LATENT", "link": 8},
         {"name": "vae", "type": "VAE", "link": null},
         {"name": "script", "type": "FIL_HIRES_SCRIPT", "link": null},
+        {"name": "sigmas", "type": "SIGMAS", "link": null},
+        {"name": "sampler", "type": "SAMPLER", "link": null},
+        {"name": "noise", "type": "NOISE", "link": null},
+        {"name": "guider", "type": "GUIDER", "link": null},
         {"name": "seed", "type": "INT", "widget": {"name": "seed"}, "link": null},
         {"name": "steps", "type": "INT", "widget": {"name": "steps"}, "link": null},
         {"name": "cfg", "type": "FLOAT", "widget": {"name": "cfg"}, "link": null},
@@ -183,7 +187,11 @@
         {"name": "eta", "type": "FLOAT", "widget": {"name": "eta"}, "link": null},
         {"name": "bongmath", "type": "BOOLEAN", "widget": {"name": "bongmath"}, "link": null},
         {"name": "preview_method", "type": "COMBO", "widget": {"name": "preview_method"}, "link": null},
-        {"name": "vae_decode", "type": "COMBO", "widget": {"name": "vae_decode"}, "link": null}
+        {"name": "vae_decode", "type": "COMBO", "widget": {"name": "vae_decode"}, "link": null},
+        {"name": "add_noise", "type": "BOOLEAN", "widget": {"name": "add_noise"}, "link": null},
+        {"name": "start_at_step", "type": "INT", "widget": {"name": "start_at_step"}, "link": null},
+        {"name": "end_at_step", "type": "INT", "widget": {"name": "end_at_step"}, "link": null},
+        {"name": "keep_leftover_noise", "type": "BOOLEAN", "widget": {"name": "keep_leftover_noise"}, "link": null}
       ],
       "outputs": [
         {"name": "model", "type": "MODEL", "links": null},
@@ -191,7 +199,8 @@
         {"name": "negative", "type": "CONDITIONING", "links": null},
         {"name": "latent", "type": "LATENT", "links": [9]},
         {"name": "vae", "type": "VAE", "links": null},
-        {"name": "image", "type": "IMAGE", "links": null}
+        {"name": "image", "type": "IMAGE", "links": null},
+        {"name": "denoised_output", "type": "LATENT", "links": null}
       ],
       "properties": {"Node name for S&R": "FiLKSampler"},
       "widgets_values": [
@@ -206,6 +215,10 @@
         true,
         "auto",
         "true",
+        true,
+        0,
+        -1,
+        true,
         {
           "nodeState": {
             "seed": 42,
@@ -218,7 +231,11 @@
             "eta": 1.0,
             "bongmath": true,
             "preview_method": "auto",
-            "vae_decode": "true"
+            "vae_decode": "true",
+            "add_noise": true,
+            "start_at_step": 0,
+            "end_at_step": -1,
+            "keep_leftover_noise": true
           }
         }
       ]

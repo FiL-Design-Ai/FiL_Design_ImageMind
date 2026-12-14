@@ -171,7 +171,7 @@ class FiLUltimateUpscale(io.ComfyNode):
                 ),
                 io.Mask.Input("refine_mask", optional=True,
                               tooltip=_t("uup_refine_mask", "Source-size mask: white allows refinement; black preserves the pixel-upscale base. One mask or one per image.")),
-                io.Float.Input("refine_strength", default=1.0, min=0.0, max=1.0, step=0.01,
+                io.Float.Input("refine_strength", optional=True, default=1.0, min=0.0, max=1.0, step=0.01,
                                display_mode=io.NumberDisplay.slider,
                                tooltip=_t("uup_refine_strength", "Mix refined detail into the pixel-upscale base. Zero skips diffusion; denoise controls sampling separately.")),
             ],

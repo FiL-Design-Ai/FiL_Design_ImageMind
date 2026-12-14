@@ -27,7 +27,8 @@ from .nodes.decomposer import CONTRACT as DECOMPOSER
 from .nodes.edit_encoder import CONTRACT as EDIT_ENCODER
 from .nodes.hiresfix import CONTRACT as HIRESFIX
 from .nodes.ksampler import CONTRACT as KSAMPLER
-from .nodes.two_stage_sampler import CONTRACT as TWO_STAGE_SAMPLER
+from .nodes.two_stage_sampler_v2 import CONTRACT as TWO_STAGE_SAMPLER_V2
+from .nodes.save_image import CONTRACT as SAVE_IMAGE
 from .nodes.lora_loader import CONTRACT as LORA_LOADER
 from .nodes.model_cycler import CONTRACT as MODEL_CYCLER
 from .nodes.noise_control import CONTRACT as NOISE_CONTROL
@@ -63,7 +64,8 @@ NODE_SCHEMAS: dict[str, NodeContract] = {
         UPSCALE_SIMPLE,
         TILE_ASSEMBLY,
         KSAMPLER,
-        TWO_STAGE_SAMPLER,
+        TWO_STAGE_SAMPLER_V2,
+        SAVE_IMAGE,
         HIRESFIX,
         NOISE_CONTROL,
         DECOMPOSER,

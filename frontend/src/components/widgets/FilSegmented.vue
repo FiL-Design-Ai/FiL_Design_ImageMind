@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T extends string">
+import { useOptionText } from "@/composables/usePanelText";
 /**
  * Segmented pill — Random/Fixed-style toggle. Equivalent of the legacy
  * `segmentedPill()` factory in web/core/widgets.js.
@@ -10,6 +11,7 @@ import { ref } from "vue";
 import FilIcon from "./FilIcon.vue";
 import type { IconName } from "@/composables/icons";
 
+const panelOption = useOptionText();
 const props = defineProps<{
   options: T[];
   label?: string;
@@ -29,7 +31,7 @@ const modelValue = defineModel<T>({ required: true });
 const buttonsRef = ref<HTMLButtonElement[]>([]);
 
 function optionLabel(opt: string): string {
-  return props.optionLabels?.[opt] ?? opt;
+  return panelOption(props.optionLabels?.[opt] ?? opt);
 }
 
 function select(value: T) {

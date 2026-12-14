@@ -43,6 +43,20 @@ describe("Channel with dynamic receiver inputs", () => {
     expect(livePlan(graph).resolution.links[0].target_slot).toBe(1);
   });
 
+  it("reuses unchanged plans and distinguishes input names containing separators", () => {
+    const receiver = createNode({ id: 1, inputs: [slot("name/part", "TYPE")] });
+    const graph = createGraph([receiver]);
+    const initial = livePlan(graph);
+    expect(livePlan(graph)).toBe(initial);
+    receiver.inputs[0].name = "name";
+    receiver.inputs[0].type = "part/TYPE";
+    const renamed = livePlan(graph);
+    expect(renamed).not.toBe(initial);
+    expect(livePlan(graph)).toBe(renamed);
+    receiver.inputs.pop();
+    expect(livePlan(graph)).not.toBe(renamed);
+  });
+
   it("Style Mixer does not shrink image slots while a wire is landing on fusion_mode", () => {
     const type = function () {};
     styleMixerNode.register(type as unknown as LGraphNodeType, {} as ComfyNodeData);

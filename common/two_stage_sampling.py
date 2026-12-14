@@ -219,7 +219,7 @@ def run_two_stage(stage1_model, stage2_model, positive, negative, latent, seed,
     active = ([1] if handoff_percent == 100 else [2] if handoff_percent == 0 else [1, 2]) if settings_mode == "manual" else [1, 2]
     stage2_pos = stage2_positive if stage2_positive is not None else positive
     stage2_neg = stage2_negative if stage2_negative is not None else negative
-    if zero_negative_stage2:
+    if zero_negative_stage2 and 2 in active:
         import nodes
 
         stage2_neg = nodes.ConditioningZeroOut().zero_out(stage2_neg)[0]
@@ -296,7 +296,7 @@ def run_two_stage(stage1_model, stage2_model, positive, negative, latent, seed,
         "stage2_actual_steps": len(schedules[2]) - 1 if 2 in schedules else 0,
         "boundary_sigma": boundary, "resized": resized,
         "noise_mode": "fresh_high_res" if resized else "carry_leftover" if len(active) == 2 else "initial",
-        "stage1_latent_is_clean": active == [1] or resized,
+        "stage1_latent_is_clean": stage1_state == "clean",
         "stage1_latent_state": stage1_state,
         "compatibility_status": compatibility,
         "total_actual_steps": sum(stage_steps.values()),

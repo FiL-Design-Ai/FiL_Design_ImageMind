@@ -39,8 +39,6 @@ for (const vue of [false, true]) {
     });
     await page.goto("/");
     await openBlankWorkflow(page);
-    const closeGallery = page.getByRole("dialog").getByRole("button", { name: "Close dialog", exact: true });
-    await page.addLocatorHandler(closeGallery, async () => { await closeGallery.click(); }, { times: 1 });
     try {
       const { ids, freshInputs } = await page.evaluate(() => {
         type Node = {
@@ -173,6 +171,8 @@ for (const vue of [false, true]) {
       const currentTab = (await page.getByRole("tab", { selected: true }).innerText()).trim();
       await openBlankWorkflow(page);
       await page.getByRole("tab", { name: currentTab, exact: true }).click();
+      await expect(panel.getByRole("button", { name: /Continue/ })).toBeEnabled();
+      await expect(panel.locator(".fil-pause-batch")).toContainText("2 / 2");
       await expect(panel.getByRole("status")).toContainText("ready to continue");
 
       const resumed = await submit(page, () => panel.getByRole("button", { name: /Continue/ }).click());

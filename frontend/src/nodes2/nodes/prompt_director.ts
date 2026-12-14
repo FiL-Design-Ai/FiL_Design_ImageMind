@@ -6,6 +6,7 @@ import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
 import { createSyncedNodeState, findFilWidget, hideNativeWidget, sanitizeWidgetValue } from "@/nodes2/util";
 import { exposeWidgetInputSockets, installWidgetSocketSync } from "@/nodes2/widgetInputSockets";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
+import { restoreInstructionSettings } from "@/nodes2/directorDefaults";
 
 const PromptDirectorVue = defineAsyncComponent(() => import("@/components/nodes/PromptDirectorPanel.vue"));
 
@@ -65,6 +66,7 @@ export const promptDirectorNode: NodeModule = {
     p.onNodeCreated = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalCreated?.apply(this, args);
       const node = this as LGraphNode & { _filPromptDirectorState?: unknown };
+      restoreInstructionSettings(node);
       const seedWidget = findFilWidget(node, "seed");
       if (seedWidget?.options) seedWidget.options.max = Number.MAX_SAFE_INTEGER;
       const initial: Record<string, unknown> = {};
@@ -91,6 +93,7 @@ export const promptDirectorNode: NodeModule = {
     p.onConfigure = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalConfigure?.apply(this, args);
       const node = this as LGraphNode & { _filPromptDirectorState?: { nodeState: Record<string, unknown> } };
+      restoreInstructionSettings(node, args[0] ?? {});
       const state = node._filPromptDirectorState;
       if (!state) return result;
       syncAll(node, state.nodeState);

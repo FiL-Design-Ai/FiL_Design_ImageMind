@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeScratchWorkflow, openBlankWorkflow } from "./comfyWindow";
+import { closeScratchWorkflow, nodePanel, openBlankWorkflow } from "./comfyWindow";
 
 for (const kind of ["FiLUpscaleSimple", "FiLUpscaleTileCalc"]) {
   test(`${kind} restores all ten widget links and exports their values`, async ({ page }) => {
@@ -96,12 +96,12 @@ test("Upscaler Advanced keeps widget values and graph-driven controls in real Co
     });
     expect(nodeIds.linkId, "the test graph must contain a real ComfyUI link").not.toBeNull();
 
-    const targetPanel = page.locator(".fil-up-root").nth(1);
-    const factorInput = page.locator('.fil-up-root input[aria-label="🔍 Upscale factor"]').nth(1);
-    await expect(factorInput).toBeVisible();
-    await expect(factorInput).toBeDisabled();
+    let targetPanel = await nodePanel(page, nodeIds.targetId, ".fil-up-root");
+    const factorInput = () => targetPanel.getByRole("slider", { name: "🔍 Upscale factor" });
+    await expect(factorInput()).toBeVisible();
+    await expect(factorInput()).toBeDisabled();
 
-    const overlapInput = targetPanel.locator("input.fil-w-num").nth(2);
+    const overlapInput = targetPanel.locator(".fil-up-field").filter({ hasText: "🧵 Overlap" }).getByRole("textbox");
     await overlapInput.fill("96");
     await overlapInput.press("Enter");
     await targetPanel.getByRole("button", { name: /VRAM Profile/ }).click();
@@ -110,7 +110,8 @@ test("Upscaler Advanced keeps widget values and graph-driven controls in real Co
     const savedGraph = await page.evaluate(() => window.app.graph.serialize?.());
     if (!savedGraph) throw new Error("ComfyUI graph serializer is unavailable");
     await page.evaluate(async (graph) => window.app.loadGraphData?.(graph), savedGraph);
-    await expect(factorInput).toBeDisabled();
+    targetPanel = await nodePanel(page, nodeIds.targetId, ".fil-up-root");
+    await expect(factorInput()).toBeDisabled();
     await expect(targetPanel.locator("select")).toHaveValue("Ultra Quality");
 
     const restored = await page.evaluate(async ({ targetId, sourceId }) => {

@@ -1,3 +1,4 @@
+import { graphLink, inputLinkId } from "@/nodes2/graphAccess";
 import { defineAsyncComponent, reactive } from "vue";
 import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
@@ -61,27 +62,20 @@ export function updateImageSlotVisibility(node: any): void {
   }
   if (!node._allInputs) return;
 
-  // `configure()` replaces `node.inputs` wholesale with fresh slot objects
-  // carrying the workflow's links — different objects from the ones parked in
-  // `_allInputs`. Without folding those links back in first, the filter below
-  // would hand LiteGraph the stale copies and every wire into this node would
-  // silently vanish on load. Matched by name: index is exactly what shifts.
-  if (Array.isArray(node.inputs)) {
-    for (const live of node.inputs as ComfyInputSlot[]) {
-      if (!live) continue;
-      const stored = node._allInputs.find((inp: ComfyInputSlot) => inp && inp.name === live.name);
-      if (stored) stored.link = live.link ?? null;
-      else node._allInputs.push(live);
-    }
+  // Keep the new slot objects supplied by configure(). Writing even a null
+  // ID to a live slot can trigger disconnectInput in current LiteGraph.
+  const wires = new Map<string, number | string>();
+  for (const [index, live] of (node.inputs ?? []).entries()) {
+    if (!live) continue;
+    const pos = node._allInputs.findIndex((slot: ComfyInputSlot) => slot?.name === live.name);
+    if (pos < 0) node._allInputs.push(live);
+    else node._allInputs[pos] = live;
+    const id = inputLinkId(node, index);
+    if (id != null) wires.set(live.name, id);
   }
 
-  const isInputConnected = (slotName: string): boolean => {
-    const input = node._allInputs.find((inp: ComfyInputSlot) => inp && inp.name === slotName);
-    return Boolean(input && input.link != null);
-  };
-
-  const img2Connected = isInputConnected("image_2");
-  const img3Connected = isInputConnected("image_3");
+  const img2Connected = wires.has("image_2");
+  const img3Connected = wires.has("image_3");
 
   const visibleSlots = new Set<string>();
   visibleSlots.add("config");
@@ -93,22 +87,20 @@ export function updateImageSlotVisibility(node: any): void {
   if (img2Connected) visibleSlots.add("image_3");
   if (img3Connected) visibleSlots.add("image_4");
 
-  // Re-filter node.inputs so LiteGraph canvas renderer only draws active input sockets
-  node.inputs = node._allInputs.filter((inp: ComfyInputSlot) => inp && visibleSlots.has(inp.name));
-
-  // Hiding a slot renumbers everything after it, but each link still records
-  // the slot index it was made against — so a wire would keep pointing at the
-  // position its target used to occupy. Re-stamp them against the new order.
-  const links = node.graph?.links as Record<number, { target_slot?: number } | undefined> | undefined;
-  if (links) {
-    node.inputs.forEach((inp: ComfyInputSlot, index: number) => {
-      const link = inp?.link != null ? links[inp.link] : undefined;
-      if (link) link.target_slot = index;
-    });
+  // Never hide a wired higher image when an earlier wire is removed.
+  for (const name of wires.keys()) visibleSlots.add(name);
+  const next = node._allInputs.filter((slot: ComfyInputSlot) => slot && visibleSlots.has(slot.name));
+  if (next.length !== node.inputs.length || next.some((slot: ComfyInputSlot, i: number) => node.inputs[i] !== slot)) {
+    node.inputs = next;
   }
+  node.inputs.forEach((slot: ComfyInputSlot, index: number) => {
+    const link = graphLink(node.graph, wires.get(slot.name));
+    if (link && link.target_slot !== index) link.target_slot = index;
+  });
 
   if (typeof node.setSize === "function" && typeof node.computeSize === "function") {
-    node.setSize(node.computeSize());
+    const [width, height] = node.computeSize();
+    node.setSize([Math.max(node.size?.[0] ?? 0, width), height]);
   }
   if (typeof node.setDirtyCanvas === "function") {
     node.setDirtyCanvas(true, true);

@@ -4,7 +4,8 @@
  * not about how to poke at a graph-shaped object.
  */
 
-import { CHANNEL_NODE_TYPE, type NodeId, type WirelessGraph, type WirelessNode } from "./types";
+import { graphLink } from "@/nodes2/graphAccess";
+import { CHANNEL_NODE_TYPE, type NodeId, type WirelessLink, type WirelessGraph, type WirelessNode } from "./types";
 
 /** The one graph LiteGraph hands us — never recurses into a node's own subgraph, by design (rule 7). */
 export function allNodes(graph: WirelessGraph): WirelessNode[] {
@@ -44,6 +45,13 @@ export function compareNodeId(a: NodeId, b: NodeId): number {
   return String(a).localeCompare(String(b));
 }
 
+/** Enumerate the host's link Map, with a fallback for older graph objects. */
+export function linkEntries(graph: WirelessGraph): Iterable<[NodeId, WirelessLink | undefined]> {
+  const links = graph.links;
+  if (links && typeof links.entries === "function") return links.entries();
+  return Object.entries(links ?? {});
+}
+
 export interface ResolvedOrigin {
   origin_id: NodeId;
   origin_slot: number;
@@ -55,17 +63,14 @@ export interface ResolvedOrigin {
 }
 
 /**
- * Follow a link id back to the slot it comes from — the same path
- * `switch.ts` reads (`node.graph.links` → `getNodeById` → `outputs[slot]`),
- * preferring the origin's own declared type over whatever the link itself
- * carries.
+ * Follow a link to its source, preferring the source slot's current type.
  */
-export function resolveLinkOrigin(graph: WirelessGraph, linkId: number): ResolvedOrigin | null {
-  const link = graph.links?.[linkId];
-  if (!link) return null;
+export function resolveLinkOrigin(graph: WirelessGraph, linkId: NodeId): ResolvedOrigin | null {
+  const link = graphLink(graph, linkId);
+  if (!link || link.origin_id == null || link.origin_slot == null) return null;
   const originNode = graph.getNodeById?.(link.origin_id);
   const originSlot = originNode?.outputs?.[link.origin_slot];
-  const type = originSlot?.type || link.type || "*";
+  const type = originSlot?.type || String(link.type || "*");
   const slotName = originSlot?.name?.trim() || undefined;
   const label = originSlot?.label?.trim() || undefined;
   return { origin_id: link.origin_id, origin_slot: link.origin_slot, type, slotName, label };

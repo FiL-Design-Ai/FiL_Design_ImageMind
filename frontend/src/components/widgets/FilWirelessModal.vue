@@ -5,7 +5,7 @@
  * Allows users to inspect all channels across root and subgraphs, trace/focus connections
  * on canvas, mute/unmute channels, unlink receivers, filter by data type, and resolve problems.
  */
-import { computed, onMounted, onUnmounted, shallowRef } from "vue";
+import { computed, shallowRef, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useWirelessStore, type HostApp } from "@/stores/wirelessStore";
 import FilModal from "./FilModal.vue";
@@ -42,16 +42,16 @@ function refresh(): void {
 }
 
 const POLL_MS = 500;
-let timer: number | undefined;
 
-onMounted(() => {
+watch(() => store.isDashboardOpen, (open, _, onCleanup) => {
+  if (!open) {
+    treePlan.value = null;
+    return;
+  }
   refresh();
-  timer = window.setInterval(refresh, POLL_MS);
-});
-
-onUnmounted(() => {
-  if (timer !== undefined) window.clearInterval(timer);
-});
+  const timer = window.setInterval(refresh, POLL_MS);
+  onCleanup(() => window.clearInterval(timer));
+}, { immediate: true });
 
 interface GraphedChannel {
   channel: WirelessChannel;

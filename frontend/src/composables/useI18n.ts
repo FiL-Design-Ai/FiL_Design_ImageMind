@@ -3,7 +3,7 @@
  * translation dict from `/fil_design_imagemind/locale/{lang}` (same source of truth the
  * backend's `common/localization.py` uses for native-widget tooltips).
  *
- * Fetched once per session and cached at module scope; `t()` reads from a
+ * Cached per language at module scope. `t()` reads from a
  * reactive object so components re-render once the fetch resolves.
  */
 import { reactive, readonly } from "vue";
@@ -20,14 +20,22 @@ const state = reactive<{ lang: string; translations: Record<string, string>; loa
 });
 
 let localeRequest = 0;
+const dictionaries = new Map<string, Record<string, string>>();
 
 async function loadTranslations(lang: string): Promise<void> {
   const request = ++localeRequest;
+  const cached = dictionaries.get(lang);
+  // Never leave the previous language visible while waiting for the server.
+  // Missing translations use the component's own fallback.
+  state.loaded = Boolean(cached);
+  state.lang = lang;
+  state.translations = cached ?? {};
+  if (cached) return;
   try {
     const data = await getJson<Record<string, string>>(`/fil_design_imagemind/locale/${encodeURIComponent(lang)}`);
     if (request !== localeRequest) return;
+    dictionaries.set(lang, data);
     state.translations = data;
-    state.lang = lang;
   } catch (err) {
     console.warn(`[FiL_Design_ImageMind] failed to load locale "${lang}":`, err);
   } finally {

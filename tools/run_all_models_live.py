@@ -20,7 +20,7 @@ def test_model(name, model_type, response_format, prompt):
     print("\n" + "=" * 70)
     print(f"🚀 LIVE TEST: {name} (model_type='{model_type}', response_format='{response_format}')")
     print("=" * 70)
-    
+
     config = {
         "provider": "google",
         "model": "gemini-3.5-flash-lite",
@@ -45,7 +45,7 @@ def test_model(name, model_type, response_format, prompt):
 
     prompt_result = out.args[0]
     meta_json = out.args[1]
-    
+
     print("\n--- GENERATED PROMPT OUTPUT ---")
     print(prompt_result)
     print("\n--- METADATA JSON SUMMARY ---")
@@ -55,7 +55,7 @@ def test_model(name, model_type, response_format, prompt):
 
 def main():
     test_prompt = 'A vintage coffee shop at twilight with neon sign "WARM BEANS", rain on window'
-    
+
     # 1. Ideogram 4 (JSON mode)
     p1, m1 = test_model("Ideogram 4 JSON", "Ideogram 4", "json", test_prompt)
     parsed1 = json.loads(p1)

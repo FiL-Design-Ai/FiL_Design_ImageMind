@@ -1,3 +1,4 @@
+import { panelTheme, panelVars } from "./panelTheme";
 /**
  * FiL_Design_ImageMind design-system tokens.
  * Mirrors the legacy web/core/ui.js FIL_PALETTE so existing CSS variables
@@ -1389,6 +1390,19 @@ function renderTheme(): void {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.filTheme = currentTheme;
   document.documentElement.dataset.filBase = currentBase;
+
+  if (document.documentElement.hasAttribute("data-fil-modern")) {
+    const { accent, panel, panelAlt, muted } = panelTheme(currentTheme);
+    Object.assign(ACTIVE_PALETTE, { accent, panel, panelAlt, muted, text: "#f5f5f5",
+      accentInk: "#121212", danger: "#ff9393", ok: "#78dba0" });
+    if (themeBaseEl) themeBaseEl.textContent = "";
+    if (themeVarsEl) themeVarsEl.textContent = `:root{${paletteCssVars(ACTIVE_PALETTE)}${panelVars(currentTheme)}}`;
+    // Old theme effects target generic buttons and inputs, including Comfy settings.
+    if (themeEffectsEl) themeEffectsEl.textContent = MOTION_OFF_CSS;
+    if (vueSkinEl) vueSkinEl.textContent = vueNodeSkinCss("default");
+    document.dispatchEvent(new Event("fil-panel-theme"));
+    return;
+  }
 
   // Light base: the light palette plus its surface and overlay tokens, which is
   // what the dead `.comfy-theme-light` block used to carry.

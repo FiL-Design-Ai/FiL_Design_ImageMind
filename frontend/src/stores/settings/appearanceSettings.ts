@@ -72,7 +72,7 @@ export const APPEARANCE_SETTINGS: ComfyExtensionSettings[] = [
     defaultValue: true,
     category: [SETTINGS_CATEGORY, "Appearance", "Animations"],
     tooltip:
-      "Pipboy's CRT flicker and Neo Emerald's pulsing orb run continuously on every visible panel. Turn this off for a still version of the same theme — same colours, same scanlines, no movement. Off by default when your system asks for reduced motion.",
+      "Animate FiL controls and transitions. Disable for reduced motion.",
     onChange: (value: unknown) => onAppearanceChange({ animations: value as boolean }),
   },
 ];

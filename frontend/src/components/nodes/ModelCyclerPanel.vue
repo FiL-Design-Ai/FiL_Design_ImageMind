@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePanelText } from "@/composables/usePanelText";
+const tr = usePanelText();
 /**
  * FiLModelCycler — the panel that builds the queue of models the node walks.
  *
@@ -206,8 +208,7 @@ function resetCycle(): void {
     <TransitionGroup name="fil-stack-list" tag="div" class="fil-cycler-stack" @wheel.stop>
       <div v-if="queue.items.value.length === 0" key="empty" class="fil-cycler-empty">
         <span>
-          No models in cycle — click <b>+ Add Model</b> for one, or <b>Add All</b> for the
-          whole folder.
+          {{ tr('No models in cycle — click + Add Model for one, or Add All for the whole folder.', 'Список пуст. Добавь одну модель или все модели из папки.') }}
         </span>
       </div>
 

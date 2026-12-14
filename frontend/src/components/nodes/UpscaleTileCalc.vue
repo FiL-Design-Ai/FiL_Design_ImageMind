@@ -12,27 +12,30 @@ import { UPSCALE_SOCKET_INPUTS } from "@/nodes2/nodes/upscale";
 import type { FilNodeState } from "@/nodes2/filState";
 
 const props = defineProps<{ state: FilNodeState }>();
-const { t } = useI18n();
+const { t, state: locale } = useI18n();
+const local = (key: string, en: string, ru: string) => t(key, locale.lang === 'ru' ? ru : en);
 
 // Shared by FiLUpscaleTileCalc and FiLUpscaleSimple
-const { setFieldEl, isLinked } = useWidgetSockets(props.state, UPSCALE_SOCKET_INPUTS);
+const { setFieldEl, isLinked } = useWidgetSockets(props.state, UPSCALE_SOCKET_INPUTS, [
+  "auto_mode", "auto_profile", "auto_overlap", "manual_tile_cols", "manual_tile_rows", "auto_fix_thin_edges", "non_square_tiles",
+]);
 const linkedTip = (name: string, own: string) =>
   isLinked(name) ? t("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : own;
 
 const AUTO_PROFILES = ["Low VRAM", "Balanced", "High VRAM", "Max Quality", "Ultra Quality"] as const;
-const AUTO_PROFILE_LABELS: Record<string, string> = {
-  "Low VRAM": "🪫 Low VRAM (512px)",
-  "Balanced": "⚖️ Balanced (768px)",
-  "High VRAM": "🔋 High VRAM (1024px)",
-  "Max Quality": "💎 Max Quality (1024px + 1.5x overlap)",
-  "Ultra Quality": "👑 Ultra Quality (1536px)",
-};
+const profileLabels = computed(() => ({
+  "Low VRAM": local("utc_profile_low", "🪫 Low VRAM (512px)", "🪫 Мало VRAM (512 px)"),
+  "Balanced": local("utc_profile_balanced", "⚖️ Balanced (768px)", "⚖️ Баланс (768 px)"),
+  "High VRAM": local("utc_profile_high", "🔋 High VRAM (1024px)", "🔋 Много VRAM (1024 px)"),
+  "Max Quality": local("utc_profile_max", "💎 Max Quality (1024px + 1.5x overlap)", "💎 Макс. качество (1024 px, перекрытие ×1,5)"),
+  "Ultra Quality": local("utc_profile_ultra", "👑 Ultra Quality (1536px)", "👑 Ультракачество (1536 px)"),
+}));
 
 const MODE_OPTIONS = ["OFF", "ON"] as const;
-const MODE_LABELS: Record<string, string> = {
-  OFF: "🛠️ Manual Tiles",
-  ON: "🤖 VRAM Profile",
-};
+const modeLabels = computed(() => ({
+  OFF: local("utc_mode_manual", "🛠️ Manual Tiles", "🛠️ Вручную"),
+  ON: local("utc_mode_vram", "🤖 VRAM Profile", "🤖 Профиль VRAM"),
+}));
 
 
 function numberField(name: string, fallback: number) {
@@ -121,37 +124,39 @@ const currentOverlap = computed(() => {
       <!-- Live Grid HUD -->
       <div class="fil-up-hud" :title="t('utc_hud_tt', 'Live estimated tiling metrics for downstream sampling and assembly.')">
         <div class="fil-up-hud-item">
-          <span class="fil-up-hud-lbl">Scale</span>
+          <span class="fil-up-hud-lbl">{{ local('utc_hud_scale', 'Scale', 'Масштаб') }}</span>
           <span class="fil-up-hud-val">×{{ upscaleFactor.toFixed(2) }}</span>
         </div>
         <div class="fil-up-hud-item">
-          <span class="fil-up-hud-lbl">Tile</span>
+          <span class="fil-up-hud-lbl">{{ local('utc_hud_tile', 'Tile', 'Тайл') }}</span>
           <span class="fil-up-hud-val">{{ currentTileSize }}px</span>
         </div>
         <div class="fil-up-hud-item">
-          <span class="fil-up-hud-lbl">Overlap</span>
+          <span class="fil-up-hud-lbl">{{ local('utc_hud_overlap', 'Overlap', 'Перекрытие') }}</span>
           <span class="fil-up-hud-val">{{ currentOverlap }}px</span>
         </div>
       </div>
 
       <!-- Mode Selector: Manual Tiles vs VRAM Auto Profile -->
-      <FilSegmented v-model="autoMode" :options="modeOptions" :option-labels="MODE_LABELS"
+      <FilSegmented v-model="autoMode" :options="modeOptions" :option-labels="modeLabels"
+        :disabled="isLinked('auto_mode')"
         :label="t('lbl_tile_mode', '🎯 Tile mode')"
         :title="t('utc_auto_mode', 'Pick tile size/overlap automatically from the selected VRAM profile or control manually.')" />
 
       <!-- Mode: VRAM Auto Profile -->
-      <div v-if="autoMode === 'ON'" class="fil-up-section-box">
+      <div v-if="isLinked('auto_mode') || autoMode === 'ON'" class="fil-up-section-box">
         <div class="fil-up-field">
           <label class="fil-w-label" :title="t('utc_auto_profile', 'VRAM/quality profile used when Full Auto is on.')">
             {{ t('lbl_auto_profile', '🎚️ Auto profile') }}
           </label>
-          <FilSelect v-model="autoProfile" :options="profileOptions" :option-labels="AUTO_PROFILE_LABELS"
+          <FilSelect v-model="autoProfile" :options="profileOptions" :option-labels="profileLabels"
+            :disabled="isLinked('auto_profile')"
             :title="t('utc_auto_profile', 'VRAM/quality profile used when Full Auto is on.')" />
         </div>
       </div>
 
       <!-- Mode: Manual Tiles (100% open, symmetrical 2-column grid) -->
-      <div v-else class="fil-up-section-box">
+      <div v-if="isLinked('auto_mode') || autoMode === 'OFF'" class="fil-up-section-box">
         <!-- Row 1: Tile size & Overlap with auto toggle -->
         <div class="fil-up-grid-2">
           <div class="fil-up-field">
@@ -167,13 +172,15 @@ const currentOverlap = computed(() => {
               <label class="fil-w-label" :title="t('utc_overlap', 'Tile overlap.')">
                 {{ t('lbl_overlap', '🧵 Overlap') }}
               </label>
-              <FilToggle bare :model-value="autoOverlap" :label="t('lbl_auto_overlap', '🧵 Auto')" aria-label="🧵 Auto"
+              <FilToggle bare :model-value="autoOverlap" :label="local('lbl_auto_overlap', '🧵 Auto', '🧵 Авто')"
+                :aria-label="local('lbl_auto_overlap', '🧵 Auto', '🧵 Авто')"
+                :disabled="isLinked('auto_overlap')"
                 :title="t('utc_auto_overlap', 'Derive overlap automatically from tile size (~12.5%) instead of the fixed value.')"
                 @update:model-value="(v) => (autoOverlap = v)" />
             </div>
             <FilNumberInput :ref="(el: unknown) => setFieldEl('tile_overlap', el)"
               v-model="tileOverlap" :min="0" :max="512" :step="8"
-              :disabled="autoOverlap === 'ON' || isLinked('tile_overlap')" />
+              :disabled="(!isLinked('auto_overlap') && autoOverlap === 'ON') || isLinked('tile_overlap')" />
           </div>
         </div>
 
@@ -183,24 +190,28 @@ const currentOverlap = computed(() => {
             <label class="fil-w-label" :title="t('utc_manual_cols', 'Force this many tile columns. 0 = compute from tile size.')">
               {{ t('lbl_manual_cols', '↔️ Cols (0=auto)') }}
             </label>
-            <FilNumberInput v-model="manualTileCols" :min="0" :max="64" :step="1" />
+            <FilNumberInput v-model="manualTileCols" :min="0" :max="64" :step="1"
+              :disabled="isLinked('manual_tile_cols')" />
           </div>
           <div class="fil-up-field">
             <label class="fil-w-label" :title="t('utc_manual_rows', 'Force this many tile rows. 0 = compute from tile size.')">
               {{ t('lbl_manual_rows', '↕️ Rows (0=auto)') }}
             </label>
-            <FilNumberInput v-model="manualTileRows" :min="0" :max="64" :step="1" />
+            <FilNumberInput v-model="manualTileRows" :min="0" :max="64" :step="1"
+              :disabled="isLinked('manual_tile_rows')" />
           </div>
         </div>
 
         <!-- Auto-fix thin edge tiles -->
         <FilToggle :model-value="autoFixThinEdges" :label="t('lbl_auto_fix_edges', '🩹 Auto-fix thin edges')"
+          :disabled="isLinked('auto_fix_thin_edges')"
           :title="t('utc_auto_fix_edges', 'Shrink tile_size to the next standard size instead of just warning when the grid would leave a thin edge tile.')"
           @update:model-value="(v) => (autoFixThinEdges = v)" />
       </div>
 
       <!-- Non-square tiles toggle -->
       <FilToggle :model-value="nonSquareTiles" :label="t('lbl_non_square', '📐 Non-square tiles')"
+        :disabled="isLinked('non_square_tiles')"
         :title="t('utc_non_square', 'Allow rectangular tiles instead of forcing square ones.')"
         @update:model-value="(v) => (nonSquareTiles = v)" />
   </div>

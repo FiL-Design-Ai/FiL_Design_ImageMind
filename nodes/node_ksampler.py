@@ -70,13 +70,21 @@ class FiLKSampler(io.ComfyNode):
                 FilHiresScript.Input("script", optional=True,
                                      tooltip=t("ks_script", "Optional FiL HighRes-fix script to run after sampling.")),
                 io.Sigmas.Input("sigmas", optional=True,
-                                tooltip=t("ks_sigmas", "External base schedule. DPM fast and DPM adaptive choose their own intermediate steps.")),
+                                tooltip=t("ks_sigmas", "External base schedule. DPM fast and DPM adaptive require an internal schedule.")),
                 io.Sampler.Input("sampler", optional=True,
                                  tooltip=t("ks_external_sampler", "External sampler and its options for the base pass.")),
                 io.Noise.Input("noise", optional=True,
                                tooltip=t("ks_external_noise", "Initial noise and seed supplied by a NOISE node.")),
                 io.Guider.Input("guider", optional=True,
                                 tooltip=t("ks_external_guider", "External model and guidance for the base pass.")),
+                io.Boolean.Input("add_noise", optional=True, default=True, advanced=True,
+                                 tooltip=t("ks_add_noise", "Add initial noise before the selected step range.")),
+                io.Int.Input("start_at_step", optional=True, default=0, min=0, max=10000, advanced=True,
+                             tooltip=t("ks_start_at_step", "First transition in the active sigma schedule, starting at zero.")),
+                io.Int.Input("end_at_step", optional=True, default=-1, min=-1, max=10000, advanced=True,
+                             tooltip=t("ks_end_at_step", "Stop before this transition. -1 runs to the end.")),
+                io.Boolean.Input("keep_leftover_noise", optional=True, default=True, advanced=True,
+                                 tooltip=t("ks_keep_leftover_noise", "Keep the final sigma for another sampler. Turn off to end the pass at zero.")),
             ],
             outputs=[
                 io.Model.Output("model", display_name="model", tooltip="Passthrough model."),
@@ -101,23 +109,15 @@ class FiLKSampler(io.ComfyNode):
 
         return torch.zeros((1, 1, 1, 3), dtype=torch.float32)
 
-    @staticmethod
-    def _set_preview_method(override):
-        """Override (override=str) or restore (override=None) comfy's global
-        live-preview method. Best-effort — never fails sampling."""
-        try:
-            import latent_preview
-
-            latent_preview.set_preview_method(override)
-        except Exception:
-            pass
-
     @classmethod
     def execute(cls, model=None, seed=0, steps=20, cfg=7.0, sampler_name="euler", scheduler="normal",
                 positive=None, negative=None,
                 latent=None, denoise=1.0, eta=1.0, bongmath=True, preview_method="auto", vae_decode="true",
-                vae=None, script=None, sigmas=None, sampler=None, noise=None, guider=None, **kwargs) -> io.NodeOutput:
-        from ..common.sampling import denoised_latent, sample_unified
+                vae=None, script=None, sigmas=None, sampler=None, noise=None, guider=None,
+                add_noise=True, start_at_step=0, end_at_step=-1, keep_leftover_noise=True, **kwargs) -> io.NodeOutput:
+        from ..common.sampling import (
+            denoised_latent, hiresfix_mode, ideogram46_schedule, resolve_sampling_schedule, sample_unified,
+        )
 
         # `latent_image`/`optional_vae` were renamed to match the outputs they
         # pair with. Workflows saved against the old names address inputs by
@@ -137,7 +137,11 @@ class FiLKSampler(io.ComfyNode):
             model = guider.model_patcher
         elif model is None or positive is None or negative is None:
             raise ValueError("KSampler: connect model, positive and negative, or connect a GUIDER.")
-        hires_resamples = has_hiresfix and script["hiresfix"].get("upscale_type") != "pixel"
+        hires_mode = hiresfix_mode(script["hiresfix"], model) if has_hiresfix else None
+        if (hires_mode == "pixel" and script["hiresfix"].get("upscale_type") == "auto"
+                and script["hiresfix"].get("iterations", 1) > 0 and vae is None):
+            raise ValueError("HighRes Fix: connect a VAE to KSampler for Ideogram 4.6 auto upscale.")
+        hires_resamples = hires_mode in ("latent", "both")
         if hires_resamples and (positive is None or negative is None):
             raise ValueError("KSampler: HighRes Fix also needs the positive and negative inputs.")
         if sampler is not None and not callable(getattr(sampler, "sample", None)):
@@ -146,20 +150,27 @@ class FiLKSampler(io.ComfyNode):
             if not callable(getattr(noise, "generate_noise", None)) or not hasattr(noise, "seed"):
                 raise ValueError("KSampler: noise must be a ComfyUI NOISE object.")
             seed = noise.seed
-        if sigmas is not None:
-            import torch
-
-            if (not isinstance(sigmas, torch.Tensor) or sigmas.is_nested or sigmas.layout != torch.strided
-                    or sigmas.ndim != 1 or not sigmas.is_floating_point()):
-                raise ValueError("KSampler: sigmas must be a one-dimensional floating tensor.")
-            if not torch.isfinite(sigmas).all() or (sigmas < 0).any():
-                raise ValueError("KSampler: sigmas must be finite and non-negative.")
-            if has_hiresfix and len(sigmas) and sigmas[-1] > 0:
-                raise ValueError("KSampler: HighRes Fix needs a base schedule that ends at zero sigma.")
         _reject_unknown_choices(
             sampler_name, scheduler, check_sampler=(sampler is None or hires_resamples) and sampler_name != LINEAR_EULER,
             check_scheduler=sigmas is None or hires_resamples,
         )
+
+        method = "euler" if sampler is not None or sampler_name == LINEAR_EULER else sampler_name
+        if sigmas is None:
+            sigmas = ideogram46_schedule(model, latent, steps, denoise, method)
+            if sigmas is not None:
+                logger.info("KSampler: Ideogram 4.6 auto SIGMAS (%s steps, denoise=%s)", steps, denoise)
+        if (sigmas is not None or denoise == 0 or start_at_step != 0 or end_at_step != -1
+                or not keep_leftover_noise or not add_noise):
+            sigmas = resolve_sampling_schedule(
+                model, steps=steps, sampler_name=method, scheduler=scheduler, denoise=denoise,
+                sigmas=sigmas, start_at_step=start_at_step, end_at_step=end_at_step,
+                keep_leftover_noise=keep_leftover_noise,
+            )
+        skip = sigmas is not None and len(sigmas) == 0
+        partial = sigmas is not None and not skip and bool(sigmas[-1] > 0)
+        if partial and has_hiresfix:
+            raise ValueError("KSampler: HighRes Fix needs a base schedule that ends at zero sigma.")
 
         if vae is None:
             vae_decode = "false"
@@ -169,28 +180,25 @@ class FiLKSampler(io.ComfyNode):
         # must — just non-tiled (the flag comes only from "true (tiled)").
         tiled = vae_decode == "true (tiled)"
 
-        # Honour the preview_method widget by overriding ComfyUI's global live
-        # previewer for the duration of sampling, then restoring it.
-        # "vae_decoded_only" has no live-preview equivalent (the final decoded
-        # image below is what it wants), so map it to no intermediate preview.
-        cls._set_preview_method("none" if preview_method == "vae_decoded_only" else preview_method)
         noise_control = script.get("noise_control") if isinstance(script, dict) else None
-        try:
+        hires_warnings: list[str] = []
+        x0_output: dict = {}
+        denoised = latent
+        if not skip:
             # 1) Base sampling.
             source_latent = latent
-            x0_output: dict = {}
             latent = sample_unified(
                 model, seed=seed, steps=steps, cfg=cfg,
                 sampler_name=sampler_name, scheduler=scheduler,
                 positive=positive, negative=negative, latent=latent,
                 denoise=denoise, noise_control=noise_control, eta=eta,
                 bongmath=bongmath, noise_source=noise, guider=guider, sampler=sampler,
-                sigmas=sigmas, x0_output=x0_output,
+                sigmas=sigmas, x0_output=x0_output, add_noise=add_noise,
+                preview_method="none" if preview_method == "vae_decoded_only" else preview_method,
             )
             denoised = denoised_latent(model, source_latent, latent, x0_output.get("x0"))
 
             # 2) Optional HighRes-fix pass.
-            hires_warnings: list[str] = []
             if has_hiresfix:
                 from ..common.sampling import apply_hiresfix
 
@@ -202,8 +210,6 @@ class FiLKSampler(io.ComfyNode):
                     noise_control=noise_control, eta=eta,
                     bongmath=bongmath,
                 )
-        finally:
-            cls._set_preview_method(None)
         for msg in hires_warnings:
             # Through the logger, not print: these obey the pack's log level
             # (common/base.py, the /log_level route), which a bare print did not.
@@ -211,10 +217,9 @@ class FiLKSampler(io.ComfyNode):
 
         # 3) Optional VAE decode + preview.
         ui_data: dict = {"images": []}
-        if vae_decode != "false":
+        if vae_decode != "false" and not (partial and x0_output.get("x0") is None):
             from ..common.sampling import _decode
 
-            partial = sigmas is not None and len(sigmas) > 0 and sigmas[-1] > 0
             image = _decode(vae, denoised if partial else latent, tiled=tiled)
             if _preview_saver is not None:
                 try:

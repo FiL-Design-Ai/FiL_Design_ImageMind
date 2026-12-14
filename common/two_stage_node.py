@@ -1,15 +1,15 @@
 """Native ComfyUI V3 two-stage image sampler."""
 from comfy_api.latest import io
 
-from ..common.brand import CATEGORY_SAMPLING
-from ..common.sampling import _sampler_list
+from .brand import CATEGORY_SAMPLING
+from .sampling import _sampler_list
 
 UPSCALE_METHODS = ["nearest-exact", "bilinear", "area", "bicubic", "bislerp"]
 
 
-class FiLTwoStageSampler(io.ComfyNode):
+class TwoStageSamplerBase(io.ComfyNode):
     @classmethod
-    def define_schema(cls):
+    def build_schema(cls, *, node_id, display_name):
         samplers, schedulers = _sampler_list()
         inputs = [
             io.Model.Input("stage1_model", display_name="Stage 1 model (RAW)"),
@@ -49,7 +49,7 @@ class FiLTwoStageSampler(io.ComfyNode):
                            tooltip="Auto mode targets 12, 16 or 20 executed steps. With both final sizes at 0 it also scales the latent 1x, 1.5x or 2x."),
         ])
         return io.Schema(
-            node_id="FiLTwoStageSampler", display_name="🎲 Two-Stage Sampler", category=CATEGORY_SAMPLING,
+            node_id=node_id, display_name=display_name, category=CATEGORY_SAMPLING,
             description="Two-stage image sampling with RAW-to-refine handoff, optional latent upscaling, live preview and a settings report.",
             inputs=inputs,
             outputs=[io.Latent.Output("latent", display_name="latent", tooltip="Final latent after any Stage 2 resize."),
@@ -62,8 +62,8 @@ class FiLTwoStageSampler(io.ComfyNode):
 
     @classmethod
     def execute(cls, vae=None, preview_method="auto", **kwargs):
-        from ..common.two_stage_sampling import run_two_stage
-        from ..common.sampling import _decode
+        from .two_stage_sampling import run_two_stage
+        from .sampling import _decode
         from comfy_execution.graph_utils import ExecutionBlocker
         import json
 

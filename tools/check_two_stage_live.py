@@ -40,7 +40,7 @@ def workflow(kind, seed, resize, percent=20, batch=1):
                   final_width=768 if resize else 0, final_height=768 if resize else 0, upscale_method="bislerp")
     if kind == "fil":
         inputs.update(latent=["9", 0], vae=["3", 0], preview_method="auto", zero_negative_stage2=True)
-        prompt["10"] = {"class_type": "FiLTwoStageSampler", "inputs": inputs}
+        prompt["10"] = {"class_type": "FiLTwoStageSamplerV2", "inputs": inputs}
         image_link = ["10", 3]
         prompt["13"] = {"class_type": "FiLShowAny", "inputs": {"source": ["10", 2], "text": ""}}
     else:
@@ -84,7 +84,7 @@ def main():
     import websocket
 
     try:
-        schema = request(cfg.url + "/object_info/FiLTwoStageSampler")["FiLTwoStageSampler"]
+        schema = request(cfg.url + "/object_info/FiLTwoStageSamplerV2")["FiLTwoStageSamplerV2"]
         if "no placeholder" not in schema["output_tooltips"][3]:
             raise RuntimeError("Restart ComfyUI to load the hardened sampler before running acceptance.")
         for name, graph in workflows.items():

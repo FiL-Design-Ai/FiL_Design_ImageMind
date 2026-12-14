@@ -19,8 +19,10 @@
  *    ever changed by our own menu.
  */
 
+import { toRaw } from "vue";
+import { inputLinkId } from "@/nodes2/graphAccess";
 import { isChannelValueInput } from "./types";
-import { allNodes, isChannelNode, resolveLinkOrigin } from "./graphAccess";
+import { allNodes, isChannelNode, linkEntries, resolveLinkOrigin } from "./graphAccess";
 import { graphsInTree } from "./graphTree";
 import { planWireless, type WirelessPlan, type WirelessTreePlan } from "./plan";
 import type { WirelessGraph } from "./types";
@@ -29,7 +31,7 @@ import { wirelessEnabled } from "@/stores/settings/wirelessSettings";
 interface CacheEntry {
   plan: WirelessPlan;
   enabled: boolean;
-  fingerprint: string;
+  fingerprint: unknown[];
 }
 
 let cache = new WeakMap<WirelessGraph, CacheEntry>();
@@ -38,27 +40,63 @@ let cache = new WeakMap<WirelessGraph, CacheEntry>();
  * The resolver needs physical edges for cycle checks, ordered receiver inputs
  * for target indices and source metadata for channel names and types.
  */
-function fingerprint(graph: WirelessGraph): string {
+function fingerprint(graph: WirelessGraph, previous?: unknown[]): unknown[] {
+  // Compare primitive values in place. The common path is an unchanged graph
+  // during pan/zoom: no per-input strings, concatenation or JSON encoding.
+  // Copy the matched prefix only if something actually changed.
+  let next: unknown[] | undefined;
+  let index = 0;
+  function add(value: unknown): void {
+    if (!next && (!previous || index >= previous.length || previous[index] !== value)) {
+      next = previous?.slice(0, index) ?? [];
+    }
+    if (next) next.push(value);
+    index++;
+  }
+
   const nodes = allNodes(graph);
-  const parts: string[] = [String(nodes.length)];
-  for (const [id, link] of Object.entries(graph.links ?? {})) {
-    if (link) parts.push(`${id}:${link.origin_id}:${link.target_id}`);
+  add(nodes.length);
+  for (const [id, link] of linkEntries(graph)) {
+    if (!link) continue;
+    add(id);
+    add(link.origin_id);
+    add(link.origin_slot);
+    add(link.target_id);
+    add(link.target_slot);
   }
+  add(null);
   for (const node of nodes) {
-    if (!isChannelNode(node)) {
-      // Dynamic nodes can reorder inputs without changing node/link counts.
-      for (const input of node.inputs ?? []) {
-        parts.push(`${String(node.id)}/${input.name}/${input.type}/${String(input.link ?? "")}/${Boolean(input.widget)}`);
+    add(node.id);
+    const channel = isChannelNode(node);
+    add(channel);
+    // A read-only snapshot does not need to register Vue dependencies.
+    // Keep channel inputs reactive for the host's link lookup.
+    const inputs = channel ? node.inputs : toRaw(node.inputs);
+    add(inputs?.length ?? 0);
+    if (!inputs) continue;
+    for (let slot = 0; slot < inputs.length; slot++) {
+      const input = inputs[slot];
+      add(input?.name);
+      if (!input) continue;
+      if (!channel) {
+        add(input.type);
+        add(Boolean(input.widget));
+        continue;
       }
-      continue;
-    }
-    for (const [slot, input] of (node.inputs ?? []).entries()) {
-      if (!input || !isChannelValueInput(input.name)) continue;
-      const origin = input.link == null ? null : resolveLinkOrigin(graph, input.link);
-      parts.push(JSON.stringify([node.id, slot, input.name, input.label, input.link, origin]));
+      if (!isChannelValueInput(input.name)) continue;
+      const linkId = inputLinkId(node, slot);
+      const origin = linkId == null ? null : resolveLinkOrigin(graph, linkId);
+      add(input.label);
+      add(linkId);
+      add(origin?.origin_id);
+      add(origin?.origin_slot);
+      add(origin?.type);
+      add(origin?.slotName);
+      add(origin?.label);
     }
   }
-  return parts.join("|");
+  if (next) return next;
+  return previous?.length === index ? previous : previous?.slice(0, index) ?? [];
 }
 
 /** Drop every cached graph. Call after anything the fingerprint cannot see — a subscription edit. */
@@ -72,7 +110,7 @@ export function livePlan(graph: WirelessGraph, backgroundPlan?: WirelessPlan): W
   const entry = cache.get(graph);
   // The overlay can reuse the plan from the preceding pass in the same draw.
   if (entry && entry.enabled === enabled && entry.plan === backgroundPlan) return entry.plan;
-  const current = fingerprint(graph);
+  const current = fingerprint(graph, entry?.fingerprint);
   if (entry && entry.enabled === enabled && entry.fingerprint === current) return entry.plan;
 
   const plan = planWireless(graph, enabled);

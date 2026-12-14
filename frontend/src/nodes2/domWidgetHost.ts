@@ -63,6 +63,8 @@ export interface FilWidgetController<S extends object = Record<string, unknown>>
   host: HTMLElement;
   app: VueApp<Element>;
   state: S;
+  stretch?: () => number;
+  resizePanel?: (px: number) => void;
   unmount(): void;
 }
 
@@ -173,6 +175,10 @@ export function addFilDomWidget<S extends object = Record<string, unknown>>(
   // After the mount: the growable patch reads the node's own `computeSize()`,
   // which only reports the widget once it exists.
   const sizing = createNodeSizeSync(n, heights, opts);
+  if (opts.growable) {
+    host.dataset.filGrowable = "";
+    host.style.flex = "none";
+  }
   const observers = observeContent(host, opts, () => sizing.sync());
 
   const controller: FilWidgetController<S> = {
@@ -180,7 +186,16 @@ export function addFilDomWidget<S extends object = Record<string, unknown>>(
     host,
     app,
     state,
+    ...(opts.growable ? {
+      stretch: heights.stretch,
+      resizePanel(px: number) {
+        heights.setStretch(px);
+        if (n.properties) n.properties.filPanelStretch = heights.stretch();
+        sizing.sync();
+      },
+    } : {}),
     unmount() {
+      Reflect.deleteProperty(host, "filResize");
       observers.disconnect();
       try {
         app.unmount();
@@ -191,6 +206,7 @@ export function addFilDomWidget<S extends object = Record<string, unknown>>(
     },
   };
 
+  if (opts.growable) Object.defineProperty(host, "filResize", { value: controller, configurable: true });
   n._filVueApps ??= {};
   (n._filVueApps as Record<string, FilWidgetController<S>>)[name] = controller;
   return controller;

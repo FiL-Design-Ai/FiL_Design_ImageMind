@@ -1,12 +1,20 @@
 import { test, expect } from "@playwright/test";
-import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
+import { openBlankWorkflow, closeScratchWorkflow, fillNumber } from "./comfyWindow";
 
 test.describe("Ultimate Upscale on a real ComfyUI canvas", () => {
   test.afterEach(async ({ page }) => {
     await closeScratchWorkflow(page).catch(() => {});
   });
 
-  test("keeps edited tile settings and image wiring through workflow save", async ({ page }) => {
+  test("keeps edited tile settings and image wiring through workflow save", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1480, height: 1280 });
+    await page.route("**/settings", async route => {
+      if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+      const response = await route.fetch();
+      return route.fulfill({ response, json: {
+        ...await response.json(), "Comfy.VueNodes.Enabled": testInfo.project.name === "nodes2",
+      } });
+    });
     await page.goto("/");
     await openBlankWorkflow(page);
 
@@ -56,8 +64,7 @@ test.describe("Ultimate Upscale on a real ComfyUI canvas", () => {
     const numbers = panel.locator('input[type="text"]');
     const setNumber = async (index: number, value: string) => {
       const input = numbers.nth(index);
-      await input.fill(value);
-      await input.press("Enter");
+      await fillNumber(input, value);
     };
     await setNumber(1, "512");
     await setNumber(2, "128");

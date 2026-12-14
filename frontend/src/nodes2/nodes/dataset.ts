@@ -1,3 +1,4 @@
+import { inputLinkId } from "@/nodes2/graphAccess";
 import { defineAsyncComponent, reactive, toRaw } from "vue";
 import type { ComfyApp, ComfyNodeData, LGraphLike, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { FilNodeState } from "@/nodes2/filState";
@@ -54,10 +55,11 @@ export function datasetSettingsKey(state: FilNodeState): string {
   const settings = { ...state.nodeState };
   delete settings.dry_run;
   const node = toRaw(state.node) as (LGraphNode & { getInputNode?(slot: number): LGraphNode | null }) | undefined;
-  const upstream = node?.inputs?.map((input, slot) => {
-    if (input.link == null) return null;
+  const upstream = node?.inputs?.map((_, slot) => {
+    const id = inputLinkId(node, slot);
+    if (id == null) return null;
     const source = node.getInputNode?.(slot);
-    return [input.link, source?.widgets?.map(widget => {
+    return [id, source?.widgets?.map(widget => {
       const { name, value } = widget as ComfyLikeWidget;
       return ["string", "number", "boolean"].includes(typeof value) ? [name, value] : null;
     })];

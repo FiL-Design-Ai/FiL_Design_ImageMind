@@ -12,11 +12,13 @@ import { toast } from "@/stores/toastStore";
 import { NODE_CONTRACTS, type WidgetSpec } from "@/api/contracts";
 import type { ScannerState } from "@/nodes2/nodes/scanner";
 import { useI18n } from "@/composables/useI18n";
+import { usePanelText } from "@/composables/usePanelText";
 import { clampSeed, findFilWidget, randomSeed } from "@/nodes2/util";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
 
 const props = defineProps<{ state: ScannerState }>();
-const { t } = useI18n();
+const { t, state: panelLocale } = useI18n();
+const tr = usePanelText();
 
 const creativeLabels = computed<Record<string, string>>(() => ({
   Auto: t("scn_creative_auto", "Auto"),
@@ -132,9 +134,20 @@ const FIELD_EMOJIS: Record<string, string> = {
  * Shorter names for the three grids that share the Agent block: under a header
  * already reading "AGENT & MODEL", "Agent Focus" and "Model Type" repeat it.
  */
-const SHORT_FIELD_NAMES: Record<string, string> = {
-  agent_focus: "Focus",
-  model_type: "Model",
+const fieldNames: Record<string, [string, string]> = {
+  prompt: ["Prompt", "Промпт"],
+  negative_prompt: ["Negative prompt", "Негативный промпт"],
+  custom_style: ["Custom style", "Свой стиль"],
+  response_format: ["Response Format", "Формат ответа"],
+  agent: ["Agent", "Агент"],
+  agent_focus: ["Focus", "Акцент"],
+  model_type: ["Model", "Модель"],
+  language: ["Language", "Язык"],
+  prompt_mode: ["Prompt Mode", "Режим промпта"],
+  video_duration: ["Video Duration", "Длительность видео"],
+  video_aspect: ["Video Aspect", "Пропорции кадра"],
+  video_sound: ["Video Sound", "Звук видео"],
+  video_camera: ["Video Camera", "Движение камеры"],
 };
 
 function formatFieldLabel(w: WidgetSpec): string {
@@ -142,7 +155,8 @@ function formatFieldLabel(w: WidgetSpec): string {
   if (w.name === "detail_level") return "🔍 " + t("scn_detail_level", "Detail level");
   if (w.label) return w.label;
   const emoji = FIELD_EMOJIS[w.name] || "";
-  const base = SHORT_FIELD_NAMES[w.name] ?? w.name
+  const known = fieldNames[w.name];
+  const base = known ? tr(...known) : w.name
     .replace(/_/g, " ")
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
   return emoji ? `${emoji} ${base}` : base;
@@ -310,6 +324,68 @@ function stripLeadingEmoji(value: string): string {
   return value.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}️\s]+/gu, "").trim();
 }
 
+const scannerOptionRu = new Map(Object.entries({
+  None: "Нет",
+  "Raw Realism": "Чистый реализм",
+  Portrait: "Портрет",
+  Products: "Предметная съёмка",
+  "Nature & Landscape": "Природа и пейзаж",
+  "Art & Illustration": "Искусство и иллюстрация",
+  Fashion: "Мода",
+  Animals: "Животные",
+  Architecture: "Архитектура",
+  Interior: "Интерьер",
+  City: "Город",
+  Transport: "Транспорт",
+  Food: "Еда",
+  Games: "Игры",
+  "Hardcore 18+": "Откровенный 18+",
+  "Perfect Imperfections": "Естественные несовершенства",
+  Composition: "Композиция",
+  "Lighting & Color": "Свет и цвет",
+  "Ultra Detail": "Сверхдетализация",
+  Cinematic: "Кинематографично",
+  "Emotion & Motion": "Эмоции и движение",
+  "Auto/None": "Авто / нет",
+  Auto: "Авто",
+  Video: "Видео",
+  "Prose (DiT)": "Проза (DiT)",
+  "Timeline (H3)": "Таймлайн (H3)",
+  text: "Текст",
+  tags: "Теги",
+  json: "JSON",
+  tiny: "Минимум",
+  short: "Кратко",
+  normal: "Обычно",
+  detailed: "Подробно",
+  ultra: "Максимум",
+  en: "Английский",
+  ru: "Русский",
+  Hybrid: "Гибридный",
+  "Two-Stage": "Двухэтапный",
+  Off: "Выкл.",
+  Layered: "Многослойный",
+  "Locked-off": "Неподвижная камера",
+  "Dolly in": "Наезд",
+  "Dolly out": "Отъезд",
+  Orbit: "Облёт",
+  Pan: "Панорама",
+  "Handheld follow": "Слежение с рук",
+  "Crane up": "Подъём камеры",
+  "FPV push": "Пролёт FPV",
+  "Rack focus": "Перевод фокуса",
+}));
+
+function optionLabel(value: string): string {
+  const name = stripLeadingEmoji(value);
+  const ru = scannerOptionRu.get(name);
+  return ru ? tr(value, value.replace(name, ru)) : value;
+}
+
+function optionLabels(values?: string[] | null): Record<string, string> {
+  return Object.fromEntries((values ?? []).map(value => [value, optionLabel(value)]));
+}
+
 /**
  * What a collapsed section is currently set to, e.g. `None · None · Auto/None`.
  * Only rendered while collapsed — open, the fields say it themselves.
@@ -324,7 +400,7 @@ function sectionSummary(section: string): string {
       if (spec && !isWidgetVisible(spec)) return "";
       if (name === "creative_freedom") return creativeFreedom.value === "Auto" ? "" : creativeLabels.value[creativeFreedom.value];
       const fallback = spec?.default != null ? String(spec.default) : "";
-      return stripLeadingEmoji(String(getValue(name, fallback)));
+      return stripLeadingEmoji(optionLabel(String(getValue(name, fallback))));
     })
     .filter((part) => part)
     .join(" · ");
@@ -459,7 +535,7 @@ const seedValue = computed({
     if (w) w.value = value;
   },
 });
-const seedDisplay = computed(() => (seedMode.value === "fixed" ? `${seedValue.value}` : "random"));
+const seedDisplay = computed(() => (seedMode.value === "fixed" ? `${seedValue.value}` : panelLocale.lang === "ru" ? "Случайно" : "random"));
 
 // Point core's seed control at the mode the panel wants: "fixed" pins the
 // widget so re-queuing a fixed seed doesn't drift and the LLM-call cache
@@ -572,6 +648,7 @@ function newFixedSeed() {
               @update:model-value="(v: number) => setValue(w.name, v)" />
             <FilSelect v-else-if="w.name === 'video_camera'"
               :options="w.values || []" :model-value="String(getValue(w.name, 'Auto'))" inline-label
+              :option-labels="optionLabels(w.values)"
               :label="formatFieldLabel(w)" @update:model-value="(v: string) => setValue(w.name, v)" />
             <!-- Three chip grids share the Agent block and two more sit under
                  Output; without a label each, a stack of grids reads as one
@@ -586,6 +663,7 @@ function newFixedSeed() {
                 @update:model-value="(v: string) => setValue(w.name, v)" />
               <FilChipGrid v-else
                 :options="w.values || []" :model-value="String(getValue(w.name, ''))"
+                :option-labels="optionLabels(w.values)"
                 :columns="w.columns ?? 3" @update:model-value="(v: string) => setValue(w.name, v)" />
             </template>
             <FilChipList v-else-if="w.kind === 'chip_list'"
@@ -593,12 +671,14 @@ function newFixedSeed() {
               :searchable="w.searchable ?? true" @update:model-value="(v: string | null) => setValue(w.name, v)" />
             <FilSegmented v-else-if="w.kind === 'segmented'"
               :options="w.options || []" :model-value="String(getValue(w.name, ''))"
+              :option-labels="optionLabels(w.options)"
               :label="formatFieldLabel(w)" @update:model-value="(v: string) => setValue(w.name, v)" />
             <!-- Anything left (the `language` combo) draws as chips too. -->
             <template v-else>
               <div class="fil-w-sublabel">{{ formatFieldLabel(w) }}</div>
               <FilChipGrid
                 :options="w.values || []" :model-value="String(getValue(w.name, ''))"
+                :option-labels="optionLabels(w.values)"
                 :columns="w.columns ?? 3" @update:model-value="(v: string) => setValue(w.name, v)" />
             </template>
           </div>

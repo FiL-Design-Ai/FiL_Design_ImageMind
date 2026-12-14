@@ -6,7 +6,7 @@ const samplerWidgetValues = {
     seed: 42, steps: 4, cfg: 1.5, denoise: 0.5, eta: 0.5, sampler_name: "euler_ancestral",
     scheduler: "simple", bongmath: false, preview_method: "none", vae_decode: "false",
   },
-  FiLTwoStageSampler: {
+  FiLTwoStageSamplerV2: {
     seed: 42, handoff_percent: 50, stage1_steps: 4, stage1_cfg: 1.5, stage1_sampler_name: "euler",
     stage1_scheduler: "simple", stage2_steps: 4, stage2_cfg: 1.5, stage2_sampler_name: "euler",
     stage2_scheduler: "simple", final_width: 256, final_height: 192, upscale_method: "bilinear",
@@ -34,7 +34,7 @@ for (const [kind, values] of Object.entries(samplerWidgetValues)) {
           return node;
         };
         const target = make(kind, [120, 80]);
-        if (kind === "FiLTwoStageSampler") {
+        if (kind === "FiLTwoStageSamplerV2") {
           const mode = target.widgets.find(widget => widget.name === "settings_mode");
           if (mode) mode.value = "auto";
         }
@@ -55,9 +55,9 @@ for (const [kind, values] of Object.entries(samplerWidgetValues)) {
       }, { kind, values });
       expect(inputs).toMatchObject(values);
       expect(inputs).not.toHaveProperty("control_after_generate");
-      if (kind === "FiLTwoStageSampler") {
-        const panel = page.locator(".fil-two-stage-root");
-        await expect(panel.locator("select:disabled")).toHaveCount(9);
+      if (kind === "FiLTwoStageSamplerV2") {
+        const panel = page.locator("[data-fil-stage-panel]");
+        await expect(panel.locator("select:disabled")).toHaveCount(7);
         await expect(panel.locator('[role="switch"]:disabled')).toHaveCount(1);
       }
     } finally {
@@ -95,7 +95,7 @@ test("Two-Stage Sampler preserves its linked controls, auto profile, and exact s
         return node;
       };
       const source = make("FiLSeed", [-360, 40]);
-      const sampler = make("FiLTwoStageSampler", [40, 40]);
+      const sampler = make("FiLTwoStageSamplerV2", [40, 40]);
       const outputSlot = 0; // ComfyUI renders the Seed output as the display name "SEED".
       const inputSlot = sampler.inputs.findIndex((input) => input.name === "stage1_steps");
       if (!source.outputs[outputSlot] || inputSlot < 0) {
@@ -105,21 +105,21 @@ test("Two-Stage Sampler preserves its linked controls, auto profile, and exact s
       return { sourceId: source.id, samplerId: sampler.id, outputSlot };
     });
 
-    const panel = page.locator(".fil-two-stage-root");
-    const seed = panel.getByRole("textbox", { name: "🌱 Seed" });
+    const panel = page.locator("[data-fil-stage-panel]");
+    const seed = panel.getByRole("textbox", { name: "Seed" });
     await expect(seed).toBeVisible();
     await seed.fill("18446744073709551615");
     await seed.press("Enter");
     await expect(seed).toHaveValue("9007199254740991");
-    await panel.getByRole("combobox", { name: "🔁 After generate" }).selectOption("fixed");
-
-    const settings = panel.getByRole("combobox", { name: "⚙️ Settings" });
-    await settings.selectOption("auto");
-    const profile = panel.getByRole("combobox", { name: "✨ Quality profile" });
+    const cycle = panel.locator("[data-seed-mode]");
+    for (let i = 0; i < 4 && await cycle.getAttribute("title") !== "fixed"; i++) await cycle.click();
+    await expect(cycle).toHaveAttribute("title", "fixed");
+    await panel.locator('[data-mode="auto"]').click();
+    const profile = panel.locator('[data-field="auto_profile"]');
     await expect(profile).toBeVisible();
     await profile.selectOption("balanced");
 
-    const stage1Steps = panel.getByRole("textbox", { name: "🪜 Steps" }).first();
+    const stage1Steps = panel.locator('[data-field="stage1_steps"]');
     await expect(stage1Steps).toBeDisabled();
 
     const savedGraph = await page.evaluate(() => window.app.graph.serialize?.());

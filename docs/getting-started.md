@@ -1,5 +1,9 @@
 # Getting started
 
+## Updating to 1.2.0
+
+Back up existing workflows and move the old installation outside `custom_nodes` before extracting the new pack. Classic and Nodes 2.0 share one FiL interface. In a copy of each affected graph, replace the exact JSON value `"FiLTwoStageSampler"` with `"FiLTwoStageSamplerV2"`. Check model links, seed, stage settings and outputs after reloading. The new ID uses the same sampling algorithm and port order.
+
 ## Provider setup
 
 1. Restart ComfyUI after installing or updating FiL_Design_ImageMind.

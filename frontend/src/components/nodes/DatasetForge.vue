@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputConnected } from "@/nodes2/graphAccess";
 import { computed, onMounted, ref, toRaw, watch } from "vue";
 import { FilButton, FilComboBox, FilNumberInput, FilSection, FilSegmented, FilSelect, FilTextArea, FilTextInput, FilToggle } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
@@ -73,9 +74,9 @@ const style = computed<string>({
 const imageConnected = ref(false);
 const configConnected = ref(false);
 function syncInputs() {
-  const inputs = state.node?.inputs ?? [];
-  imageConnected.value = inputs.some(input => input.name === "image" && input.link != null);
-  configConnected.value = inputs.some(input => input.name === "config" && input.link != null);
+  const node = toRaw(state.node);
+  imageConnected.value = inputConnected(node, "image");
+  configConnected.value = inputConnected(node, "config");
 }
 watch(() => state.ui.linkVersion, syncInputs);
 onMounted(syncInputs);
@@ -186,11 +187,11 @@ async function queue(action: "check" | "save") {
           :label="t('dsf_language', 'Language')" :title="t('ds_caption_lang', '')" />
         <FilNumberInput v-model="captionMaxWords" :min="4" :max="400" :step="5" inline-label
           :label="t('dsf_max_words', 'Max words')" :title="t('ds_caption_words', '')" />
-        <FilTextArea :ref="(el: unknown) => setFieldEl('dont_caption', el)" :disabled="isLinked('dont_caption')" v-model="dontCaption"
+        <FilTextArea data-fil-dataset-field="dont_caption" :ref="(el: unknown) => setFieldEl('dont_caption', el)" :disabled="isLinked('dont_caption')" v-model="dontCaption"
           :label="t('dsp_label_dont_caption', 'Never mention')" :title="linkedTip('dont_caption', t('ds_dont_caption', ''))" />
-        <FilTextArea :ref="(el: unknown) => setFieldEl('caption_instruction', el)" :disabled="isLinked('caption_instruction')" v-model="captionInstruction"
+        <FilTextArea data-fil-dataset-field="caption_instruction" :ref="(el: unknown) => setFieldEl('caption_instruction', el)" :disabled="isLinked('caption_instruction')" v-model="captionInstruction"
           :label="t('dsp_label_caption_instruction', 'Extra instruction')" :title="linkedTip('caption_instruction', t('ds_caption_instruction', ''))" />
-        <FilNumberInput :ref="(el: unknown) => setFieldEl('seed', el)" :disabled="isLinked('seed')" v-model="seed"
+        <FilNumberInput data-fil-dataset-field="seed" :ref="(el: unknown) => setFieldEl('seed', el)" :disabled="isLinked('seed')" v-model="seed"
           :min="-1" :max="999999999999" :step="1" inline-label
           :label="t('dsp_label_seed', 'Caption seed')" :title="linkedTip('seed', t('ds_seed', ''))" />
       </template>
@@ -201,13 +202,13 @@ async function queue(action: "check" | "save") {
       <template v-if="!formatCollapsed">
         <FilSegmented v-model="writeMode" :options="['append', 'overwrite']" :label="t('dsf_write_mode', 'Save mode')"
           :option-labels="{ append: t('dsf_append', 'Append'), overwrite: t('dsf_overwrite', 'Overwrite') }" :title="t('ds_write_mode', '')" />
-        <FilTextInput :ref="(el: unknown) => setFieldEl('trigger_word', el)" :disabled="isLinked('trigger_word')" v-model="triggerWord"
+        <FilTextInput data-fil-dataset-field="trigger_word" :ref="(el: unknown) => setFieldEl('trigger_word', el)" :disabled="isLinked('trigger_word')" v-model="triggerWord"
           :label="t('dsf_trigger_word', 'Trigger word')" :title="linkedTip('trigger_word', t('ds_trigger', ''))" />
-        <FilTextInput :ref="(el: unknown) => setFieldEl('class_token', el)" :disabled="isLinked('class_token')" v-model="classToken"
+        <FilTextInput data-fil-dataset-field="class_token" :ref="(el: unknown) => setFieldEl('class_token', el)" :disabled="isLinked('class_token')" v-model="classToken"
           :label="t('dsf_class', 'Class')" :title="linkedTip('class_token', t('ds_class', ''))" />
         <FilSegmented v-model="layout" :options="['kohya', 'flat']" :option-labels="{ kohya: 'Kohya', flat: 'Flat' }"
           :label="t('dsf_layout', 'Layout')" :title="t('ds_layout', '')" />
-        <FilNumberInput v-if="layout === 'kohya'" :ref="(el: unknown) => setFieldEl('repeats', el)" :disabled="isLinked('repeats')" v-model="repeats"
+        <FilNumberInput v-if="layout === 'kohya'" data-fil-dataset-field="repeats" :ref="(el: unknown) => setFieldEl('repeats', el)" :disabled="isLinked('repeats')" v-model="repeats"
           :min="1" :max="1000" :step="1" inline-label :label="t('dsp_label_repeats', 'Repeats')" :title="linkedTip('repeats', t('ds_repeats', ''))" />
         <FilSegmented v-model="cropMode" :options="['center', 'entropy']"
           :option-labels="{ center: t('dsf_center', 'Center'), entropy: t('dsf_detail', 'Detail') }"

@@ -2246,6 +2246,82 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "section": "advanced",
         "visible_when": null,
         "visible_when_value": null
+      },
+      {
+        "name": "add_noise",
+        "kind": "boolean",
+        "label": "Add noise",
+        "default": true,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": "advanced",
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "start_at_step",
+        "kind": "number",
+        "label": "Start step",
+        "default": 0,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": 0,
+        "max": 10000,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": "advanced",
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "end_at_step",
+        "kind": "number",
+        "label": "End step",
+        "default": -1,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": -1,
+        "max": 10000,
+        "step": 1,
+        "units": null,
+        "options": null,
+        "section": "advanced",
+        "visible_when": null,
+        "visible_when_value": null
+      },
+      {
+        "name": "keep_leftover_noise",
+        "kind": "boolean",
+        "label": "Keep leftover noise",
+        "default": true,
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": "advanced",
+        "visible_when": null,
+        "visible_when_value": null
       }
     ],
     "hidden": []
@@ -2286,9 +2362,9 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   ],
   "family": "sampling"
 },
-  "FiLTwoStageSampler": {
-  "id": "FiLTwoStageSampler",
-  "title": "🎲 Two-Stage Sampler",
+  "FiLTwoStageSamplerV2": {
+  "id": "FiLTwoStageSamplerV2",
+  "title": "🎲 Two Stage Sampler V2",
   "category": "🎨 FiL Design/⚡ Sampling",
   "description": "Sigma-locked base/refine image sampler.",
   "inputs": {
@@ -2667,6 +2743,49 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
   "min_size": null,
   "family": "sampling"
 },
+  "FiLSaveImage": {
+  "id": "FiLSaveImage",
+  "title": "💾 FiL Save Image",
+  "category": "🎨 FiL Design/🖼️ Image & Latent",
+  "description": "Save and preview image batches with file templates, formats, and collision policies.",
+  "inputs": {
+    "required": [
+      {
+        "name": "settings",
+        "kind": "string",
+        "label": "Save settings",
+        "default": "{}",
+        "tooltip": null,
+        "values": null,
+        "columns": null,
+        "searchable": null,
+        "multiline": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "units": null,
+        "options": null,
+        "section": null,
+        "visible_when": null,
+        "visible_when_value": null
+      }
+    ],
+    "optional": [],
+    "hidden": []
+  },
+  "outputs": [
+    {
+      "name": "images",
+      "type": "IMAGE"
+    },
+    {
+      "name": "file_path",
+      "type": "STRING"
+    }
+  ],
+  "min_size": null,
+  "family": "image"
+},
   "FiLHighResFix": {
   "id": "FiLHighResFix",
   "title": "🔬 HighRes Fix",
@@ -2678,7 +2797,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "name": "upscale_type",
         "kind": "segmented",
         "label": "Upscale type",
-        "default": "latent",
+        "default": "auto",
         "tooltip": null,
         "values": null,
         "columns": null,
@@ -2689,6 +2808,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "step": null,
         "units": null,
         "options": [
+          "auto",
           "latent",
           "pixel",
           "both"
@@ -2741,7 +2861,10 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "options": null,
         "section": null,
         "visible_when": "upscale_type",
-        "visible_when_value": "latent"
+        "visible_when_value": [
+          "auto",
+          "latent"
+        ]
       },
       {
         "name": "pixel_upscaler",
@@ -2763,6 +2886,7 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "section": null,
         "visible_when": "upscale_type",
         "visible_when_value": [
+          "auto",
           "pixel",
           "both"
         ]
@@ -7614,6 +7738,8 @@ export const NODE_CONTRACTS: Record<string, NodeContract> = {
         "tooltip": null,
         "values": [
           "minimax_h3_image",
+          "ideogram_4_6_dev",
+          "moss_image",
           "krea_2_turbo",
           "krea_2_raw",
           "z_image",

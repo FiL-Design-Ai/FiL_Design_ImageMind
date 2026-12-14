@@ -1,3 +1,4 @@
+import { graphLink, inputConnected, inputLinkId, outputLinkIds } from "@/nodes2/graphAccess";
 import { defineAsyncComponent, toRaw } from "vue";
 import type { ComfyApp, ComfyNodeData, LGraphLike, LGraphLink, LGraphNode, LGraphNodeType, LGraphSlot } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
@@ -57,16 +58,16 @@ export function resolveShowAnyType(node: LGraphNode): ResolvedShowAnyType {
   if (!inputSlot) return { type: "*" };
 
   const graph = node.graph;
-  const linkId = inputSlot.link;
+  const linkId = inputLinkId(node, inputSlot);
 
-  if (linkId != null && graph?.links) {
-    let currLinkId: number | null = linkId;
-    const visitedLinks = new Set<number>();
+  if (linkId != null && graph) {
+    let currLinkId: number | string | null = linkId;
+    const visitedLinks = new Set<number | string>();
     const visitedNodes = new Set<number | string>();
 
     while (currLinkId != null && !visitedLinks.has(currLinkId)) {
       visitedLinks.add(currLinkId);
-      const link: LGraphLink | undefined = graph.links[currLinkId];
+      const link: LGraphLink | undefined = graphLink(graph, currLinkId);
       if (!link) break;
 
       const originNode: LGraphNode | null | undefined =
@@ -98,9 +99,9 @@ export function resolveShowAnyType(node: LGraphNode): ResolvedShowAnyType {
           };
         }
 
-        const upstreamSlot: LGraphSlot | undefined = originNode.inputs?.[0];
-        if (upstreamSlot?.link != null) {
-          currLinkId = upstreamSlot.link;
+        const upstreamId = inputLinkId(originNode, 0);
+        if (upstreamId != null) {
+          currLinkId = upstreamId;
           continue;
         }
       }
@@ -120,7 +121,7 @@ export function resolveShowAnyType(node: LGraphNode): ResolvedShowAnyType {
 
   // Fallback 2: text slot wired
   const textSlot = node.inputs?.find((i) => i.name === "text");
-  if (textSlot?.link != null) {
+  if (inputConnected(node, textSlot)) {
     return {
       type: "STRING",
       color: getKnownSlotColor("STRING"),
@@ -174,9 +175,9 @@ export function updateDynamicShowAnySocket(node: LGraphNode): void {
   }
 
   // Notify downstream ShowAny nodes if connected
-  if (outputSlot.links && node.graph?.links) {
-    for (const outLinkId of outputSlot.links) {
-      const outLink = node.graph.links[outLinkId];
+  if (node.graph) {
+    for (const outLinkId of outputLinkIds(node, outputSlot)) {
+      const outLink = graphLink(node.graph, outLinkId);
       if (outLink?.target_id != null) {
         const targetNode = node.graph.getNodeById?.(outLink.target_id) as
           | (LGraphNode & { _filShowAnyState?: unknown })
@@ -220,18 +221,21 @@ type OutputMessage = {
   prompt_id?: string;
   node?: string;
   display_node?: string;
-  output?: { data_type?: unknown };
+  output?: { data_type?: unknown; fil_results?: unknown; fil_pause?: unknown };
 };
 
-const promptOwners = new WeakMap<object, Map<string, ShowAnyNode>>();
+type OutputOwner = { node: LGraphNode; kind: "FiLShowAny" | "FiLSaveImage" | "FiLPause" };
+
+const promptOwners = new WeakMap<object, Map<string, OutputOwner>>();
 
 export function rememberShowAnyPrompt(prompt: unknown, graph: LGraphLike | null): void {
   if (!graph || !prompt || typeof prompt !== "object") return;
   const output = (prompt as { output?: Record<string, { class_type?: string }> }).output;
   if (!output) return;
-  const owners = new Map<string, ShowAnyNode>();
+  const owners = new Map<string, OutputOwner>();
   for (const [executionId, entry] of Object.entries(output)) {
-    if (entry?.class_type !== "FiLShowAny") continue;
+    const kind = entry?.class_type;
+    if (kind !== "FiLShowAny" && kind !== "FiLSaveImage" && kind !== "FiLPause") continue;
     const path = executionId.split(":");
     const leaf = path.pop();
     if (!leaf) continue;
@@ -241,7 +245,7 @@ export function rememberShowAnyPrompt(prompt: unknown, graph: LGraphLike | null)
       owner = parent?.subgraph;
     }
     const node = toRaw(owner?.getNodeById?.(leaf));
-    if (node) owners.set(executionId, node);
+    if (node) owners.set(executionId, { node, kind });
   }
   if (owners.size) promptOwners.set(prompt, owners);
 }
@@ -254,13 +258,13 @@ export function installShowAnyEarlyResults(app: ComfyApp): void {
   if (!api?.addEventListener || !nativeQueue) return;
 
   // Fast jobs can emit results before the host has the queue acknowledgement.
-  // Hold them only while a Show Any submission is awaiting its prompt ID.
+  // Hold them only while a submission with a FiL output panel is awaiting its prompt ID.
   let awaiting = 0;
   const early = new Map<string, OutputMessage[]>();
   api.addEventListener("executed", (event) => {
     if (!awaiting) return;
     const message = (event as CustomEvent<OutputMessage>).detail;
-    if (!message?.prompt_id || !message.output?.data_type) return;
+    if (!message?.prompt_id || (!message.output?.data_type && !Array.isArray(message.output?.fil_results) && !Array.isArray(message.output?.fil_pause))) return;
     const messages = early.get(message.prompt_id) ?? [];
     messages.push(message);
     early.set(message.prompt_id, messages);
@@ -275,9 +279,13 @@ export function installShowAnyEarlyResults(app: ComfyApp): void {
       const result = await nativeQueue.apply(this, args);
       if (result?.prompt_id) {
         for (const message of early.get(result.prompt_id) ?? []) {
-          const node = owners.get(String(message.display_node ?? message.node));
-          if (node?.id != null && toRaw(node.graph?.getNodeById?.(node.id)) === node) {
-            updateShowAnyOutput(node, message.output);
+          const owner = owners.get(String(message.display_node ?? message.node));
+          const node = owner?.node;
+          if (!node || node.id == null || toRaw(node.graph?.getNodeById?.(node.id)) !== node) continue;
+          if (owner.kind === "FiLShowAny") updateShowAnyOutput(node, message.output);
+          if ((owner.kind === "FiLSaveImage" && Array.isArray(message.output?.fil_results))
+            || (owner.kind === "FiLPause" && Array.isArray(message.output?.fil_pause))) {
+            (node as LGraphNode & { onExecuted?(payload: unknown): unknown }).onExecuted?.(message.output);
           }
         }
         early.delete(result.prompt_id);
@@ -385,11 +393,8 @@ export const showAnyNode: NodeModule = {
     const originalFindInputByType = slotConnectProto.findInputByType;
     slotConnectProto.findInputByType = function (this: LGraphNode, type: unknown) {
       const sourceSlot = this.inputs?.find((i) => i.name === "source");
-      if (
-        sourceSlot &&
-        (sourceSlot.link == null ||
-          !!(this.graph as { getLink?: (id: number) => { _dragging?: boolean } })?.getLink?.(sourceSlot.link)?._dragging)
-      ) {
+      const id = inputLinkId(this, sourceSlot);
+      if (sourceSlot && (id == null || (graphLink(this.graph, id) as { _dragging?: boolean } | undefined)?._dragging)) {
         const index = this.inputs!.indexOf(sourceSlot);
         return { index, slot: sourceSlot };
       }
@@ -401,7 +406,7 @@ export const showAnyNode: NodeModule = {
       const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
       if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1) {
         const slot = this.inputs![sourceSlotIdx];
-        if (!free_slot || slot.link == null) {
+        if (!free_slot || !inputConnected(this, slot)) {
           return sourceSlotIdx;
         }
       }
@@ -415,7 +420,7 @@ export const showAnyNode: NodeModule = {
         if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1) {
           const slot = this.inputs![sourceSlotIdx];
           const freeSlot = rest[1] as boolean | undefined;
-          if (!freeSlot || slot.link == null) {
+          if (!freeSlot || !inputConnected(this, slot)) {
             return sourceSlotIdx;
           }
         }
@@ -435,7 +440,7 @@ export const showAnyNode: NodeModule = {
         const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
         if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1) {
           const slot = this.inputs![sourceSlotIdx];
-          if (slot.link == null) {
+          if (!inputConnected(this, slot)) {
             return sourceSlotIdx;
           }
         }
@@ -454,7 +459,7 @@ export const showAnyNode: NodeModule = {
       opts?: unknown
     ) {
       const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
-      if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1 && this.inputs![sourceSlotIdx].link == null) {
+      if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1 && !inputConnected(this, sourceSlotIdx)) {
         return (this as unknown as { connect: (targetSlot: number, src: LGraphNode, srcSlot: number) => unknown }).connect(
           sourceSlotIdx,
           source_node,

@@ -1,3 +1,4 @@
+import { inputConnected } from "@/nodes2/graphAccess";
 import { wirelessEnabled, wirelessWidgetFeedsEnabled } from "@/stores/settings/wirelessSettings";
 import { livePlan } from "./livePlan";
 import { graphsInTree } from "./graphTree";
@@ -33,6 +34,11 @@ interface LockableWidget {
   element?: HTMLElement;
 }
 
+type SyncedNode = WirelessNode & {
+  _filWirelessDrivenInputs?: Set<string>;
+  _filSyncWidgetSockets?: () => void;
+};
+
 /**
  * After a release, `computedDisabled` is what ComfyUI would compute from the
  * physical link alone. ComfyUI refreshes it only on link changes, so a stale
@@ -53,8 +59,21 @@ export function createWirelessWidgetSync(): (graph: WirelessGraph | null | undef
   type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement;
   const controls = new Map<Control, { disabled: boolean; node: WirelessNode; input: string }>();
   const drivenSignatures = new WeakMap<WirelessNode, string>();
+  const markedNodes = new Set<SyncedNode>();
+  function updateDrivenInputs(node: SyncedNode, names: Set<string>): void {
+    node._filWirelessDrivenInputs = names;
+    if (names.size) markedNodes.add(node);
+    else markedNodes.delete(node);
+    // Panel refs can outlive a workflow switch. Notify them only when their
+    // wireless inputs change, including when a graph stops being active.
+    const signature = [...names].sort().join(",");
+    if (drivenSignatures.get(node) === signature) return;
+    drivenSignatures.set(node, signature);
+    node._filSyncWidgetSockets?.();
+  }
   return (graph) => {
     const wanted = new Map<LockableWidget, { node: WirelessNode; input: string }>();
+    const inactiveNodes = new Set(markedNodes);
     for (const entry of graph ? graphsInTree(graph) : []) {
       const driven = wirelessDrivenInputs(entry);
       for (const node of allNodes(entry)) {
@@ -62,14 +81,8 @@ export function createWirelessWidgetSync(): (graph: WirelessGraph | null | undef
         if (drivenNames.has("seed") || drivenNames.has("noise_seed")) {
           drivenNames.add("control_after_generate");
         }
-        (node as WirelessNode & { _filWirelessDrivenInputs?: Set<string> })._filWirelessDrivenInputs = drivenNames;
-        // A panel re-reads its link state on DOM changes and linkVersion only, so a
-        // feed or setting change has to reach it here.
-        const signature = [...drivenNames].sort().join(",");
-        if (drivenSignatures.get(node) !== signature) {
-          drivenSignatures.set(node, signature);
-          (node as WirelessNode & { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets?.();
-        }
+        inactiveNodes.delete(node);
+        updateDrivenInputs(node, drivenNames);
         for (const input of driven.get(node) ?? []) {
           const widget = node.widgets?.find((w) => w.name === input) as LockableWidget | undefined;
           if (!widget) continue;
@@ -82,9 +95,10 @@ export function createWirelessWidgetSync(): (graph: WirelessGraph | null | undef
         }
       }
     }
+    for (const node of inactiveNodes) updateDrivenInputs(node, new Set());
     for (const [widget, saved] of locks) {
       if (wanted.has(widget)) continue;
-      const physicallyLinked = Boolean(saved.node.inputs?.some((s) => s.name === saved.input && s.link != null));
+      const physicallyLinked = Boolean(inputConnected(saved.node, saved.node.inputs?.findIndex((s) => s.name === saved.input) ?? -1));
       widget.disabled = physicallyLinked ? true : saved.disabled;
       if (saved.input === "seed" || saved.input === "noise_seed") releaseComputed(saved.node, widget, saved.input, physicallyLinked);
       locks.delete(widget);
@@ -111,7 +125,7 @@ export function createWirelessWidgetSync(): (graph: WirelessGraph | null | undef
     }
     for (const [control, saved] of controls) {
       if (wantedControls.has(control)) continue;
-      const physicallyLinked = saved.node.inputs?.some((s) => s.name === saved.input && s.link != null);
+      const physicallyLinked = inputConnected(saved.node, saved.node.inputs?.findIndex((s) => s.name === saved.input) ?? -1);
       control.disabled = physicallyLinked ? true : saved.disabled;
       controls.delete(control);
     }

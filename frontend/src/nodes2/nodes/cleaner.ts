@@ -1,4 +1,4 @@
-import { defineAsyncComponent } from "vue";
+import { defineAsyncComponent, reactive } from "vue";
 import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
@@ -58,7 +58,7 @@ export const cleanerNode: NodeModule = {
         ui: {},
       };
       Object.defineProperty(state, "node", { value: node, enumerable: false, configurable: true });
-      node._filCleanerState = state;
+      node._filCleanerState = reactive(state);
       addFilDomWidget(node, "fil_cleaner_view", CleanerVue, { state, height: 90 });
       return result;
     };

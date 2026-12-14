@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T extends string">
+import { useOptionText } from "@/composables/usePanelText";
 /**
  * Native select with FiL_Design_ImageMind styling. Equivalent of the legacy
  * `createSelectInput()` factory. Used for finite enumerations where a chip
@@ -8,6 +9,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import FilIcon from "./FilIcon.vue";
 import type { IconName } from "@/composables/icons";
 
+const panelOption = useOptionText();
 const props = defineProps<{
   options: T[];
   label?: string;
@@ -42,8 +44,8 @@ function splitHint(opt: string): { main: string; hint: string | null } {
 
 function optionText(opt: string): string {
   const labelled = props.optionLabels?.[opt];
-  if (labelled) return labelled;
-  return props.hintFromParens ? splitHint(opt).main : opt;
+  if (labelled) return panelOption(labelled);
+  return panelOption(props.hintFromParens ? splitHint(opt).main : opt);
 }
 
 function optionHint(opt: string): string | undefined {

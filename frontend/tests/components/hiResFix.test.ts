@@ -35,10 +35,12 @@ describe("HiResFix.vue upscale type", () => {
     setActivePinia(createPinia());
   });
 
-  it("shows the latent upscaler by default and hides the pixel one", () => {
+  it("defaults to auto and shows settings for both model paths", () => {
     const wrapper = mount(HiResFixVue, { props: { state: makeState() as never } });
+    expect(segmentedOption(wrapper, "Upscale type", "auto").attributes("aria-pressed")).toBe("true");
     expect(wrapper.text()).toContain("Latent upscaler");
-    expect(wrapper.text()).not.toContain("Pixel upscaler");
+    expect(wrapper.text()).toContain("Pixel upscaler");
+    expect(wrapper.get(".fil-hrf-auto-note").text()).toContain("Ideogram 4.6");
   });
 
   it("preserves zero fields and restored denoise when the saved mode changes", async () => {
@@ -79,7 +81,7 @@ describe("HiResFix.vue upscale type", () => {
 
   it("hides re-sample controls in 'pixel' mode and shows pure upscale note", async () => {
     const wrapper = mount(HiResFixVue, { props: { state: makeState() as never } });
-    // Default 'latent' shows denoise, hires steps, seed source
+    // Auto shows the resampling controls used by other models.
     expect(wrapper.text()).toContain("Denoise");
     expect(wrapper.text()).toContain("Hires steps");
     expect(wrapper.text()).toContain("Seed source");

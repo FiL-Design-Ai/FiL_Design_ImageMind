@@ -78,17 +78,42 @@ def test_review_must_preserve_landmark_text_before_releasing_prompt(monkeypatch,
 
     monkeypatch.setattr(node, "_model_client", SimpleNamespace(generate=generate))
     image = torch.zeros((1, 10, 20, 3))
+    prompt, raw_review = node.FiLPhotoReconstruction.execute(image, _GEMINI).result
+    review = json.loads(raw_review)
+    assert review["landmark_repair"] is True
     if repair_succeeds:
-        prompt, raw_review = node.FiLPhotoReconstruction.execute(image, _GEMINI).result
         assert prompt == _FINAL
-        assert json.loads(raw_review)["landmark_repair"] is True
+        assert not review.get("restored_details")
     else:
-        with pytest.raises(RuntimeError, match="omitted details: light"):
-            node.FiLPhotoReconstruction.execute(image, _GEMINI)
+        assert review["restored_details"] == ["light"]
+        assert prompt.endswith("A warm stripe rises from the latch to the top hinge.")
 
     assert len(requests) == 4
     assert "Fix these required details: light" in requests[-1]["user_prompt"]
     assert requests[1]["images"] == requests[-1]["images"]
+
+
+@pytest.mark.parametrize("band", [None, "", "[[LIGHT_BAND_DIRECTION]]. [[LIGHT_BAND_DIRECTION]]"])
+def test_missing_view_and_light_after_retry_are_restored_from_the_same_reference(monkeypatch, band):
+    landmarks = _LANDMARKS.copy()
+    light = _LANDMARKS["preserve"]["light"]
+    if band is not None:
+        landmarks["hard_light_band"] = dict(left_point="the latch", right_point="the hinge", left_y=55, right_y=30)
+        light = "The light band rises from the latch on the left to the hinge on the right."
+    draft = "A live-action photograph of a blue door."
+    incomplete = draft + " A hairline groove turns down beside the handle. " + (band or "")
+    response = {"prompt": incomplete, "corrections": ["Kept the blue finish."]}
+    answers = iter([{"prompt": draft}, landmarks, response, response])
+    monkeypatch.setattr(node, "_model_client", SimpleNamespace(generate=lambda **kw: json.dumps(next(answers))))
+    prompt, raw = node.FiLPhotoReconstruction.execute(torch.zeros((1, 10, 20, 3)), _GEMINI).result
+    review = json.loads(raw)
+    assert prompt.startswith(draft)
+    for phrase in (_LANDMARKS["preserve"]["view"], _LANDMARKS["preserve"]["surface"], light):
+        assert prompt.casefold().count(phrase.casefold()) == 1
+    assert "[[" not in prompt and ".." not in prompt
+    assert review["restored_details"] == ["view", "light"]
+    assert review["corrections"] == response["corrections"]
+    assert review["prompt_sha256"] == sha256(prompt.encode()).hexdigest()
 
 
 @pytest.mark.parametrize(("left_y", "right_y", "direction"), [(55, 30, "rises"), (30, 55, "falls")])

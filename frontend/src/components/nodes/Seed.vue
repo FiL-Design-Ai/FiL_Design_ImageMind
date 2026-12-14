@@ -61,14 +61,13 @@ watch(
 );
 
 function setRandom() {
+  seed.value = Math.max(1, randomSeed(seedWidget()));
   mode.value = "random";
 }
 
 function useLast() {
-  // After a random queue the last value core drew lives on the native seed
-  // widget; fall back to lastRunSeed for older saved state.
   const w = seedWidget();
-  const last = w && Number.isFinite(Number(w.value)) ? Number(w.value) : props.state.lastRunSeed;
+  const last = props.state.lastRunSeed ?? (w ? Number(w.value) : null);
   if (last == null || !Number.isFinite(last)) {
     toast.warning(t("sd_no_last_seed", "No last-run seed recorded yet"));
     return;
@@ -198,4 +197,5 @@ const displayFontPx = computed(() => {
 .fil-seed-display[readonly] { color: var(--fil-muted); font-style: italic; }
 .fil-seed-actions { display: flex; gap: 4px; flex-shrink: 0; }
 .fil-seed-actions :deep(.fil-w-btn) { padding: 0; width: 24px; height: 24px; font-size: 14px; border-radius: 4px; }
+.fil-seed-root :deep(.fil-preview-seed-mode:lang(ru) button) { font-size: 11px; }
 </style>

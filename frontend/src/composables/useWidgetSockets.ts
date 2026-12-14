@@ -26,6 +26,9 @@ export function useWidgetSockets(state: FilNodeState, names: string[], widgetDri
   /** Vue hands a component instance for component refs; measure the real node. */
   function setFieldEl(name: string, el: unknown): void {
     const resolved = (el as { $el?: unknown } | null)?.$el ?? el;
+    const previous = els[name];
+    if (previous && previous !== resolved && previous.dataset?.filField === name) delete previous.dataset.filField;
+    if (resolved instanceof HTMLElement && resolved.dataset.filField !== name) resolved.dataset.filField = name;
     els[name] = (resolved as HTMLElement | null) ?? null;
   }
 
@@ -45,16 +48,10 @@ export function useWidgetSockets(state: FilNodeState, names: string[], widgetDri
     const node = toRaw(state.node);
     if (!node) return;
     anchorWidgetInputSockets(node, names.map((name) => ({ name, el: fieldBox(els[name]) })));
-    const now = readLinkedInputs(node, watchedNames);
-    // Some panels render hidden native widgets (such as Prompt Director's
-    // seed) as Vue controls instead. The channel synchronizer publishes the
-    // active feed names on the node; mirror those into the panel's reactive
-    // linked state so the visible control follows queue behavior without
-    // mistaking a hidden widget's baseline disabled flag for a live link.
-    for (const name of widgetDrivenNames) {
-      const driven = (node as typeof node & { _filWirelessDrivenInputs?: Set<string> })._filWirelessDrivenInputs;
-      if (driven?.has(name)) now[name] = true;
-    }
+    // The graph-wide channel synchronizer publishes a set even for nodes
+    // without active feeds. Until its first pass, resolve directly as before.
+    const driven = (node as typeof node & { _filWirelessDrivenInputs?: Set<string> })._filWirelessDrivenInputs;
+    const now = readLinkedInputs(node, watchedNames, driven);
     // Reassign only on a real change: this feeds a reactive panel.
     if (watchedNames.some((name) => now[name] !== Boolean(linked.value[name]))) linked.value = now;
   }
@@ -62,7 +59,6 @@ export function useWidgetSockets(state: FilNodeState, names: string[], widgetDri
   let resizeObserver: ResizeObserver | null = null;
   let mutationObserver: MutationObserver | null = null;
   let frame = 0;
-  let wirelessTimer: ReturnType<typeof setInterval> | undefined;
 
   function schedule(): void {
     if (frame) return;
@@ -76,10 +72,8 @@ export function useWidgetSockets(state: FilNodeState, names: string[], widgetDri
     sync();
     // Canvas draws of the node call this, see `installMissingSocketLabels`.
     if (state.node) (state.node as { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets = sync;
-    // A channel can change on another node without a connection event here.
-    if (widgetDrivenNames.length > 0) {
-      wirelessTimer = setInterval(schedule, 250);
-    }
+    // createWirelessWidgetSync invokes the same hook whenever a channel
+    // changes, including when a previously active graph is detached.
     // Reached from a field element, never by querying the document: every FiL
     // panel carries the same host class, so a global lookup would hand back
     // some other node's panel whenever more than one is on the canvas.
@@ -105,7 +99,6 @@ export function useWidgetSockets(state: FilNodeState, names: string[], widgetDri
   watch(() => (state.ui as Record<string, unknown>)?.linkVersion, schedule);
 
   onBeforeUnmount(() => {
-    if (wirelessTimer !== undefined) clearInterval(wirelessTimer);
     if (state.node) delete (state.node as { _filSyncWidgetSockets?: () => void })._filSyncWidgetSockets;
     resizeObserver?.disconnect();
     mutationObserver?.disconnect();

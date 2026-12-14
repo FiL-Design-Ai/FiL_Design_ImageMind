@@ -1,4 +1,4 @@
-# 🎲 Two-Stage Sampler
+# 🎲 Two Stage Sampler V2
 
 Native ComfyUI V3 image sampler in `FiL Design ImageMind/Sampling`.
 Adapted from the locally installed Auryg Krea sampler; its MIT notice is
@@ -120,13 +120,13 @@ Saved pixel hashes exclude PNG metadata. Timings include execution of each graph
 polled VRAM is explicitly not an exact CUDA peak measurement. Browser appearance,
 quality assessment and precise peak profiling require separate acceptance.
 
-## Validation (2026-10-01)
+## Historical validation (2026-10-01)
 
 Targeted Python tests cover the exact sigma boundary, invalid schedules,
 noise injection, endpoints, conditioning, masks, batch indices, latent-format
 rejection and ComfyUI sample-call arguments. Frontend generation, typechecking,
 build and registry checks are also run. Live CPU ComfyUI registration was
-verified through `/object_info/FiLTwoStageSampler` with only this worktree loaded.
+verified through the original sampler endpoint with only this worktree loaded.
 The temporary server was stopped afterwards.
 
 IMAGE-output follow-up: 60 targeted Python tests passed, including VAE routing
@@ -141,27 +141,11 @@ quality comparisons are NOT RUN. Test success does not prove those boundaries.
 The temporary server also logged an existing ComfyUI database lock; the object
 schema endpoint remained available. This was not a clean database smoke.
 
-## Rollback
+## Migration and rollback
 
-Original files are preserved under `_backups/2026-10-01_two_stage_211103/`.
-The later IMAGE-output change has a separate backup under
-`_backups/2026-10-01_two_stage_image_212432/`; restore that snapshot to undo
-only image decoding while retaining the three-output sampler.
-Copy each backed-up tracked file to the same relative path in the repository,
-overwriting only files changed by this task. Restore the entire saved
-`frontend/dist` directory as a unit.
-Then remove these task-created files to completely undo the feature:
+Version 1.2.0 registers only `FiLTwoStageSamplerV2`. In a copy of the JSON graph replace the exact quoted value `"FiLTwoStageSampler"` with `"FiLTwoStageSamplerV2"`. Reopen the graph and verify model links, settings and outputs. The two versions share the sampling implementation and the order of the ports.
 
-- `common/two_stage_sampling.py`
-- `nodes/node_two_stage_sampler.py`
-- `common/contracts/nodes/two_stage_sampler.py`
-- `frontend/src/nodes2/nodes/two_stage_sampler.ts`
-- `tests/test_two_stage_sampler.py`
-- `docs/TWO_STAGE_SAMPLER.md`
-- `docs/licenses/Krea-Two-Stage-MIT.txt`
-
-Backups are local evidence, not release package contents. The installed
-ImageMind copy under `D:/Ai/ComfyUI-Easy-Install/ComfyUI/custom_nodes` was not edited.
+To roll back, stop ComfyUI, restore the previous package as a whole and open the original graph. Keep only one version of the pack in `custom_nodes`.
 
 ## GPU validation limits (2026-10-02)
 

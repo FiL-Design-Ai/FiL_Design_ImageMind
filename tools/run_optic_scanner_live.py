@@ -66,7 +66,7 @@ def main():
     print(f"• bbox_coord_space: {parsed.get('bbox_coord_space')} (Expected: abs_centralized)")
     print(f"• bbox_format:      {parsed.get('bbox_format')} (Expected: yxyx)")
     print(f"• summary caption:  {parsed.get('summary', {}).get('caption')}")
-    
+
     items = parsed.get("items", [])
     print(f"• total items:      {len(items)}")
     for idx, item in enumerate(items, 1):

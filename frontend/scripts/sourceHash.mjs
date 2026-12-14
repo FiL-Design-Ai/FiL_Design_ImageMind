@@ -29,11 +29,9 @@ export const HASH_FILE = join(FRONTEND, "dist", ".source-hash");
 /**
  * Everything the bundle is built from.
  *
- * `src` is the code; `vite.config.ts` decides how it is assembled;
- * `package-lock.json` pins the toolchain that assembles it. A change to any of
- * the three can change the bundle, and nothing else can.
+ * Hash UI code, shared resolution profiles, build config and dependencies.
  */
-const INPUTS = ["src", "vite.config.ts", "package-lock.json"];
+const INPUTS = ["src", "../data/modelResolutionProfiles.json", "vite.config.ts", "package-lock.json"];
 
 function walk(path, found = []) {
   if (statSync(path).isDirectory()) {

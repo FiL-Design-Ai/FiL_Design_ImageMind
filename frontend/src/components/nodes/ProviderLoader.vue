@@ -12,13 +12,14 @@ import ProviderModelPicker from "@/components/nodes/ProviderModelPicker.vue";
 import { useProviderStore } from "@/stores/providerStore";
 import { COMFY_LOCAL_PROVIDER, PROVIDER_LABEL, PROVIDER_ICON, LOCAL_PROVIDERS } from "@/composables/providerMeta";
 import { toast } from "@/stores/toastStore";
+import { providerMessage } from "@/composables/providerMessage";
 import { useI18n } from "@/composables/useI18n";
 import type { FilNodeState } from "@/nodes2/filState";
 import { findFilWidget } from "@/nodes2/util";
 
 const props = defineProps<{ state: FilNodeState }>();
 const store = useProviderStore();
-const { t } = useI18n();
+const { t, state: locale } = useI18n();
 
 const pickerOpen = ref(false);
 
@@ -57,7 +58,7 @@ const unloadLlm = computed<"ON" | "OFF">({
 
 const loading = computed(() => store.isLoading(provider.value));
 const probe = computed(() => store.probeState[provider.value]);
-const modelListError = computed(() => store.modelsByProvider[provider.value]?.error);
+const modelListError = computed(() => providerMessage(store.modelsByProvider[provider.value]?.error ?? "", locale.lang));
 const ageLabel = computed(() => store.cachedAgeLabel(provider.value, t));
 
 // Restore from a loaded workflow (setValue replaces nodeState).
@@ -122,6 +123,7 @@ onMounted(async () => {
 // What actually needs a fresh list already asks for one: opening the picker
 // loads it, its ↻ button forces it, and saving credentials refreshes it. The
 // store's five-minute TTL covers everything else.
+const displayModel = computed(() => model.value === "(no models)" && locale.lang === "ru" ? "(нет моделей)" : model.value);
 </script>
 
 <template>
@@ -137,13 +139,13 @@ onMounted(async () => {
       </div>
       <div class="trigger-model">
         <span class="model-label">{{ t('lbl_model_prefix', '🧠 Model:') }}</span>
-        <span class="model-name" :title="model">{{ model }}</span>
+        <span class="model-name" :title="displayModel">{{ displayModel }}</span>
       </div>
     </button>
 
     <FilInfo v-if="loading" :text="t('prov_loading_models', 'Loading models…')" />
     <FilInfo v-else-if="modelListError" :err="true" :text="modelListError" />
-    <FilInfo v-else-if="probe && probe.status && probe.status !== 'available'" :err="true" :text="probe.message || probe.status" />
+    <FilInfo v-else-if="probe && probe.status && probe.status !== 'available'" :err="true" :text="providerMessage(probe.message || probe.status, locale.lang)" />
     <FilInfo v-else-if="ageLabel" :text="`${t('prov_models_updated', 'Models updated')}: ${ageLabel}`" />
 
     <FilToggle v-if="isLocalProvider" :model-value="unloadLlm" :label="t('lbl_unload_llm', '⏏️ Unload LLM after prompt')"

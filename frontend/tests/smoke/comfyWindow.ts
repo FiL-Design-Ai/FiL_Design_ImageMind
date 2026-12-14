@@ -52,10 +52,50 @@ declare global {
  */
 export async function openBlankWorkflow(page: Page): Promise<void> {
   await page.waitForFunction(() => Boolean(window.app?.graph), null, { timeout: 150_000 });
+  // Host version notices can cover the controls near the edge of the canvas.
+  // Keep the notices visible in screenshots without letting them intercept clicks.
+  await page.evaluate(() => {
+    if (document.getElementById("fil-smoke-toast-style")) return;
+    const style = document.createElement("style");
+    style.id = "fil-smoke-toast-style";
+    style.textContent = '[data-testid="toast"][data-toast-kind="warning"], [data-testid="toast"][data-toast-kind="warning"] * { pointer-events: none !important; }';
+    document.head.append(style);
+  });
+  const templates = page.getByRole("dialog").filter({ has: page.getByTestId("template-workflows-content") });
+  await page.addLocatorHandler(templates, async () => {
+    await templates.getByRole("button", { name: "Close dialog" }).click();
+  });
   await page.evaluate(async () => {
     await window.app.extensionManager.command.execute("Comfy.NewBlankWorkflow");
   });
   await expect.poll(() => page.evaluate(() => window.app.graph._nodes.length)).toBe(0);
+}
+
+/** Use the Jelly exact-value editor when the original number field is hidden. */
+export async function fillNumber(input: Locator, value: string): Promise<void> {
+  const field = input.locator(
+    'xpath=ancestor::*[@data-fil-ui-preview-jelly or contains(concat(" ", normalize-space(@class), " "), " fil-provider-jelly-row ")][1]',
+  );
+  const range = field.getByRole("slider");
+  if (await range.isVisible()) await range.press("Enter");
+  await input.fill(value);
+  await input.press("Enter");
+}
+
+export async function nodePanel(page: Page, id: number, panel: string): Promise<Locator> {
+  await expect.poll(() => page.evaluate(({ id, panel }) => {
+    const node = window.app.graph._nodes.find((item) => String((item as { id: number }).id) === String(id));
+    const widgets = (node as { widgets?: Array<{ element?: HTMLElement }> })?.widgets ?? [];
+    for (const widget of widgets) {
+      const element = widget.element?.querySelector<HTMLElement>(panel);
+      if (element?.isConnected) {
+        element.dataset.filSmokeNode = String(id);
+        return true;
+      }
+    }
+    return false;
+  }, { id, panel })).toBe(true);
+  return page.locator(`${panel}[data-fil-smoke-node="${id}"]`);
 }
 
 /** Close the scratch workflow again, unsaved changes and all. */

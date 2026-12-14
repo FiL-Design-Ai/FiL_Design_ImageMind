@@ -2,7 +2,8 @@
 /**
  * FiLStyleMixer - Cyberpunk HUD panel for mixing 3 style prompts & up to 4 image fusion cards.
  */
-import { computed, ref } from "vue";
+import { inputConnected } from "@/nodes2/graphAccess";
+import { computed, ref, toRaw } from "vue";
 import { FilSection, FilSlider, FilButton, FilModal, FilStylePicker, FilSegmented, FilTextArea, FilSelect } from "@/components/widgets";
 import type { FilNodeState } from "@/nodes2/filState";
 import { findFilWidget } from "@/nodes2/util";
@@ -104,10 +105,7 @@ const slotVersion = computed(() => (props.state.ui as Record<string, unknown>).s
 
 function isSlotConnected(slotName: string): boolean {
   void slotVersion.value;
-  const node = props.state.node as { _allInputs?: Array<{ name: string; link: number | null }> } | undefined;
-  if (!node?._allInputs) return false;
-  const slot = node._allInputs.find((s) => s.name === slotName);
-  return Boolean(slot && slot.link != null);
+  return inputConnected(toRaw(props.state.node), slotName);
 }
 
 const showImg3 = computed(() => isSlotConnected("image_2"));

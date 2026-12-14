@@ -47,7 +47,7 @@ test.describe("Latent Upscaler Pro on a real ComfyUI canvas", () => {
     const panel = page.locator(".fil-latent-scale-root");
     await expect(panel.locator("select:disabled")).toHaveCount(4);
     await expect(panel.locator("label").filter({ hasText: /longest edge/i })).toBeVisible();
-    await expect(panel.getByText(/scale by/i)).toBeVisible();
+    await expect(panel.getByRole("slider", { name: /scale by/i })).toBeVisible();
   });
 
   test("keeps target-size settings through workflow save and queues them unchanged", async ({ page }) => {

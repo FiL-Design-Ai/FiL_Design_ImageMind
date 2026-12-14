@@ -246,11 +246,114 @@ def _build_sampler_instance(sampler_name: str, extra_opts: dict[str, Any]):
     return comfy.samplers.sampler_object(sampler_name)
 
 
+def _unet_config(model):
+    config = getattr(getattr(model, "model", None), "model_config", None)
+    return getattr(config, "unet_config", None) or {}
+
+
+def is_ideogram46(model):
+    unet = _unet_config(model)
+    return unet.get("image_model") == "ideogram4" and unet.get("ref_in_channels") == 512
+
+
+def _ideogram_image_latent(latent):
+    """Drop only a singleton time axis before ComfyUI adapts channels and creates noise."""
+    samples = latent["samples"]
+    if samples.ndim == 4:
+        return latent
+    if samples.ndim != 5 or samples.shape[2] != 1:
+        raise ValueError(
+            f"Ideogram requires an image latent [B,C,H,W], got {tuple(samples.shape)}. "
+            "Use Empty Flux 2 Latent or encode a single frame."
+        )
+    result = {**latent, "samples": samples.squeeze(2)}
+    result.pop("downscale_ratio_temporal", None)
+    mask = latent.get("noise_mask")
+    if getattr(mask, "ndim", None) == 5:
+        if mask.shape[2] != 1:
+            raise ValueError("Ideogram requires a single-frame noise mask.")
+        result["noise_mask"] = mask.squeeze(2)
+    return result
+
+
+def ideogram46_schedule(model, latent, steps, denoise, sampler_name):
+    """Use ComfyUI's resolution-dependent 4.6 schedule for fixed-step solvers."""
+    if not is_ideogram46(model):
+        return None
+    if denoise <= 0 or sampler_name in {"dpm_fast", "dpm_adaptive"}:
+        return None
+
+    from comfy_extras.nodes_ideogram4 import ideogram4_sigmas
+
+    height, width = latent["samples"].shape[-2:]
+    scale = latent.get("downscale_ratio_spacial") or model.model.model_config.latent_format.spacial_downscale_ratio
+    total = steps if denoise > 0.9999 else int(steps / denoise)
+    schedule = ideogram4_sigmas(total, width * scale, height * scale, mu=1.25, std=2.25, alpha=0.25)
+    return schedule[-(steps + 1):]
+
+
+def _sampling_sigmas(model, steps, sampler_name, scheduler, denoise):
+    import comfy.samplers
+
+    return comfy.samplers.KSampler(
+        model, steps=steps, device=model.load_device,
+        sampler=sampler_name, scheduler=scheduler,
+        denoise=denoise, model_options=model.model_options,
+    ).sigmas
+
+
+def resolve_sampling_schedule(model, *, steps, sampler_name, scheduler, denoise,
+                              sigmas, start_at_step, end_at_step, keep_leftover_noise):
+    """Resolve an Advanced step window before allocating noise or running the model."""
+    import torch
+
+    if type(start_at_step) is not int or type(end_at_step) is not int:
+        raise ValueError("KSampler: start_at_step and end_at_step must be integers.")
+    using_external_sigmas = sigmas is not None
+    if using_external_sigmas:
+        if (not isinstance(sigmas, torch.Tensor) or sigmas.is_nested
+                or sigmas.layout != torch.strided or sigmas.ndim != 1
+                or not sigmas.is_floating_point()):
+            raise ValueError("KSampler: sigmas must be a one-dimensional floating tensor.")
+        if len(sigmas) == 1:
+            raise ValueError("KSampler: nonempty sigmas need at least two values.")
+        # BasicScheduler emits an empty SIGMAS tensor for denoise=0.
+        if len(sigmas) and (
+            not torch.isfinite(sigmas).all() or sigmas[-1] < 0 or (sigmas[1:] >= sigmas[:-1]).any()
+        ):
+            raise ValueError("KSampler: sigmas must be finite, non-negative and strictly decreasing.")
+    elif denoise == 0:
+        sigmas = torch.empty(0)
+    else:
+        sigmas = _sampling_sigmas(model, steps, sampler_name, scheduler, denoise)
+
+    transitions = max(0, len(sigmas) - 1)
+    end = transitions if end_at_step == -1 else end_at_step
+    if not 0 <= end <= transitions:
+        raise ValueError(f"KSampler: end_at_step must be -1 or between 0 and {transitions}, got {end_at_step}.")
+    if not 0 <= start_at_step <= end:
+        raise ValueError(f"KSampler: start_at_step must be between 0 and {end}, got {start_at_step}.")
+    if start_at_step == end:
+        return sigmas[:0]
+
+    custom_window = using_external_sigmas or start_at_step != 0 or end != transitions or not keep_leftover_noise
+    if custom_window and sampler_name in {"dpm_fast", "dpm_adaptive"}:
+        raise ValueError(f"KSampler: {sampler_name} chooses its own sigma points. Use another sampler for a step range or external sigmas.")
+    if sampler_name in {"uni_pc", "uni_pc_bh2"} and end - start_at_step < 2:
+        raise ValueError(f"KSampler: {sampler_name} needs at least two transitions in the selected step range.")
+
+    window = sigmas[start_at_step:end + 1].detach().to(device=getattr(model, "load_device", sigmas.device), copy=True)
+    if not keep_leftover_noise:
+        window[-1] = 0
+    return window
+
+
 def _sample_core(
     model, *, seed, steps, cfg, sampler_name, scheduler, positive, negative,
     latent, denoise, noise_control: dict[str, Any] | None = None,
     eta: float | None = None, bongmath: bool | None = None,
     noise_source=None, guider=None, sampler=None, sigmas=None, x0_output=None,
+    add_noise=True, preview_method=None,
 ):
     """``common_ksampler`` re-assembled from public ``comfy.sample`` calls so a
     custom-generated noise tensor (RNG source / seed variation) can be
@@ -269,6 +372,9 @@ def _sample_core(
     local_euler = sampler is None and sampler_name == LINEAR_EULER
     if noise_source is not None:
         seed = noise_source.seed
+    if not add_noise:
+        noise = comfy.sample.prepare_empty_noise(latent_image)
+    elif noise_source is not None:
         noise = noise_source.generate_noise({**latent, "samples": latent_image})
     elif local_euler and noise_control is None and latent.get("batch_index") is None:
         from .linear_euler import initial_noise
@@ -280,17 +386,16 @@ def _sample_core(
         batch_inds = latent.get("batch_index")
         noise = _prepare_noise(latent_image, seed, rng_source, batch_inds)
         weight = float(control.get("weight", 0.0))
-        if control.get("add_seed_noise") and weight > 0:
+        # The rotation assumes independent samples. Equal seeds generate the
+        # same tensor and would amplify it by sqrt(2) at the midpoint.
+        if control.get("add_seed_noise") and weight > 0 and int(control.get("seed", 0)) != seed:
             variation = _prepare_noise(latent_image, int(control.get("seed", 0)), rng_source, batch_inds)
             noise = _blend_noise(noise, variation, weight)
 
     if sigmas is None:
         # A connected solver has no sampler-name widget to adjust its schedule.
-        sigmas = comfy.samplers.KSampler(
-            model, steps=steps, device=model.load_device,
-            sampler=sampler_name if sampler is None and not local_euler else "euler", scheduler=scheduler,
-            denoise=denoise, model_options=model.model_options,
-        ).sigmas
+        method = sampler_name if sampler is None and not local_euler else "euler"
+        sigmas = _sampling_sigmas(model, steps, method, scheduler, denoise)
     else:
         # UniPC rewrites the final sigma in-place. The upstream schedule may
         # also feed other nodes or be reused from ComfyUI's execution cache.
@@ -318,8 +423,17 @@ def _sample_core(
             extra_opts["BONGMATH"] = bongmath
         sampler = _build_sampler_instance(sampler_name, extra_opts)
 
-    callback = (latent_preview.prepare_callback(model, steps) if x0_output is None
-                else latent_preview.prepare_callback(model, steps, x0_output))
+    from comfy.cli_args import args
+
+    previous = args.preview_method
+    try:
+        if preview_method is not None:
+            latent_preview.set_preview_method(preview_method)
+        callback = (latent_preview.prepare_callback(model, steps) if x0_output is None
+                    else latent_preview.prepare_callback(model, steps, x0_output))
+    finally:
+        if preview_method is not None:
+            args.preview_method = previous
     sample_kwargs = dict(denoise_mask=latent.get("noise_mask"), callback=callback,
                          disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED, seed=seed)
     if guider is None:
@@ -378,6 +492,7 @@ def sample_unified(
     eta: float | None = None,
     bongmath: bool | None = None,
     noise_source=None, guider=None, sampler=None, sigmas=None, x0_output=None,
+    add_noise=True, preview_method=None,
 ):
     """Sample a latent via ComfyUI's stock ``common_ksampler`` — or, when
     ``noise_control``, ``eta``, or ``bongmath`` is provided, an equivalent that
@@ -386,8 +501,10 @@ def sample_unified(
 
     Returns a latent dict (``{"samples": ...}``).
     """
-    if sampler_name == LINEAR_EULER or any(value is not None for value in (
-        noise_control, eta, bongmath, noise_source, guider, sampler, sigmas, x0_output,
+    if _unet_config(model).get("image_model") == "ideogram4":
+        latent = _ideogram_image_latent(latent)
+    if not add_noise or sampler_name == LINEAR_EULER or any(value is not None for value in (
+        noise_control, eta, bongmath, noise_source, guider, sampler, sigmas, x0_output, preview_method,
     )):
         return _sample_core(
             model, seed=seed, steps=steps, cfg=cfg, sampler_name=sampler_name,
@@ -395,6 +512,7 @@ def sample_unified(
             latent=latent, denoise=denoise, noise_control=noise_control,
             eta=eta, bongmath=bongmath,
             noise_source=noise_source, guider=guider, sampler=sampler, sigmas=sigmas, x0_output=x0_output,
+            add_noise=add_noise, preview_method=preview_method,
         )
 
     from nodes import common_ksampler
@@ -515,12 +633,14 @@ def _preserve_noise_mask(source: dict[str, Any], output: dict[str, Any]) -> dict
     return {**output, "noise_mask": mask}
 
 
-def _pixel_upscale(image, pixel_upscaler: str, target_scale: float):
+def _pixel_upscale(image, pixel_upscaler: str | None, target_scale: float):
     """Run an ESRGAN-style model then rescale to the requested net factor."""
     import torch
     from comfy_extras.nodes_upscale_model import ImageUpscaleWithModel, UpscaleModelLoader
     from nodes import ImageScaleBy
 
+    if not pixel_upscaler:
+        return ImageScaleBy().upscale(image, "lanczos", target_scale)[0]
     src_h = int(image.shape[1])
     up_model = UpscaleModelLoader.execute(pixel_upscaler)[0]
     upscaled = ImageUpscaleWithModel.execute(up_model, image)[0]
@@ -530,6 +650,14 @@ def _pixel_upscale(image, pixel_upscaler: str, target_scale: float):
     if abs(correction - 1.0) > 1e-3:
         upscaled = ImageScaleBy().upscale(upscaled, "lanczos", correction)[0]
     return torch.clamp(upscaled, 0.0, 1.0)
+
+
+def hiresfix_mode(hiresfix, model):
+    """Resolve the script against the actual sampler model, including external guiders."""
+    mode = hiresfix.get("upscale_type", "latent")
+    if mode == "auto":
+        return "pixel" if is_ideogram46(model) else "latent"
+    return mode
 
 
 def apply_hiresfix(
@@ -556,7 +684,8 @@ def apply_hiresfix(
     """
     warnings: list[str] = []
 
-    upscale_type = hiresfix.get("upscale_type", "latent")
+    upscale_type = hiresfix_mode(hiresfix, model)
+    adaptive_pixel = hiresfix.get("upscale_type") == "auto" and upscale_type == "pixel"
     hires_ckpt_name = str(hiresfix.get("hires_ckpt_name") or "(use same)")
     latent_upscaler = hiresfix.get("latent_upscaler", "nearest-exact")
     pixel_upscaler = hiresfix.get("pixel_upscaler")
@@ -577,7 +706,7 @@ def apply_hiresfix(
     if needs_pixels and vae is None:
         warnings.append("HighRes-fix: pixel upscale needs a VAE — skipped.")
         return latent, warnings
-    if needs_pixels and not pixel_upscaler:
+    if needs_pixels and not pixel_upscaler and not adaptive_pixel:
         warnings.append("HighRes-fix: no pixel upscale model selected — skipped.")
         return latent, warnings
 
@@ -590,6 +719,8 @@ def apply_hiresfix(
         try:
             image = _pixel_upscale(image, pixel_upscaler, upscale_by)
         except Exception as exc:  # pragma: no cover - depends on installed models
+            if adaptive_pixel:
+                raise
             warnings.append(f"HighRes-fix: pixel upscale failed ({exc}).")
             return latent, warnings
         encoded = _encode(vae, image, tiled=tiled)
@@ -635,12 +766,15 @@ def apply_hiresfix(
                 warnings.append(f"HighRes-fix: ControlNet apply failed ({exc}).")
 
         # 3) Re-sample at the hires settings.
+        hires_sigmas = ideogram46_schedule(pass_model, latent, hires_steps, denoise, sampler_name)
+        if hires_sigmas is not None:
+            hires_sigmas = hires_sigmas.to(pass_model.load_device)
         latent = sample_unified(
             pass_model, seed=seed, steps=hires_steps, cfg=cfg,
             sampler_name=sampler_name, scheduler=scheduler,
             positive=pass_positive, negative=negative, latent=latent,
             denoise=denoise, noise_control=noise_control, eta=eta,
-            bongmath=bongmath,
+            bongmath=bongmath, sigmas=hires_sigmas,
         )
 
     return latent, warnings

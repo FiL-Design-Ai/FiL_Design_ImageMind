@@ -338,7 +338,7 @@
     },
     {
       "id": 10,
-      "type": "FiLTwoStageSampler",
+      "type": "FiLTwoStageSamplerV2",
       "pos": [
         1120,
         280
@@ -423,7 +423,7 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "FiLTwoStageSampler"
+        "Node name for S&R": "FiLTwoStageSamplerV2"
       },
       "widgets_values": [
         42,

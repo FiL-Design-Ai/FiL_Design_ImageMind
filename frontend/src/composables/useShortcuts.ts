@@ -8,7 +8,7 @@
  * Vite server), we fall back to a window-level keydown handler that
  * emulates the same bindings — keeps the extension functional everywhere.
  */
-import type { ComfyApp, ComfyCommand, ComfyKeybinding } from "@/types/comfy";
+import type { ComfyApp, ComfyCommand, ComfyKeybinding, LGraphLike, LGraphNode } from "@/types/comfy";
 import { useHelpStore } from "@/stores/helpStore";
 import { toast } from "@/stores/toastStore";
 import { readSetting } from "@/stores/settings/providerSettings";
@@ -103,6 +103,23 @@ function openWorkflowGallery() {
   store.openGallery();
 }
 
+function selectedNodes(app: ComfyApp): LGraphNode[] {
+  const canvas = app.canvas as (ComfyApp["canvas"] & {
+    graph?: LGraphLike;
+    selectedItems?: Iterable<{ id?: number | string }>;
+    selected_nodes?: Record<string, LGraphNode>;
+  }) | undefined;
+  if (!canvas) return [];
+  if (canvas.selectedItems) {
+    // The current selection includes groups and reroutes as well as nodes.
+    return [...canvas.selectedItems].filter((item): item is LGraphNode =>
+      item.id != null && canvas.graph?.getNodeById?.(item.id) === item,
+    );
+  }
+  // Older frontends expose the node-only selection object.
+  return Object.values(canvas.selected_nodes ?? {}).filter(Boolean);
+}
+
 /**
  * Modern ComfyUI registers `filCommands` / `filKeybindings` declaratively via
  * the extension object (filExtension.ts), so nothing to do here beyond a log.
@@ -150,11 +167,9 @@ function onFallbackKey(event: KeyboardEvent, app: ComfyApp): void {
     if (event.shiftKey) openCheatsheet();
     else {
       // ? → open help for the single selected FiL_Design_ImageMind node.
-      const can = (app as unknown as { canvas?: { selected_nodes?: Record<string, unknown> } }).canvas;
-      const sel = can?.selected_nodes ?? {};
-      const ids = Object.values(sel).filter(Boolean);
-      if (ids.length === 1) {
-        const id = (ids[0] as { comfyClass?: string } | null)?.comfyClass ?? "default";
+      const nodes = selectedNodes(app);
+      if (nodes.length === 1) {
+        const id = nodes[0].comfyClass ?? "default";
         const store = useHelpStore();
         store.ensureHelpDefaultsInjected();
         store.value_open?.(id);

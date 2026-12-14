@@ -84,8 +84,11 @@ export const upscaleSimpleNode: NodeModule = {
         hideWidget(w);
       }
       const state = { nodeState: createSyncedNodeState(node, initialNodeState), initialValues, ui: {} };
+      Object.defineProperty(state, "node", { value: node, enumerable: false, configurable: true });
       node._filUpscaleState = state;
-      addFilDomWidget(node, "fil_upscale_simple_view", UpscaleVue, { state, height: 420 });
+      addFilDomWidget(node, "fil_upscale_simple_view", UpscaleVue, {
+        state, height: 320,
+      });
       exposeWidgetInputSockets(this, UPSCALE_SIMPLE_SOCKET_INPUTS);
       return result;
     };

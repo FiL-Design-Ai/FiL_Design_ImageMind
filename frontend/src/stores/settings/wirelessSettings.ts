@@ -13,6 +13,13 @@ export const LINKS_NEVER = "Never";
 
 export type WirelessLinkMode = typeof LINKS_ALWAYS | typeof LINKS_SELECTED | typeof LINKS_NEVER;
 
+const enabledListeners = new Set<() => void>();
+
+export function onWirelessEnabledChange(listener: () => void): () => void {
+  enabledListeners.add(listener);
+  return () => { enabledListeners.delete(listener); };
+}
+
 /**
  * Its own section rather than folded into "Canvas": three settings that all
  * belong to one node (📡 Channel) are worth a heading that says so, the same
@@ -56,6 +63,7 @@ export const WIRELESS_SETTINGS: ComfyExtensionSettings[] = [
     tooltip:
       "The 📡 Channel node broadcasts whatever is plugged into it to free inputs of the same type, and the links are added to the prompt at queue time. Off, Channel nodes do nothing and the graph is queued exactly as drawn — the switch to flip when ruling this pack out of a wiring problem.",
     category: [SETTINGS_CATEGORY, "Wireless", "Wireless"],
+    onChange: () => { for (const listener of enabledListeners) listener(); },
   },
 ];
 

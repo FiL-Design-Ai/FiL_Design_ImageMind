@@ -1,7 +1,7 @@
 """Widget contract for the native two-stage sampler."""
-from ..schema import NodeContract, NodeInputs, NodeOutput
-from ..widgets import _bool, _int, _float, _combo, _samplers, _schedulers
-from ...brand import CATEGORY_SAMPLING
+from .schema import NodeContract, NodeInputs, NodeOutput
+from .widgets import _bool, _int, _float, _combo, _samplers, _schedulers
+from ..brand import CATEGORY_SAMPLING
 
 widgets = [
     _int("seed", 0, 0, 0xFFFFFFFFFFFFFFFF, label="Seed"),
@@ -25,10 +25,13 @@ widgets.extend([
     _combo("settings_mode", ["manual", "auto"], "manual", label="Settings mode"),
     _combo("auto_profile", ["fast", "balanced", "maximum_detail"], "maximum_detail", label="Quality profile"),
 ])
-CONTRACT = NodeContract(
-    id="FiLTwoStageSampler", title="🎲 Two-Stage Sampler", category=CATEGORY_SAMPLING,
-    description="Sigma-locked base/refine image sampler.", family="sampling",
-    inputs=NodeInputs(required=widgets),
-    outputs=[NodeOutput(name="latent", type="LATENT"), NodeOutput(name="stage1_latent", type="LATENT"),
-             NodeOutput(name="report", type="STRING"), NodeOutput(name="image", type="IMAGE")],
-)
+
+
+def two_stage_sampler_contract(node_id: str, title: str) -> NodeContract:
+    return NodeContract(
+        id=node_id, title=title, category=CATEGORY_SAMPLING,
+        description="Sigma-locked base/refine image sampler.", family="sampling",
+        inputs=NodeInputs(required=widgets),
+        outputs=[NodeOutput(name="latent", type="LATENT"), NodeOutput(name="stage1_latent", type="LATENT"),
+                 NodeOutput(name="report", type="STRING"), NodeOutput(name="image", type="IMAGE")],
+    )

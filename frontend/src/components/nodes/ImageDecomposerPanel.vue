@@ -8,7 +8,8 @@
  * like a node that is ready to run. The hint line under the field is that
  * missing sentence.
  */
-import { computed } from "vue";
+import { inputConnected } from "@/nodes2/graphAccess";
+import { computed, toRaw } from "vue";
 import { FilTextArea, FilSegmented } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { findFilWidget } from "@/nodes2/util";
@@ -41,12 +42,11 @@ const language = stringField("language", "en");
 const languageOptions = computed(() => comboOptions("language", ["en", "ru"]));
 // Two-letter codes are what the widget stores and what the backend interpolates
 // into the request; the flags are display only.
-const LANGUAGE_LABELS: Record<string, string> = { en: "🇬🇧 English", ru: "🇷🇺 Русский" };
+const LANGUAGE_LABELS = computed(() => ({ en: t("pda_lang_en", "🇬🇧 English"), ru: t("pda_lang_ru", "🇷🇺 Russian") }));
 
-/** True when neither an image is wired nor any prompt text has been typed. */
 const hasImage = computed(() => {
-  const inputs = (props.state.node as { inputs?: { name?: string; link?: number | null }[] } | undefined)?.inputs;
-  return Boolean(inputs?.find((i) => i.name === "image")?.link != null);
+  void props.state.ui.linkVersion;
+  return inputConnected(toRaw(props.state.node), "image");
 });
 const needsInput = computed(() => !hasImage.value && !prompt.value.trim() && !isLinked("prompt"));
 </script>
@@ -63,7 +63,7 @@ const needsInput = computed(() => !hasImage.value && !prompt.value.trim() && !is
       :placeholder="t('idcp_prompt_placeholder', 'Describe the scene, or wire an image instead…')"
       :title="isLinked('prompt')
         ? t('fld_linked_tt', 'Driven by the connected input — disconnect it to edit here.')
-        : t('idcp_prompt_tt', 'Optional text to decompose. Ignored when an image is connected.')" />
+        : t('idcp_prompt_context_tt', 'Describe a scene or add context to the connected image.')" />
 
     <p v-if="needsInput" class="fil-idc-hint">
       {{ t('idcp_needs_input', 'Connect an image or type a prompt — the node needs one of the two.') }}

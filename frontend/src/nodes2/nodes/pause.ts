@@ -1,4 +1,4 @@
-import { defineAsyncComponent, reactive } from "vue";
+import { defineAsyncComponent, reactive, toRaw } from "vue";
 import type { ImageDescriptor } from "@/api/client";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
 import type { FilNodeState } from "@/nodes2/filState";
@@ -36,7 +36,7 @@ function removeControlSockets(node: LGraphNode): void {
 }
 
 function updatePauseOutput(node: LGraphNode, message: unknown): void {
-  const runtime = runtimeByNode.get(node);
+  const runtime = runtimeByNode.get(toRaw(node));
   const preview = (message as { fil_pause?: PausePreview[] } | null)?.fil_pause?.[0];
   if (runtime && preview) runtime.preview = preview;
 }
@@ -95,7 +95,7 @@ export const pauseNode: NodeModule = {
           }
         },
       });
-      runtimeByNode.set(this, runtime);
+      runtimeByNode.set(toRaw(this), runtime);
       const initialValues = { mode: mode?.value === "pass" ? "pass" : "pause" };
       const state: PauseState = {
         nodeState: createSyncedNodeState(this, { ...initialValues }),
@@ -117,7 +117,7 @@ export const pauseNode: NodeModule = {
 
     const originalRemoved = p.onRemoved;
     p.onRemoved = function (this: LGraphNode, ...args: unknown[]) {
-      runtimeByNode.delete(this);
+      runtimeByNode.delete(toRaw(this));
       unmountAllFilWidgets(this);
       return originalRemoved?.apply(this, args);
     };

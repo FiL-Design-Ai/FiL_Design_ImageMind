@@ -38,7 +38,7 @@ const ChannelPanelVue = defineAsyncComponent(() => import("@/components/nodes/Ch
  */
 interface CompactingNode extends WirelessNode {
   _filCompactionDepth?: number;
-  _filCompactionBefore?: Map<string, number | null>;
+  _filCompactionBefore?: Map<string, string | number | null>;
   _filChannelState?: { ui?: { refresh?: () => void } };
 }
 

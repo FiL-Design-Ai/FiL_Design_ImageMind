@@ -20,7 +20,8 @@ import type { FilNodeState } from "@/nodes2/filState";
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
 
-const { setFieldEl, isLinked } = useWidgetSockets(props.state, DIRECTOR_SOCKET_INPUTS, ["seed", "control_after_generate"]);
+const { setFieldEl, isLinked } = useWidgetSockets(props.state, DIRECTOR_SOCKET_INPUTS,
+  ["seed", "control_after_generate", "mode", "camera_motion", "language"]);
 const linkedTip = (name: string, own: string) =>
   isLinked(name) ? t("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : own;
 
@@ -58,6 +59,11 @@ const cameraMotion = stringField("camera_motion", "Auto / Freeform");
 const languageOptions = computed(() => comboOptions("language", ["en", "ru", "zh"]));
 const controlOptions = computed(() => comboOptions("control_after_generate", ["fixed", "increment", "decrement", "randomize"]));
 const modeOptions = computed(() => comboOptions("mode", ["DiT Image (Static)", "Video (Wan2.1 / Hunyuan / LTX)"]));
+// Compact labels only. The graph and API still use the full schema values.
+const MODE_LABELS = {
+  "DiT Image (Static)": "DiT Image",
+  "Video (Wan2.1 / Hunyuan / LTX)": "Video",
+};
 const cameraMotionOptions = computed(() => comboOptions("camera_motion", [
   "Auto / Freeform",
   "Static / Locked-off",
@@ -74,11 +80,11 @@ const cameraMotionOptions = computed(() => comboOptions("camera_motion", [
 ]));
 const isVideoMode = computed(() => mode.value.toLowerCase().includes("video"));
 function warnInvalidSeed() {
-  toast.warning(t("pdp_seed_range", "Enter an integer from 0 to 9007199254740991."));
+  toast.warning(t("pdp_seed_range", "Enter an integer from 0 to 9007199254740991. The previous value was kept."));
 }
 // Two-letter codes are what the widget stores and what the backend interpolates
 // into the language rule; the flags are display only.
-const LANGUAGE_LABELS: Record<string, string> = { en: "🇬🇧 English", ru: "🇷🇺 Русский", zh: "🇨🇳 中文" };
+const LANGUAGE_LABELS = computed(() => ({ en: t("pda_lang_en", "🇬🇧 English"), ru: t("pda_lang_ru", "🇷🇺 Russian"), zh: "🇨🇳 中文" }));
 </script>
 
 <template>
@@ -87,27 +93,28 @@ const LANGUAGE_LABELS: Record<string, string> = { en: "🇬🇧 English", ru: "�
          FilTextArea on its single-root path where `$el` IS the textarea —
          which is what `setFieldEl` anchors the socket dot to. -->
     <div class="fil-pd-instruction-row">
-      <FilTextArea :ref="(el: unknown) => setFieldEl('instruction', el)"
+      <FilTextArea data-fil-field="instruction" :ref="(el: unknown) => setFieldEl('instruction', el)"
         v-model="instruction" :rows="3" toolbar :linked="isLinked('instruction')"
         :placeholder="t('pdp_instruction_ph', 'What to change: style, light, medium… e.g. “make it photorealistic, like a real photo”')"
         :title="linkedTip('instruction', t('pdp_instruction_tt', 'The instruction is the only creative direction the LLM follows. Type it or wire a STRING link.'))" />
       <AssistColumn v-model="instruction" :state="state" :editable="!isLinked('instruction')" context="instruction" />
     </div>
 
-    <FilTextArea :ref="(el: unknown) => setFieldEl('source_prompt', el)" class="fil-pd-grow"
+    <FilTextArea data-fil-field="source_prompt" :ref="(el: unknown) => setFieldEl('source_prompt', el)" class="fil-pd-grow"
       v-model="sourcePrompt" :rows="4" toolbar :linked="isLinked('source_prompt')"
       :placeholder="t('pdp_source_ph', 'The prompt to rewrite — type it or wire a STRING link…')"
       :title="linkedTip('source_prompt', t('pdp_source_tt', 'The existing prompt the LLM rewrites. A wired link overrides this field.'))" />
 
-    <FilSegmented v-model="mode" :options="modeOptions"
+    <FilSegmented v-model="mode" :options="modeOptions" :option-labels="MODE_LABELS" :disabled="isLinked('mode')"
       :label="t('pdp_mode', '🎬 Mode')"
       :title="t('pdp_mode_tt', 'Generation target: DiT Static Image or Kinetic Video prompt.')" />
 
-    <FilSelect v-if="isVideoMode" v-model="cameraMotion" :options="cameraMotionOptions" inline-label
+    <FilSelect v-if="isVideoMode || isLinked('camera_motion')" v-model="cameraMotion" :options="cameraMotionOptions" inline-label
+      :disabled="isLinked('camera_motion')"
       :label="t('pdp_camera_motion', '🎥 Camera')"
       :title="t('pdp_camera_motion_tt', 'Enforced camera trajectory for video generation.')" />
 
-    <FilSegmented v-model="language" :options="languageOptions" :option-labels="LANGUAGE_LABELS"
+    <FilSegmented v-model="language" :options="languageOptions" :option-labels="LANGUAGE_LABELS" :disabled="isLinked('language')"
       :label="t('pdp_language', '🌐 Language')"
       :title="t('pdp_language_tt', 'Language of the finished prompt.')" />
 

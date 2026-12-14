@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeScratchWorkflow, openBlankWorkflow } from "./comfyWindow";
+import { closeScratchWorkflow, nodePanel, openBlankWorkflow } from "./comfyWindow";
 
 test("Upscaler Simple keeps its optional-model controls and graph-driven value in real ComfyUI workflow data", async ({ page }) => {
   await page.goto("/");
@@ -45,12 +45,12 @@ test("Upscaler Simple keeps its optional-model controls and graph-driven value i
     expect(nodeIds.linkId, "the test graph must contain a real ComfyUI link").not.toBeNull();
     expect(nodeIds.outputs).toEqual(["image", "tiles", "latent", "latent_tiles", "layout"]);
 
-    const simplePanel = page.locator(".fil-up-root").nth(1);
-    const factorInput = page.locator('.fil-up-root input[aria-label="🔍 Upscale factor"]').nth(1);
-    await expect(factorInput).toBeVisible();
-    await expect(factorInput).toBeDisabled();
+    let simplePanel = await nodePanel(page, nodeIds.simpleId, ".fil-up-root");
+    const factorInput = () => simplePanel.getByRole("slider", { name: "🔍 Upscale factor" });
+    await expect(factorInput()).toBeVisible();
+    await expect(factorInput()).toBeDisabled();
 
-    const overlapInput = simplePanel.locator("input.fil-w-num").nth(2);
+    const overlapInput = simplePanel.locator(".fil-up-field").filter({ hasText: "🧵 Overlap" }).getByRole("textbox");
     await overlapInput.fill("96");
     await overlapInput.press("Enter");
     await simplePanel.getByRole("button", { name: /VRAM Profile/ }).click();
@@ -59,7 +59,8 @@ test("Upscaler Simple keeps its optional-model controls and graph-driven value i
     const savedGraph = await page.evaluate(() => window.app.graph.serialize?.());
     if (!savedGraph) throw new Error("ComfyUI graph serializer is unavailable");
     await page.evaluate(async (graph) => window.app.loadGraphData?.(graph), savedGraph);
-    await expect(factorInput).toBeDisabled();
+    simplePanel = await nodePanel(page, nodeIds.simpleId, ".fil-up-root");
+    await expect(factorInput()).toBeDisabled();
     await expect(simplePanel.locator("select")).toHaveValue("Ultra Quality");
 
     const restored = await page.evaluate(async ({ simpleId, sourceId }) => {

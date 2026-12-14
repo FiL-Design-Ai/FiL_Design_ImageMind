@@ -12,6 +12,7 @@
  * remembered or the next frame would put the channel straight back.
  */
 
+import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 import type { NodeId, WirelessChannel, WirelessGraph, WirelessNode } from "./types";
 import { allNodes, isChannelNode, nodeTitle } from "./graphAccess";
 import type { WirelessPlan } from "./plan";
@@ -110,7 +111,7 @@ export function channelTargets(
         targets.push({ ...base, state: "selfLoop", checked: false, disabled: true });
         return;
       }
-      if (input.link != null) {
+      if (inputConnected(node, slotIndex)) {
         targets.push({ ...base, state: "wired", checked: false, disabled: true });
         return;
       }
@@ -159,7 +160,7 @@ function channelsOfType(plan: WirelessPlan, type: string): number {
 function hasFreeSiblingOfType(node: WirelessNode, type: string, exceptInputName: string): boolean {
   return (node.inputs ?? []).some((input) => {
     if (!input || input.name === exceptInputName || input.type !== type) return false;
-    return input.link == null;
+    return !inputConnected(node, input);
   });
 }
 
@@ -280,20 +281,20 @@ export function takeOverWiredInput(
 ): TakeOverUndo | null {
   const slotIndex = (node.inputs ?? []).findIndex((s) => s.name === inputName);
   if (slotIndex < 0) return null;
-  const input = node.inputs![slotIndex];
-  if (input.link == null) return null; // nothing to take over
+  const id = inputLinkId(node, slotIndex);
+  if (id == null) return null; // nothing to take over
   if (dependencyCycles(graph).wouldCycle(channel.origin_id, node.id)) return null;
   const host = node as { disconnectInput?: (slot: number) => unknown };
   if (typeof host.disconnectInput !== "function") return null;
 
   // Remember what the wire was before it is gone.
-  const link = graph.links?.[input.link];
+  const link = graphLink(graph, id);
   const origin_id = link?.origin_id;
   const origin_slot = link?.origin_slot;
   if (origin_id == null || origin_slot == null) return null;
 
   host.disconnectInput(slotIndex);
-  if (input.link != null) return null; // the host declined to drop it
+  if (inputConnected(node, slotIndex)) return null; // the host declined to drop it
 
   subscribeInput(node, inputName, channel);
   invalidateWirelessPlan();

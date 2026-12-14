@@ -1,3 +1,4 @@
+import { graphLink, inputLinkId, outputLinkIds } from "@/nodes2/graphAccess";
 /**
  * "Fix node (recreate)" that actually replaces the node.
  *
@@ -112,8 +113,7 @@ function copyWidgetValues(src: GraphNode, dest: GraphNode): void {
 
 function reconnectInputs(src: GraphNode, dest: GraphNode, graph: Graph): void {
   for (const input of src.inputs ?? []) {
-    if (input.link == null) continue;
-    const link = graph.links[input.link];
+    const link = graphLink(graph, inputLinkId(src, input)) as Link | undefined;
     if (!link) continue;
     const origin = graph.getNodeById(link.origin_id);
     const destSlot = slotIndex(dest.inputs, input.name);
@@ -129,8 +129,8 @@ function reconnectOutputs(src: GraphNode, dest: GraphNode, graph: Graph): void {
     const destSlot = slotIndex(dest.outputs, output.name);
     if (destSlot < 0 || !dest.connect) continue;
     // Snapshot: connecting rewrites the link tables we are iterating.
-    const links = [...(output.links ?? [])]
-      .map((id) => graph.links[id])
+    const links = outputLinkIds(src, output)
+      .map((id) => graphLink(graph, id))
       .filter((l): l is Link => Boolean(l));
     for (const link of links) {
       const target = graph.getNodeById(link.target_id);

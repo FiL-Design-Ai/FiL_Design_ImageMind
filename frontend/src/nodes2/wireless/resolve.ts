@@ -58,6 +58,7 @@
  * deduction rather than a preference.
  */
 
+import { inputConnected } from "@/nodes2/graphAccess";
 import type {
   AmbiguousEntry,
   DormantEntry,
@@ -141,7 +142,7 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
       const channel = resolveSubscription(node, inputName, channels);
       const channelName = channel?.name ?? savedName;
 
-      if (input.link != null) {
+      if (inputConnected(node, input)) {
         dormant.push({ node_id: node.id, input: inputName, channelName });
         continue;
       }
@@ -203,7 +204,7 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
   const freeSlotsOfType = new Map<string, number>();
   for (const node of receivers) {
     (node.inputs ?? []).forEach((input) => {
-      if (input.link != null) return;
+      if (inputConnected(node, input)) return;
       const ofType = channelsByType.get(input.type);
       if (!ofType?.some((channel) => reachable(input, channel))) return;
       const key = claimKey(node.id, input.type);
@@ -231,7 +232,7 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
   for (const node of receivers) {
     const freeByType = new Map<string, WirelessSlot[]>();
     (node.inputs ?? []).forEach((input) => {
-      if (input.link != null) return;
+      if (inputConnected(node, input)) return;
       if (claimed.has(claimKey(node.id, input.name))) return;
       // Rule 9, same reason as the count above: an input nothing of this type
       // may name is not part of the cluster the pairing has to cover.
@@ -270,7 +271,7 @@ export function resolveWireless(graph: WirelessGraph, channels: WirelessChannel[
 
   for (const node of receivers) {
     (node.inputs ?? []).forEach((input, slotIndex) => {
-      if (input.link != null) return; // occupied — rule 1 already covered it above if subscribed
+      if (inputConnected(node, input)) return; // occupied — rule 1 already covered it above if subscribed
       if (claimed.has(claimKey(node.id, input.name))) return; // rule 2
 
       const ofType = channelsByType.get(input.type);

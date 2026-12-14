@@ -1,3 +1,4 @@
+import { inputLinkId } from "@/nodes2/graphAccess";
 import { defineAsyncComponent, reactive } from "vue";
 import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
@@ -96,7 +97,7 @@ export const loraPrompterNode: NodeModule = {
       const entry = Array.isArray(entries) ? entries[0] as { triggers?: unknown } | undefined : undefined;
       if (state && typeof entry?.triggers === "string") {
         const ui = reactive(state.ui);
-        ui.runtimeTriggerLink = this.inputs?.find(input => input.name === "triggers")?.link;
+        ui.runtimeTriggerLink = inputLinkId(this, "triggers");
         ui.runtimeTriggers = entry.triggers;
       }
       return result;

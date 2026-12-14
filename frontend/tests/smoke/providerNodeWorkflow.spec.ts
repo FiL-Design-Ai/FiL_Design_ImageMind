@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { closeScratchWorkflow, openBlankWorkflow } from "./comfyWindow";
+import { closeScratchWorkflow, fillNumber, openBlankWorkflow } from "./comfyWindow";
 
 test("Provider Loader exposes local providers and preserves its selected config", async ({ page }, testInfo) => {
   if (testInfo.project.name === "nodes2") {
@@ -20,7 +20,7 @@ test("Provider Loader exposes local providers and preserves its selected config"
   await page.route("**/fil_design_imagemind/models/**", async (route) => {
     const provider = new URL(route.request().url()).pathname.split("/").at(-1);
     const forced = new URL(route.request().url()).searchParams.get("force") === "1";
-    const available = provider === "vllm" || provider === "lmstudio" || (provider === "ollama" && forced);
+    const available = provider === "google" || provider === "lmstudio" || (provider === "ollama" && forced);
     const model = `smoke-${provider}-model`;
     await route.fulfill({
       status: 200,
@@ -71,8 +71,8 @@ test("Provider Loader exposes local providers and preserves its selected config"
     await page.getByRole("button", { name: /Refresh/ }).click();
     await expect(page.locator(".fb-card").filter({ hasText: "smoke-ollama-model" })).toBeVisible();
 
-    await page.locator(".fb-row").filter({ hasText: "vLLM (server)" }).click();
-    const modelCard = page.locator(".fb-card").filter({ hasText: "smoke-vllm-model" });
+    await page.locator(".fb-row").filter({ hasText: "Google AI" }).click();
+    const modelCard = page.locator(".fb-card").filter({ hasText: "smoke-google-model" });
     await expect(modelCard).toBeVisible();
     const toolbar = await page.locator(".fb-bar").evaluate((bar) => {
       const search = bar.querySelector(".fb-search-input")!.getBoundingClientRect();
@@ -81,12 +81,12 @@ test("Provider Loader exposes local providers and preserves its selected config"
     });
     expect(toolbar.width).toBeGreaterThanOrEqual(160);
     expect(toolbar.separated).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("provider-picker-vllm.png") });
+    await page.screenshot({ path: testInfo.outputPath("provider-picker-google.png") });
     await modelCard.click();
     await page.getByRole("button", { name: /Use this model/ }).click();
 
-    await expect(trigger).toContainText("vLLM");
-    await expect(trigger).toContainText("smoke-vllm-model");
+    await expect(trigger).toContainText("Google AI");
+    await expect(trigger).toContainText("smoke-google-model");
     await expect(loader.getByRole("switch")).toHaveCount(0);
 
     await trigger.click();
@@ -99,7 +99,7 @@ test("Provider Loader exposes local providers and preserves its selected config"
     await expect(trigger).toContainText("LM Studio");
     await expect(trigger).toContainText("smoke-lmstudio-model");
     await trigger.click();
-    await page.locator(".fb-row").filter({ hasText: "vLLM (server)" }).click();
+    await page.locator(".fb-row").filter({ hasText: "Google AI" }).click();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(trigger).toContainText("smoke-lmstudio-model");
 
@@ -107,12 +107,8 @@ test("Provider Loader exposes local providers and preserves its selected config"
     await unload.click();
 
     await loader.getByRole("button", { name: /Advanced Parameters/ }).click();
-    const temperature = loader.getByRole("textbox", { name: /Temperature/ });
-    await temperature.fill("1.25");
-    await temperature.press("Enter");
-    const maxTokens = loader.getByRole("textbox", { name: /Max tokens/ });
-    await maxTokens.fill("512");
-    await maxTokens.press("Enter");
+    await fillNumber(loader.locator('input.fil-w-num[aria-label*="Temperature"]'), "1.25");
+    await fillNumber(loader.locator('input.fil-w-num[aria-label*="Max tokens"]'), "512");
 
     const savedGraph = await page.evaluate((id) => {
       const node = window.app.graph._nodes.find((item) => (item as { id: number }).id === id) as {

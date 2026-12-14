@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import TypedDict
 
 
-class ResolutionProfile(TypedDict):
+class ProfileLimits(TypedDict, total=False):
+    max_ratio: int
+
+
+class ResolutionProfile(ProfileLimits):
     label: str
     default_mp: float
     min_mp: float
@@ -20,7 +24,7 @@ class ResolutionProfile(TypedDict):
 
 
 PROFILES: dict[str, ResolutionProfile] = json.loads(
-    (Path(__file__).resolve().parents[1] / "frontend/src/modelResolutionProfiles.json").read_text(encoding="utf-8")
+    (Path(__file__).resolve().parents[1] / "data/modelResolutionProfiles.json").read_text(encoding="utf-8")
 )
 DEFAULT_PROFILE = "minimax_h3_image"
 DEFAULT_RATIO = "1:1"
@@ -49,6 +53,17 @@ def calculate_resolution(profile_id: str, aspect_ratio: str, megapixels: float) 
     width = round(w * scale / step) * step
     height = round(h * scale / step) * step
     lower, upper = profile["min_side"], profile["max_side"]
+    if limit := profile.get("max_ratio"):
+        if max(w, h) > limit * min(w, h):
+            raise ValueError(f'{profile["label"]} supports aspect ratios up to {limit}:1.')
+        # Match the preview even when snapping pushes the canvas over the area cap.
+        if max(width, height) > upper:
+            scale = upper / max(w, h)
+            width, height = (round(side * scale / step) * step for side in (w, h))
+        short, long = sorted((width, height))
+        area = int(profile["max_mp"] * 1024 * 1024)
+        long = min(long, short * limit, area // (short * step) * step)
+        width, height = (long, short) if w >= h else (short, long)
     if not (lower <= width <= upper and lower <= height <= upper):
         raise ValueError(f'Both sides must be within {lower}–{upper} px for {profile["label"]} (got {width} × {height}).')
     return width, height

@@ -40,7 +40,7 @@ function select(value: T) {
       :class="{ active: opt === modelValue, disabled }"
       :aria-checked="opt === modelValue"
       :disabled="disabled"
-      :title="tooltips?.[opt] ?? opt"
+      :title="tooltips?.[opt] ?? optionLabels?.[opt] ?? opt"
       @click="select(opt)"
     >
       {{ optionLabels?.[opt] ?? opt }}

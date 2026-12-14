@@ -20,6 +20,12 @@ const frame = computed(() => images.value[index.value]);
 const url = computed(() => frame.value ? imageUrl(frame.value) : "");
 const busy = ref(false);
 const feedback = ref("");
+// Temporary file/clipboard messages must not permanently hide the gate state.
+watch(feedback, (message, _, onCleanup) => {
+  if (!message) return;
+  const timer = window.setTimeout(() => { feedback.value = ""; }, 2500);
+  onCleanup(() => window.clearTimeout(timer));
+});
 const failed = ref(false);
 const hasFrame = computed(() => Boolean(url.value) && !failed.value);
 const canContinue = computed(() => pauseOnRun.value === "ON" && Boolean(preview.value?.token));

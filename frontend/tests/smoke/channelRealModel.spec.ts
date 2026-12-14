@@ -67,7 +67,7 @@ test("📡 Channel feeds a real Krea2 two-stage generation", async ({ page }) =>
       const stepCount = make("PrimitiveInt", [380, 1080]);
       const seedChannel = make("FiLChannel", [680, 1080]);
       const stepsChannel = make("FiLChannel", [940, 1080]);
-      const sampler = make("FiLTwoStageSampler", [1350, 250]);
+      const sampler = make("FiLTwoStageSamplerV2", [1350, 250]);
       const saver = make("SaveImage", [1860, 250]);
       const frames = async (count: number) => {
         for (let index = 0; index < count; index++) await new Promise((resolve) => requestAnimationFrame(resolve));

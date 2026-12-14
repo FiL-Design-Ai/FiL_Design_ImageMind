@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePanelText } from "@/composables/usePanelText";
+const tr = usePanelText();
 /**
  * Number-input field accepting math expressions like `1024+64`.
  * Equivalent of the legacy `<input type=number>` with raw-eval math hook.
@@ -207,7 +209,7 @@ function onScrubPointerDown(e: PointerEvent) {
         type="button"
         class="fil-w-num-arrow fil-w-num-arrow-left"
         tabindex="-1"
-        aria-label="Decrement"
+        :aria-label="tr('Decrement', 'Уменьшить')"
         :disabled="disabled || (min != null && modelValue <= min)"
         @mousedown.prevent
         @click="bump($event.shiftKey ? -10 : -1)"
@@ -241,7 +243,7 @@ function onScrubPointerDown(e: PointerEvent) {
         type="button"
         class="fil-w-num-arrow fil-w-num-arrow-right"
         tabindex="-1"
-        aria-label="Increment"
+        :aria-label="tr('Increment', 'Увеличить')"
         :disabled="disabled || (max != null && modelValue >= max)"
         @mousedown.prevent
         @click="bump($event.shiftKey ? 10 : 1)"

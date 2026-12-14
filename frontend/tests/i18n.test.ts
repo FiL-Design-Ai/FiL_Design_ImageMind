@@ -92,3 +92,24 @@ describe("useI18n language loading", () => {
     expect(t("cr_mode_original", "New shot")).toBe("Новый кадр");
   });
 });
+
+it("drops stale Russian labels immediately and reuses the loaded dictionaries", async () => {
+  vi.resetModules();
+  let done!: (data: Record<string, string>) => void;
+  const pending = new Promise<Record<string, string>>(resolve => { done = resolve; });
+  const load = vi.fn((url: string) => url.endsWith("/ru") ? Promise.resolve({ label: "Шаги" }) : pending);
+  vi.doMock("@/api/client", () => ({ getJson: load }));
+  const { useI18n, setLocale } = await import("@/composables/useI18n");
+  await setLocale("Русский");
+  const { t, state } = useI18n();
+  expect(t("label", "Steps")).toBe("Шаги");
+  const loading = setLocale("English");
+  expect(state.lang).toBe("en");
+  expect(t("label", "Steps")).toBe("Steps");
+  done({ label: "Schedule steps" });
+  await loading;
+  await setLocale("Русский");
+  await setLocale("English");
+  expect(t("label", "Steps")).toBe("Schedule steps");
+  expect(load).toHaveBeenCalledTimes(2);
+});

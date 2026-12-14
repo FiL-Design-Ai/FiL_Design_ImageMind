@@ -35,7 +35,7 @@ def _pixel_upscalers() -> list[str]:
         import folder_paths
 
         names = folder_paths.get_filename_list("upscale_models")
-        return list(names) if names else ["(none)"]
+        return [*names, "(none)"]
     except Exception:  # pragma: no cover
         return ["(none)"]
 
@@ -61,8 +61,8 @@ class FiLHighResFix(io.ComfyNode):
             inputs=[
                 FilHiresScript.Input("script", optional=True,
                                      tooltip=t("hrf_script", "Optional upstream FiL script to extend.")),
-                io.Combo.Input("upscale_type", options=["latent", "pixel", "both"], default="latent",
-                               tooltip=t("hrf_upscale_type", "Upscale in latent space, pixel space, or both.")),
+                io.Combo.Input("upscale_type", options=["auto", "latent", "pixel", "both"], default="auto",
+                               tooltip=t("hrf_upscale_type", "Auto uses pixel scaling for Ideogram 4.6 and latent scaling otherwise.")),
                 io.Combo.Input("hires_ckpt_name", options=_checkpoints(), default="(use same)",
                                tooltip=t("hrf_ckpt", "Checkpoint for the hires pass. '(use same)' reuses the base model.")),
                 io.Combo.Input("latent_upscaler", options=_LATENT_METHODS, default="nearest-exact",

@@ -27,6 +27,7 @@ import { LOG_TAG } from "@/constants/brand";
 import {
   LINKS_NEVER,
   LINKS_SELECTED,
+  onWirelessEnabledChange,
   wirelessEnabled,
   wirelessLabelsShown,
   wirelessLinkMode,
@@ -50,6 +51,7 @@ interface LiteCanvas {
   graph?: CanvasGraph;
   onDrawBackground?: ((ctx: CanvasRenderingContext2D, area: unknown) => void) | null;
   onDrawForeground?: ((ctx: CanvasRenderingContext2D, area: unknown) => void) | null;
+  setDirty?: (foreground: boolean, background: boolean) => void;
   ds?: { scale?: number };
 }
 type CanvasGraph = WirelessGraph & { getNodeById?: (id: NodeId) => CanvasNode | null };
@@ -202,12 +204,36 @@ export function installWirelessOverlay(app: ComfyApp): void {
   if ((canvas as { __filWirelessOverlay?: boolean }).__filWirelessOverlay) return;
 
   const syncWidgets = createWirelessWidgetSync();
-  // Independent of link visibility and selection; idle canvases must unlock too.
-  const timer = setInterval(() => syncWidgets(app.graph as WirelessGraph | undefined), 250);
-  window.addEventListener("pagehide", () => {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  function stopWidgetSync(): void {
     clearInterval(timer);
+    timer = undefined;
     syncWidgets(null);
-  }, { once: true });
+  }
+  function syncActiveGraph(): void {
+    syncWidgets(app.graph as WirelessGraph | undefined);
+  }
+  function applyEnabledSetting(): void {
+    if (wirelessEnabled()) {
+      syncActiveGraph();
+      // Link visibility does not control whether channels can lock fields.
+      timer ??= setInterval(syncActiveGraph, 250);
+    } else {
+      stopWidgetSync();
+    }
+    canvas?.setDirty?.(true, true);
+  }
+
+  const unsubscribe = onWirelessEnabledChange(applyEnabledSetting);
+  window.addEventListener("pageshow", applyEnabledSetting);
+  window.addEventListener("pagehide", (event) => {
+    stopWidgetSync();
+    if (!event.persisted) {
+      unsubscribe();
+      window.removeEventListener("pageshow", applyEnabledSetting);
+    }
+  });
+  applyEnabledSetting();
 
   let background: { graph: CanvasGraph; plan: WirelessPlan } | undefined;
   const previousBg = canvas.onDrawBackground;

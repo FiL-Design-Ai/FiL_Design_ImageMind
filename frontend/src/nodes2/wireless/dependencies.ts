@@ -1,3 +1,4 @@
+import { linkEntries } from "./graphAccess";
 import type { LinkToCreate, NodeId, WirelessGraph } from "./types";
 
 /** Whether a proposed origin → target edge closes a dependency path. */
@@ -9,7 +10,7 @@ export function dependencyCycles(graph: WirelessGraph, wireless: LinkToCreate[] 
     next.add(String(target));
     downstream.set(key, next);
   }
-  for (const link of Object.values(graph.links ?? {})) {
+  for (const [, link] of linkEntries(graph)) {
     if (link) add(link.origin_id, link.target_id);
   }
   for (const link of wireless) add(link.origin_id, link.target_id);

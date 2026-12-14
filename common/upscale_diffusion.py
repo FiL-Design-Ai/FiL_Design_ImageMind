@@ -68,7 +68,19 @@ def _sample_and_decode_tile_batch(
     # tiles_tensor is [B, H, W, 3] in 0..1 range
     # Ensure float32 for VAE encode
     tiles_f32 = tiles_tensor.float()
-    latent_samples = vae.encode(tiles_f32[:, :, :, :3])
+    rgb = tiles_f32[..., :3]
+    if len(rgb) > 1 and getattr(vae, "latent_dim", None) == 3 and not getattr(vae, "not_video", False):
+        # Comfy's video VAE treats BHWC as one clip. Encode independent
+        # single frames, then batch their latents for sampling and decoding.
+        frames = []
+        for tile in rgb.split(1):
+            comfy.model_management.throw_exception_if_processing_interrupted()
+            frames.append(vae.encode(tile))
+        latent_samples = torch.cat(frames, dim=0)
+    else:
+        latent_samples = vae.encode(rgb)
+    if len(latent_samples) != len(rgb):
+        raise ValueError("Ultimate Upscale: VAE encode changed the tile count.")
 
     latent_dict = {"samples": latent_samples}
     if refine_mask is not None:
@@ -117,6 +129,8 @@ def _sample_and_decode_tile_batch(
             f"Ultimate Upscale expects a 4D image or 5D single-frame VAE output; got {tuple(decoded.shape)}."
         )
 
+    if len(decoded) != len(rgb):
+        raise ValueError("Ultimate Upscale: VAE decode changed the tile count.")
     return torch.clamp(decoded[:, :, :, :3], 0.0, 1.0).to(device=tiles_tensor.device, dtype=tiles_tensor.dtype)
 
 

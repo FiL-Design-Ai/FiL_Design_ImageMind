@@ -93,7 +93,7 @@ def build_workflow():
             }
         },
         "10": {
-            "class_type": "FiLTwoStageSampler",
+            "class_type": "FiLTwoStageSamplerV2",
             "inputs": {
                 "stage1_model": ["7", 0],
                 "stage2_model": ["8", 0],

@@ -1,4 +1,17 @@
-# Adding a theme
+# Adding an ImageMind panel theme
+
+The unified Classic and Nodes 2.0 panels use `frontend/src/styles/panelTheme.ts`.
+Keep the existing settings labels stable. They are stored in ComfyUI preferences.
+
+1. For a new name, register the key in the typed theme records in `brand.ts` and `vueNodeSkin.ts` as required by the compiler.
+2. Add a row in `tones` and a dropdown label in `THEME_VALUE_TO_NAME`. The latter also sets menu order.
+3. Check accent and secondary text on the body, field and hover backgrounds, and dark text on the accent. Aim for 4.5:1 or higher.
+4. Use the shared `--fil-ui-*` variables in panels, popovers and shadow roots. Canvas code reads the active colour on repaint. Preserve per-node Save Image overrides and keep display colours out of serialized workflows.
+5. From `frontend/`, run `npm run typecheck`, `npm test`, `npm run build`, `npm run check:bundle` and `npx playwright test -c playwright.comfy.config.ts panelThemes modernPanels`. Inspect both renderers at 100%. Setting `FIL_THEME_SCREENSHOTS` to an output folder enables Chrome screenshots in the theme test.
+
+The unified UI skips the legacy theme effects and glass surfaces. The notes below document the older style path.
+
+## Legacy theme reference
 
 A theme is not one edit. It is **six places in three files**, plus a build, plus
 a contrast budget — and three of those places fail *silently* if you skip them:

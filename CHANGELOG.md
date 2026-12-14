@@ -1,9 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-14)
+
+### Upgrade notes
+
+- The pack now registers 32 node types. Classic and Nodes 2.0 share the same FiL panels. The former New node UI setting is ignored.
+- Two Stage Sampler V2 (`FiLTwoStageSamplerV2`) replaces `FiLTwoStageSampler`. The inputs, outputs and sampling algorithm are unchanged. Existing graphs using the old ID need migration. In a copy of the workflow JSON replace the exact quoted value `"FiLTwoStageSampler"` with `"FiLTwoStageSamplerV2"`, then reopen and verify connections before saving. Keep the original file for rollback.
+
+### Added
+
+- Shared Jelly controls, Rubber selectors, animated menus, and per-node adaptations for ports and panel layout.
+- Save Image supports batch naming, optional metadata and a preview. Two Stage Sampler V2 shows RAW and Turbo controls side by side.
+- Optic Scanner can review and recompile a stored Scene Map locally. Prompt Director can read connected text in subgraphs.
 
 ### Fixed
 
+- Panel language now updates sliders, tooltips, the Scanner seed menu and provider diagnostics in open panels. Switching languages keeps the existing graph and widget values.
 - **Node colour registration against ComfyUI frontend 1.4.161.** `registerStyledNode()`
   (`frontend/src/nodes2/nodeStyle.ts`) no longer assigns `color`/`bgcolor`/`boxcolor` to the node
   **type**. The new frontend routes those fields through the tracked node-style store, whose setter

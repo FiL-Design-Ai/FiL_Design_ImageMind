@@ -31,6 +31,24 @@ def _base_kwargs(**over):
     return kwargs
 
 
+def test_auto_is_default_and_supports_scaling_without_model(monkeypatch):
+    import torch
+
+    fields = _inputs_by_id(FiLHighResFix.GET_SCHEMA())
+    assert fields["upscale_type"].default == "auto"
+    assert "(none)" in fields["pixel_upscaler"].options
+    script = FiLHighResFix.execute(**_base_kwargs(upscale_type="auto"))[0]
+    monkeypatch.setattr(sampling, "is_ideogram46", lambda model: True)
+    monkeypatch.setattr(sampling, "_decode", lambda vae, latent, tiled: torch.ones(1, 32, 48, 3))
+    monkeypatch.setattr(sampling, "_encode", lambda vae, image, tiled: {"samples": image})
+    result, warnings = apply_hiresfix(
+        script["hiresfix"], model=object(), vae=object(), positive=None, negative=None,
+        latent={}, base_seed=0, cfg=1, sampler_name="euler", scheduler="simple",
+    )
+    assert result["samples"].shape == (1, 48, 72, 3)
+    assert not warnings
+
+
 def test_output_is_script_socket():
     schema = FiLHighResFix.GET_SCHEMA()
     assert len(schema.outputs) == 1

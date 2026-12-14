@@ -4,6 +4,7 @@
  * entry, and the node's title/body color. Mirrors the legacy
  * `web/core/node_style.js` contract.
  */
+import { isModern } from "@/ui/mode";
 import type { LGraphNode, LGraphNodeType } from "@/types/comfy";
 import { ACTIVE_PALETTE, activeThemeName } from "@/styles/brand";
 import { patchRecreateMenuItem } from "@/nodes2/recreateNode";
@@ -189,6 +190,8 @@ export function registerStyledNode(nodeType: LGraphNodeType, opts: StyledNodeOpt
     titleFontStyle: string,
     selected: boolean,
   ) {
+    // Easy-Use themes paint the native title immediately after this hook.
+    if (globalThis.document?.body?.classList.contains("comfyui-easyuse")) return;
     if ((globalThis as { app?: { canvas?: { low_quality?: boolean } } }).app?.canvas?.low_quality) return;
     const liteGraph = (globalThis as { LiteGraph?: Record<string, unknown> }).LiteGraph;
     ctx.font = titleFontStyle;
@@ -521,6 +524,8 @@ export function reapplyThemeToGraph(app: unknown): void {
     app as {
       graph?: {
         _nodes?: Array<{
+          type?: string;
+          boxcolor?: string;
           _filFamily?: string;
           color?: string;
           bgcolor?: string;
@@ -533,8 +538,14 @@ export function reapplyThemeToGraph(app: unknown): void {
   for (const node of nodes) {
     if (!node._filFamily) continue;
     if (node.properties?.fil_custom_color) continue;
-    node.color = "#ffffff";
-    node.bgcolor = ACTIVE_PALETTE.panelAlt;
+    if (node.type && isModern(node.type)) {
+      node.color = ACTIVE_PALETTE.panelAlt;
+      node.bgcolor = ACTIVE_PALETTE.panel;
+      node.boxcolor = ACTIVE_PALETTE.accent;
+    } else {
+      node.color = "#ffffff";
+      node.bgcolor = ACTIVE_PALETTE.panelAlt;
+    }
     // Belt-and-braces alongside `registerFilTypeColors()` (called by the
     // theme-switch path in `filExtension.ts`): that call fixes the host's
     // shared type→colour maps, this one fixes any already-placed node whose

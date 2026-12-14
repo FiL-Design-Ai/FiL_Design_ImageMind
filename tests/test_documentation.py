@@ -422,6 +422,7 @@ def test_comfyignore_keeps_dev_tooling_and_repo_only_docs_out():
     """
     patterns = _comfyignore_lines()
     must_exclude = [
+        "routes_diag.log", "docs/research/pixaroma/tools/inventory.py", "run_tests.bat",
         "tests/test_documentation.py", "tools/gen_style_previews.py",
         "scripts/dump_contracts.py", "requirements-dev.txt",
         ".pre-commit-config.yaml", ".github/workflows/ci.yml",
@@ -448,6 +449,8 @@ def test_comfyignore_still_ships_what_the_pack_needs_to_run():
         "__init__.py", "server_routes.py", "requirements.txt", "LICENSE",
         "README.md", "CHANGELOG.md", "config.example.yaml",
         "common/models.py", "nodes/node_scanner.py",
+        "data/modelResolutionProfiles.json",
+        "install_requirements.bat", "docs/licenses/Krea-Two-Stage-MIT.txt",
         "data/locales/en.json", "example_workflows/fil-image-to-prompt.json",
         "frontend/dist/fil_design_imagemind.js",
         "frontend/dist/style-previews/0112215f4991.webp",

@@ -6,26 +6,18 @@
  * call and disappear again immediately. Anything left behind here is a link
  * the user never drew, saved into their workflow.
  *
- * The undo does not trust `connect()` to be reversible by symmetry. It snapshots
- * the three places a link is recorded — `graph.links`, the target input's `link`,
- * the origin output's `links` — and restores those, so a host that stamps extra
- * bookkeeping during `connect()` still ends up with the state it started from.
+ * Modern LiteGraph keeps a single source of truth in its link Map. Deleting
+ * the temporary entries there also clears the renderer and widget state.
+ * Older hosts with independent slot records need those records restored too.
  *
- * `findNode` below looks a link's `origin_id`/`target_id` up only within the
- * one `graph` this call was given — never across a subgraph boundary, and not
- * by accident: `LGraphNode.connect()` records the new link in the *origin*
- * node's own `graph.links`, so a receiver living in a different graph would
- * never see it at resolve time — the link would sit on screen looking
- * connected while carrying nothing when the prompt actually runs. Skipping a
- * cross-graph pair here (silently, the same as any other node this call
- * can't find) is what keeps that from ever being attempted — see
- * `graphTree.ts` for where each graph in a workflow is resolved separately in
- * the first place, which is what makes origin and target the same graph or
- * nothing here.
+ * `findNode` only looks inside this graph. A cross-graph connection would be
+ * registered in the origin's graph, where the target could not resolve it.
+ * Each graph gets its own resolution, including subgraphs.
  */
 
 import type { LinkToCreate, NodeId, WirelessGraph, WirelessNode, WirelessSlot } from "./types";
-import { allNodes } from "./graphAccess";
+import { allNodes, linkEntries } from "./graphAccess";
+import { inputConnected } from "@/nodes2/graphAccess";
 
 export interface AppliedWireless {
   /** How many links were actually made — fewer than requested if a node or slot was missing. */
@@ -55,7 +47,11 @@ function findNode(graph: WirelessGraph, id: NodeId): WirelessNode | undefined {
 export function applyWirelessLinks(graph: WirelessGraph, links: LinkToCreate[]): AppliedWireless {
   const inputSnapshots: InputSnapshot[] = [];
   const outputSnapshots: OutputSnapshot[] = [];
-  const linkIdsBefore = new Set(Object.keys(graph.links ?? {}));
+  const table = graph.links;
+  const modernLinks = table instanceof Map ? table : undefined;
+  const legacyLinks = table instanceof Map ? undefined : table;
+  const linkIdsBefore = new Set(Array.from(linkEntries(graph), ([id]) => id));
+  const addedIds = new Set<NodeId>();
   const temporaryIds = new Set<string>();
   let created = 0;
   let restored = false;
@@ -64,8 +60,14 @@ export function applyWirelessLinks(graph: WirelessGraph, links: LinkToCreate[]):
     if (restored) return;
     restored = true;
 
-    if (graph.links) {
-      for (const id of temporaryIds) delete graph.links[Number(id)];
+    if (modernLinks) {
+      // LiteGraph's Map.delete invokes the graph's own link removal logic.
+      // Leave adjacent reroutes and dynamic inputs alone during serialization.
+      for (const id of addedIds) modernLinks.delete(id);
+      return;
+    }
+    if (legacyLinks) {
+      for (const id of addedIds) delete legacyLinks[id];
     }
 
     // Reverse order: if the same slot were ever snapshotted twice, the earliest
@@ -90,8 +92,10 @@ export function applyWirelessLinks(graph: WirelessGraph, links: LinkToCreate[]):
   // Earlier connections may grow or compact a receiver's slots.
   const requests = links.map((link) => ({ link, inputName: findNode(graph, link.target_id)?.inputs?.[link.target_slot]?.name }));
   function collectTemporaryIds(): void {
-    for (const id of Object.keys(graph.links ?? {})) {
-      if (!linkIdsBefore.has(id)) temporaryIds.add(id);
+    for (const [id] of linkEntries(graph)) {
+      if (linkIdsBefore.has(id)) continue;
+      addedIds.add(id);
+      temporaryIds.add(String(id));
     }
   }
   try {
@@ -102,12 +106,14 @@ export function applyWirelessLinks(graph: WirelessGraph, links: LinkToCreate[]):
       const outputSlot = origin.outputs?.[link.origin_slot];
       const targetSlot = target.inputs?.findIndex((slot) => slot.name === inputName) ?? -1;
       const inputSlot = target.inputs?.[targetSlot];
-      if (!outputSlot || !inputSlot || inputSlot.link != null) continue;
+      if (!outputSlot || !inputSlot || inputConnected(target, targetSlot)) continue;
 
-      inputSnapshots.push({ slot: inputSlot, node: target, link: inputSlot.link });
-      outputSnapshots.push({ slot: outputSlot, links: outputSlot.links ? [...outputSlot.links] : outputSlot.links });
+      if (!modernLinks) {
+        inputSnapshots.push({ slot: inputSlot, node: target, link: inputSlot.link });
+        outputSnapshots.push({ slot: outputSlot, links: outputSlot.links ? [...outputSlot.links] : outputSlot.links });
+      }
       origin.connect(link.origin_slot, target, targetSlot);
-      if (target.inputs?.[targetSlot]?.link != null) created += 1;
+      if (inputConnected(target, inputSlot.name)) created += 1;
     }
     collectTemporaryIds();
   } catch (error) {

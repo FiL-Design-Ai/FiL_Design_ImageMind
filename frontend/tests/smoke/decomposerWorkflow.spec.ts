@@ -52,7 +52,7 @@ test("Image Decomposer reacts to an image link and preserves prompt inputs in Co
     await expect(panel.locator(".fil-w-textarea-box")).toHaveAttribute("title", /add context/);
 
     await panel.locator("textarea").fill("A red bicycle leaning against a brick wall");
-    await panel.getByRole("button", { name: /Русский/ }).click();
+    await panel.getByRole("button", { name: /Russian|Русский/ }).click();
 
     const savedGraph = await page.evaluate(() => window.app.graph.serialize?.());
     if (!savedGraph) throw new Error("ComfyUI graph serializer is unavailable");

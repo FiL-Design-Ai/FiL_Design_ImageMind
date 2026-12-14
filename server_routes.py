@@ -959,7 +959,14 @@ def register_routes():
         sorted_raw = [x["raw"] for x in meta_list]
         return web.json_response({"sorted_models": sorted_raw})
 
+    from .common.scanner_review import register_review
+
+    register_review(server.routes, f"/{ROUTE_SLUG}/scanner/review", _reject_cross_site)
     _register_preset_routes(server.routes)
+
+    from .nodes.node_save_image import register_save_image_routes
+
+    register_save_image_routes(server.routes, f"/{ROUTE_SLUG}/save_image", _reject_cross_site)
 
     @server.routes.get(f"/{ROUTE_SLUG}/node_contracts")
     async def node_contracts(request):

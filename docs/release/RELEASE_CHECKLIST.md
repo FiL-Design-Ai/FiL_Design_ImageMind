@@ -15,7 +15,7 @@
 
 2. **Номер версии в пяти местах.**
    - `pyproject.toml` (`version = "X.Y.Z"`)
-   - `common/brand.py` (`EXTENSION_VERSION = "X.Y.Z"`)
+   - `common/brand.py` (`VERSION = "X.Y.Z"`)
    - `frontend/package.json` (`version = "X.Y.Z"`)
    - `frontend/package-lock.json` (в корне и в `packages[""]` — проще всего выполнить `npm install` в `frontend/`)
    - `docs/index.html` (версия в шапке и футере)
@@ -57,6 +57,8 @@
      npm run lint
      npm test
      ```
+
+Перед выпуском ZIP распакуй его в пустой каталог `custom_nodes` отдельного профиля ComfyUI. Сверь список типов с `RELEASE_NODES`, проверь контрольные суммы файлов, наличие примеров, лицензий и карты исходников. Запусти тесты регистрации и повторного открытия графа. Содержимое локальной установки и ключи в архив не включай.
 
 6. **Коммит.** Собранный `frontend/dist` (`.js`, `.js.map`, `.source-hash`) и
    сгенерированные контракты идут в том же коммите, что и смена версии, —

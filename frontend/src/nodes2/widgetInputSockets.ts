@@ -1,3 +1,4 @@
+import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 /**
  * Make a hidden native widget's input socket usable again.
  *
@@ -313,7 +314,7 @@ export function anchorWidgetInputSockets(node: LGraphNode, anchors: WidgetSocket
     // target to land on.
     setAlwaysVisible(
       node as NodeLike, name,
-      alwaysDots || (node as NodeLike).inputs?.find((i) => i.name === name)?.link != null,
+      alwaysDots || inputConnected(node, name),
     );
     setLabelledByPanel(node as NodeLike, name, true);
     const w = findFilWidget(node, name);
@@ -388,13 +389,15 @@ export function installWidgetSocketSync(prototype: unknown, names: string[], sta
 import { wirelessDrivenInputs } from "@/nodes2/wireless/widgetLocks";
 import type { WirelessGraph, WirelessNode } from "@/nodes2/wireless/types";
 
-export function readLinkedInputs(node: LGraphNode, names: string[]): Record<string, boolean> {
+export function readLinkedInputs(
+  node: LGraphNode, names: string[], published?: ReadonlySet<string>,
+): Record<string, boolean> {
   const n = node as NodeLike & WirelessNode;
-  const driven = n.graph ? wirelessDrivenInputs(n.graph as WirelessGraph).get(n) : undefined;
+  const driven = published ?? (n.graph ? wirelessDrivenInputs(n.graph as WirelessGraph).get(n) : undefined);
   const linked: Record<string, boolean> = {};
   for (const name of names) {
     const slot = n.inputs?.find((i) => i.name === name);
-    const hasPhysicalLink = slot?.link != null;
+    const hasPhysicalLink = inputConnected(n, slot);
     linked[name] = hasPhysicalLink || Boolean(driven?.has(name));
   }
   return linked;
@@ -455,7 +458,7 @@ export function takeOverWiredInput(node: LGraphNode, inputName: string): boolean
     disconnectInput?: (slot: number) => void;
     graph?: {
       links?: Record<number, { origin_id: number; origin_slot: number }>;
-      getNodeById?: (id: number) => { connect?: (slot: number, targetNode: unknown, targetSlot: number) => void } | null;
+      getNodeById?: (id: number | string) => { connect?: (slot: number, targetNode: unknown, targetSlot: number) => void } | null;
     };
   };
 
@@ -463,12 +466,11 @@ export function takeOverWiredInput(node: LGraphNode, inputName: string): boolean
   const slotIdx = n.inputs.findIndex((i) => i.name === inputName);
   if (slotIdx === -1) return false;
 
-  const slot = n.inputs[slotIdx];
-  const linkId = slot?.link;
+  const linkId = inputLinkId(n, slotIdx);
   if (linkId == null) return false;
 
-  const link = n.graph?.links?.[linkId];
-  if (!link) return false;
+  const link = graphLink(n.graph, linkId);
+  if (link?.origin_id == null || link.origin_slot == null) return false;
 
   const originId = link.origin_id;
   const originSlot = link.origin_slot;

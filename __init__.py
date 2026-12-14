@@ -46,7 +46,8 @@ class FiLExtension(ComfyExtension):
         from .nodes.node_upscale_simple import FiLUpscaleSimple
         from .nodes.node_tile_assembly import FiLTileAssembly
         from .nodes.node_ksampler import FiLKSampler
-        from .nodes.node_two_stage_sampler import FiLTwoStageSampler
+        from .nodes.node_two_stage_sampler_v2 import FiLTwoStageSamplerV2
+        from .nodes.node_save_image import FiLSaveImage
         from .nodes.node_hiresfix import FiLHighResFix
         from .nodes.node_noise_control import FiLNoiseControl
         from .nodes.node_decomposer import FiLImageDecomposer
@@ -78,7 +79,8 @@ class FiLExtension(ComfyExtension):
             FiLUpscaleSimple,
             FiLTileAssembly,
             FiLKSampler,
-            FiLTwoStageSampler,
+            FiLTwoStageSamplerV2,
+            FiLSaveImage,
             FiLHighResFix,
             FiLNoiseControl,
             FiLImageDecomposer,

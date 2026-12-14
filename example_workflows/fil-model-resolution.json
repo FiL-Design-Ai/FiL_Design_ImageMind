@@ -82,7 +82,7 @@
         9.25,
         {
           "ui": {
-            "vertical": true,
+            "vertical": false,
             "manual": true
           }
         }
@@ -93,7 +93,7 @@
         "megapixels": 9.25,
         "fil_model_resolution_view": {
           "ui": {
-            "vertical": true,
+            "vertical": false,
             "manual": true
           }
         }

@@ -30,6 +30,12 @@ from FiL_Design_ImageMind.nodes.node_model_resolution import FiLModelResolution
     ("sdxl", "1:1", 1, (1024, 1024)),
     ("flux_1", "1:1", 1, (1024, 1024)),
     ("flux_2", "1:1", 4, (2048, 2048)),
+    ("moss_image", "1:1", 0.25, (512, 512)),
+    ("moss_image", "1:1", 1.5, (1248, 1248)),
+    ("moss_image", "1:1", 2, (1456, 1456)),
+    ("moss_image", "1:1", 4, (2048, 2048)),
+    ("ideogram_4_6_dev", "1:1", 16, (4096, 4096)),
+    ("ideogram_4_6_dev", "6:1", 16, (8160, 1360)),
     ("hidream_i1_dev", "1:1", 1, (1024, 1024)),
     ("wan_21", "26:15", 0.38, (832, 480)),
     ("wan_21", "16:9", 0.88, (1280, 720)),
@@ -55,6 +61,11 @@ def test_preset_extremes_and_inverse(ratio, profile):
 
 @pytest.mark.parametrize(("profile", "ratio", "mp"), [
     ("unknown", "1:1", 8),
+    ("moss_image", "1:1", 0.24),
+    ("moss_image", "1:1", 4.01),
+    ("ideogram_4_6_dev", "1:7", 1),
+    ("ideogram_4_6_dev", "7:1", 1),
+    ("ideogram_4_6_dev", "1:1", 16.01),
     ("minimax_h3_image", "0:1", 8),
     ("minimax_h3_image", "-2:1", 8),
     ("minimax_h3_image", "1.5:1", 8),
@@ -137,8 +148,9 @@ def test_sdxl_matches_stock_latent():
     assert_latent_matches(latent, stock, (1, 4, 128, 128))
 
 
-def test_flux2_matches_stock_latent():
-    width, height, latent = FiLModelResolution.execute("flux_2", "16:9", 1).result
+@pytest.mark.parametrize("profile", ["flux_2", "ideogram_4_6_dev", "moss_image"])
+def test_flux2_matches_stock_latent(profile):
+    width, height, latent = FiLModelResolution.execute(profile, "16:9", 1).result
     assert (width, height) == (1360, 768)
     stock, = EmptyFlux2LatentImage.execute(width, height).result
     assert_latent_matches(latent, stock, (1, 128, 48, 85))

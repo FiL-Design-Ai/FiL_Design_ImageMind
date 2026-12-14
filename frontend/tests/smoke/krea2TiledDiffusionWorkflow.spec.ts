@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openBlankWorkflow, closeScratchWorkflow, expectInputTextToFit } from "./comfyWindow";
+import { openBlankWorkflow, closeScratchWorkflow, fillNumber, expectInputTextToFit } from "./comfyWindow";
 
 test.describe("Krea2 Tiled Diffusion on a real ComfyUI canvas", () => {
   test.afterEach(async ({ page }) => {
@@ -25,10 +25,8 @@ test.describe("Krea2 Tiled Diffusion on a real ComfyUI canvas", () => {
     await panel.locator("textarea").fill("Preserve the face and clothing; restore fine fabric texture.");
 
     const field = (label: RegExp) => panel.locator(".fil-krea2-field").filter({ hasText: label });
-    await field(/Upscale factor/i).locator('input[type="text"]').fill("3.5");
-    await field(/Upscale factor/i).locator('input[type="text"]').press("Enter");
-    await field(/Denoise/i).locator('input[type="text"]').fill("0.45");
-    await field(/Denoise/i).locator('input[type="text"]').press("Enter");
+    await fillNumber(field(/Upscale factor/i).locator('input[type="text"]'), "3.5");
+    await fillNumber(field(/Denoise/i).locator('input[type="text"]'), "0.45");
     const seed = field(/Seed/i).locator('input[type="text"]');
     await seed.fill(String(Number.MAX_SAFE_INTEGER));
     await seed.press("Enter");

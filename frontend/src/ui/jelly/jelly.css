@@ -1,0 +1,142 @@
+.fil-jelly {
+  --accent: var(--fil-ui-accent);
+  --accent-bright: var(--fil-ui-bright);
+  --text: #e8eee6;
+  --muted: var(--fil-ui-muted);
+  --thumb-size: 26px;
+  --thumb-radius: calc(var(--thumb-size) / 2);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 18px 60px 16px;
+  align-content: center;
+  width: 100%;
+  height: 112px;
+  padding: 8px 15px;
+  border: 1px solid var(--fil-ui-line);
+  border-radius: 12px;
+  background: var(--fil-ui-panelAlt);
+  color: var(--text);
+  font: 500 12px/1.3 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.fil-jelly__caption,
+.fil-jelly__ticks {
+  display: flex;
+  align-items: center;
+}
+
+.fil-jelly__slider,
+.fil-jelly__rail {
+  --visual-position: clamp(0px, calc(var(--position) + var(--thumb-offset, 0px)), 100%);
+  position: relative;
+}
+
+.fil-jelly__slider {
+  align-self: end;
+  height: 32px;
+}
+
+.fil-jelly__rail {
+  position: absolute;
+  inset: 0 var(--thumb-radius);
+  pointer-events: none;
+}
+
+.fil-jelly__track,
+.fil-jelly__fill {
+  position: absolute;
+  height: 5px;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: 100px;
+}
+
+.fil-jelly__track {
+  inset-inline: -2px;
+  background: var(--fil-ui-line);
+}
+
+.fil-jelly__fill {
+  left: 0;
+  width: var(--visual-position);
+  background: linear-gradient(90deg, var(--fil-ui-edge), var(--accent));
+}
+
+.fil-jelly__marker {
+  position: absolute;
+  left: var(--visual-position);
+  top: 50%;
+}
+
+.fil-jelly__shape {
+  position: absolute;
+  left: calc(-1 * var(--shape-x));
+  top: calc(-1 * var(--shape-y));
+  width: calc(2 * var(--shape-x));
+  height: 70px;
+  background: linear-gradient(165deg, var(--accent-bright), var(--accent) 70%, var(--fil-ui-edge));
+}
+
+.fil-jelly__number {
+  position: absolute;
+  left: 50%;
+  top: var(--shape-y);
+  color: #172516;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fil-jelly__number small {
+  font-size: .83em;
+}
+
+.fil-jelly:has(input:focus-visible) {
+  outline: 2px solid #f1ffe6;
+  outline-offset: 2px;
+}
+
+.fil-jelly input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.fil-jelly input:active {
+  cursor: grabbing;
+}
+
+.fil-jelly input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+}
+
+.fil-jelly input::-moz-range-thumb {
+  border: 0;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+}
+
+.fil-jelly__ticks {
+  padding-inline: calc(var(--thumb-radius) - 4px);
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.fil-jelly__ticks span {
+  text-align: center;
+  width: 8px;
+  justify-content: center;
+  display: flex;
+}

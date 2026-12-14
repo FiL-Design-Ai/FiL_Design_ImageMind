@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { FilButton, FilChipGrid, FilSegmented, FilSelect } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
-import profiles from "@/modelResolutionProfiles.json";
+import profiles from "../../../../data/modelResolutionProfiles.json";
 
 const { state } = defineProps<{
   state: { nodeState: Record<string, unknown>; ui: { vertical?: boolean; manual?: boolean } };
@@ -44,8 +44,23 @@ const size = computed(() => {
   const h = Number(match[2]);
   if (w < 1 || h < 1) return null;
   const scale = Math.sqrt(mp * 1024 * 1024 / (w * h));
-  const width = snap(w * scale, p.multiple);
-  const height = snap(h * scale, p.multiple);
+  let width = snap(w * scale, p.multiple);
+  let height = snap(h * scale, p.multiple);
+  if ("max_ratio" in p) {
+    if (Math.max(w, h) > p.max_ratio * Math.min(w, h)) {
+      return { valid: false, error: `1:${p.max_ratio} – ${p.max_ratio}:1` } as const;
+    }
+    if (Math.max(width, height) > p.max_side) {
+      const bounded = p.max_side / Math.max(w, h);
+      width = snap(w * bounded, p.multiple);
+      height = snap(h * bounded, p.multiple);
+    }
+    const short = Math.min(width, height);
+    const area = p.max_mp * 1024 * 1024;
+    const long = Math.min(Math.max(width, height), short * p.max_ratio,
+      Math.floor(area / (short * p.multiple)) * p.multiple);
+    [width, height] = w >= h ? [long, short] : [short, long];
+  }
   const valid = Math.min(width, height) >= p.min_side && Math.max(width, height) <= p.max_side;
   const longest = Math.max(width, height);
   return { width, height, valid, frame: { width: `${76 * width / longest}px`, height: `${76 * height / longest}px` } };
@@ -134,6 +149,7 @@ function changeMp(event: Event, commit = false) {
         </div>
         <output>{{ size.width }} × {{ size.height }}</output>
       </div>
+      <p v-else-if="size?.error" class="resolution-error" role="status">{{ t("mr_ratios", "Aspect ratios") }} · {{ size.error }}</p>
       <p v-else class="resolution-error" role="status">
         {{ size ? `${size.width} × ${size.height}. ${t("mr_side_limits", "Allowed side length")} ${profile.min_side}–${profile.max_side} px.` : t("mr_invalid", "Enter two positive integers for the aspect ratio.") }}
       </p>

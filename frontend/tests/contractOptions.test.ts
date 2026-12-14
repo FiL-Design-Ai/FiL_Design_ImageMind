@@ -30,6 +30,7 @@ const NODE_ID_BY_FILE: Record<string, string> = {
   "Switch.vue": "FiLSignalSwitch",
   "DatasetForge.vue": "FiLDatasetForge",
   "KSamplerPanel.vue": "FiLKSampler",
+  "SaveImagePanel.vue": "FiLSaveImage",
   "NoiseControlPanel.vue": "FiLNoiseControl",
   "CleanerPanel.vue": "FiLNeuroCleaner",
   "ImageDecomposerPanel.vue": "FiLImageDecomposer",
@@ -45,7 +46,6 @@ const NODE_ID_BY_FILE: Record<string, string> = {
   "Krea2TiledDiffusionPanel.vue": "FiLKrea2TiledDiffusion",
   "LatentUpscaleProPanel.vue": "FiLLatentUpscalePro",
   "LoraPrompterPanel.vue": "FiLLoraPrompter",
-  "TwoStageSamplerPanel.vue": "FiLTwoStageSampler",
   "UltimateUpscalePanel.vue": "FiLUltimateUpscale",
   "ModelResolution.vue": "FiLModelResolution",
 };

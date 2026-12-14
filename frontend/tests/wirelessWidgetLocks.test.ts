@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, createGraph, createNode, slot, widgetSlot } from "./fakes/comfyHost";
 import { createWirelessWidgetSync, wirelessDrivenInputs } from "@/nodes2/wireless/widgetLocks";
+import { installWirelessOverlay } from "@/nodes2/wireless/overlay";
 import { readLinkedInputs } from "@/nodes2/widgetInputSockets";
 import { blockInput, subscribeInput } from "@/nodes2/wireless/subscriptions";
 import { invalidateWirelessPlan, livePlan } from "@/nodes2/wireless/livePlan";
-import { WIRELESS_ENABLED } from "@/stores/settings/wirelessSettings";
-import type { LGraphNode } from "@/types/comfy";
+import { WIRELESS_ENABLED, WIRELESS_SETTINGS } from "@/stores/settings/wirelessSettings";
+import type { ComfyApp, LGraphNode } from "@/types/comfy";
 
 afterEach(() => { vi.unstubAllGlobals(); invalidateWirelessPlan(); });
 
@@ -130,5 +131,68 @@ describe("wireless widget ownership", () => {
     s.app.setSetting(WIRELESS_ENABLED, false);
     s.sync(s.graph);
     expect(resync).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads published channel markers without walking the graph again", () => {
+    const s = scene();
+    const node = s.receiver as unknown as LGraphNode;
+    const lookup = vi.spyOn(s.graph, "getNodeById");
+    expect(readLinkedInputs(node, ["seed"], new Set(["seed"])).seed).toBe(true);
+    expect(readLinkedInputs(node, ["seed"], new Set()).seed).toBe(false);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("clears wireless flags on panels from the previous graph", () => {
+    const s = scene();
+    const receiver = s.receiver as typeof s.receiver & {
+      _filWirelessDrivenInputs?: Set<string>;
+      _filSyncWidgetSockets?: () => void;
+    };
+    const resync = vi.fn();
+    receiver._filSyncWidgetSockets = resync;
+    s.sync(s.graph);
+    expect(receiver._filWirelessDrivenInputs?.has("seed")).toBe(true);
+
+    s.sync(createGraph([]));
+    expect(receiver._filWirelessDrivenInputs?.size).toBe(0);
+    expect(s.disabled()).toEqual([]);
+    expect(resync).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the overlay poll only while enabled and immediately reflects a settings change", () => {
+    const s = scene();
+    const setting = WIRELESS_SETTINGS.find(({ id }) => id === WIRELESS_ENABLED);
+    const toggle = (enabled: boolean) => {
+      s.app.setSetting(WIRELESS_ENABLED, enabled);
+      setting?.onChange?.(enabled, !enabled);
+    };
+    vi.useFakeTimers();
+    try {
+      toggle(false);
+      installWirelessOverlay(s.app as unknown as ComfyApp);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(s.disabled()).toEqual([]);
+
+      toggle(true);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(s.disabled()).toEqual(["seed", "control_after_generate"]);
+
+      s.channel.inputs[0].link = null;
+      vi.advanceTimersByTime(250);
+      expect(s.disabled()).toEqual([]);
+      s.source.connect!(0, s.channel, 0);
+      vi.advanceTimersByTime(250);
+      expect(s.disabled()).toEqual(["seed", "control_after_generate"]);
+
+      toggle(false);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(s.disabled()).toEqual([]);
+      toggle(true);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(s.disabled()).toEqual(["seed", "control_after_generate"]);
+    } finally {
+      window.dispatchEvent(new Event("pagehide"));
+      vi.useRealTimers();
+    }
   });
 });

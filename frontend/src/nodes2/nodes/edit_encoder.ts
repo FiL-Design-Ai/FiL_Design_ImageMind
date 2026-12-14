@@ -1,3 +1,4 @@
+import { inputConnected } from "@/nodes2/graphAccess";
 import { defineAsyncComponent, reactive } from "vue";
 import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
@@ -91,7 +92,7 @@ export type EditEncoderRun = {
 
 export function countRefs(node: LGraphNode): number {
   const inputs = (node as { inputs?: { name?: string; link?: number | null }[] }).inputs ?? [];
-  return inputs.filter((i) => typeof i.name === "string" && REF_SLOT_RE.test(i.name) && i.link != null).length;
+  return inputs.filter((i) => typeof i.name === "string" && REF_SLOT_RE.test(i.name) && inputConnected(node, i)).length;
 }
 
 /**

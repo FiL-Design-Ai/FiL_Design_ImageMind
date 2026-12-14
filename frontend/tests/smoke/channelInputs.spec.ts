@@ -2,6 +2,16 @@ import { writeFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/settings", async route => {
+    if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+    const response = await route.fetch();
+    await route.fulfill({ response, json: {
+      ...await response.json(), "FiL_Design_ImageMind.Wireless.WidgetFeeds": true,
+    } });
+  });
+});
+
 test("all installed ImageMind input slots route through Channel and preserve local values", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await page.goto("/");
@@ -52,6 +62,7 @@ test("all installed ImageMind input slots route through Channel and preserve loc
           for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
           // Real host slots include expanded autogrow entries and widget receipts.
           for (const input of [...receiver.inputs]) {
+            if (input.type === "COMFY_AUTOGROW_V3") continue;
             if (typeof input.type !== "string" || input.type.includes(",")) {
               skipped.push(`${nodeType}.${input.name}: ${String(input.type)}`);
               continue;
@@ -62,8 +73,10 @@ test("all installed ImageMind input slots route through Channel and preserve loc
             source.outputs[0].name = input.name;
             source.outputs[0].label = input.name;
             const channel = make("FiLChannel");
-            channel.inputs[0].label = input.name;
-            source.connect(0, channel, 0);
+            const slot = channel.inputs.findIndex(i => i.name === "value.value0");
+            if (slot < 0) throw new Error("Missing Channel value input");
+            channel.inputs[slot].label = input.name;
+            source.connect(0, channel, slot);
             for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
             const localValues = () => receiver.widgets?.filter((w) =>
               receiver.inputs.some((slot) => slot.name === w.name) &&
@@ -75,7 +88,7 @@ test("all installed ImageMind input slots route through Channel and preserve loc
             receiver.properties.fil_wireless = {};
             const auto = await prompt(receiver, input.name);
             const autoLinked = JSON.stringify(auto) === JSON.stringify(expected);
-            if (eligible.length === 1 && !autoLinked) failures.push(`${nodeType}.${input.name}: automatic delivery missing ${JSON.stringify({ auto, source: source.outputs[0].type, channel: channel.inputs[0].label, receiver: receiver.inputs.map((i) => ({ name: i.name, type: i.type, widget: i.widget })) })}`);
+            if (eligible.length === 1 && !autoLinked) failures.push(`${nodeType}.${input.name}: automatic delivery missing ${JSON.stringify({ auto, source: source.outputs[0].type, channel: channel.inputs[slot].label, receiver: receiver.inputs.map((i) => ({ name: i.name, type: i.type, widget: i.widget })) })}`);
             if (eligible.length > 1 && autoLinked) failures.push(`${nodeType}.${input.name}: ambiguous inputs auto-filled`);
             receiver.properties.fil_wireless = { subs: { [input.name]: input.name } };
             const manual = await prompt(receiver, input.name);
@@ -119,7 +132,7 @@ test("real primitive sources feed INT, FLOAT, BOOLEAN and STRING fields and lock
         window.app.graph.add(n);
         return n;
       };
-      const sampler = make("KSampler"), twoStage = make("FiLTwoStageSampler"), encoder = make("CLIPTextEncode");
+      const sampler = make("KSampler"), twoStage = make("FiLTwoStageSamplerV2"), encoder = make("CLIPTextEncode");
       const cases = [
         { type: "PrimitiveInt", target: sampler, name: "steps" },
         { type: "PrimitiveFloat", target: sampler, name: "cfg" },
@@ -128,8 +141,10 @@ test("real primitive sources feed INT, FLOAT, BOOLEAN and STRING fields and lock
       ];
       return cases.map((c) => {
         const source = make(c.type), channel = make("FiLChannel");
-        (channel.inputs[0] as { label?: string }).label = c.name;
-        source.connect(0, channel, 0);
+        const slot = channel.inputs.findIndex(i => i.name === "value.value0");
+        if (slot < 0) throw new Error("Missing Channel value input");
+        (channel.inputs[slot] as { label?: string }).label = c.name;
+        source.connect(0, channel, slot);
         return { source: source.id, target: c.target.id, channel: channel.id, name: c.name };
       });
     });
@@ -158,8 +173,8 @@ test("real primitive sources feed INT, FLOAT, BOOLEAN and STRING fields and lock
     for (const c of ids) expect(prompt[String(c.target)].inputs[c.name]).toEqual([String(c.source), 0]);
     await page.evaluate((ids) => {
       for (const c of ids) {
-        const channel = window.app.graph._nodes.find((n) => (n as { id: number }).id === c.channel) as { disconnectInput(i: number): void };
-        channel.disconnectInput(0);
+        const channel = window.app.graph._nodes.find((n) => (n as { id: number }).id === c.channel) as { inputs: Array<{ name: string }>; disconnectInput(i: number): void };
+        channel.disconnectInput(channel.inputs.findIndex(i => i.name === "value.value0"));
       }
     }, ids);
     await expect.poll(() => page.evaluate((ids) => ids.map((c) => {

@@ -9,8 +9,8 @@ Canonical node ids:
 - `FiLProviderLoader`, `FiLOpticScanner`, `FiLPromptDirector`, `FiLPrompter` — LLM
 - `FiLImageDecomposer`, `FiLPhotoReconstruction` — Analysis
 - `FiLStyleMixer`, `FiLCinemaRig` — Styling
-- `FiLKSampler`, `FiLTwoStageSampler`, `FiLHighResFix`, `FiLNoiseControl`, `FiLKrea2TiledDiffusion` — Sampling
-- `FiLUpscaleTileCalc`, `FiLUpscaleSimple`, `FiLUltimateUpscale`, `FiLTileAssembly`, `FiLColorWizard`, `FiLLatentUpscalePro`, `FiLModelResolution` — Image
+- `FiLKSampler`, `FiLTwoStageSamplerV2`, `FiLTwoStageSamplerV2`, `FiLHighResFix`, `FiLNoiseControl`, `FiLKrea2TiledDiffusion` — Sampling
+- `FiLSaveImage`, `FiLUpscaleTileCalc`, `FiLUpscaleSimple`, `FiLUltimateUpscale`, `FiLTileAssembly`, `FiLColorWizard`, `FiLLatentUpscalePro`, `FiLModelResolution` — Image
 - `FiLDatasetForge` — Dataset
 - `FiLSeed` — Values
 - `FiLNeuroCleaner`, `FiLSignalSwitch`, `FiLChannel`, `FiLShowAny`, `FiLPause`, `FiLLoraPrompter` — Tools

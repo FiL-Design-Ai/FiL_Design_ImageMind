@@ -1,6 +1,7 @@
 """Write a photographic prompt directly from a reference, then verify it against the reference."""
 
 import json
+import re
 from base64 import b64decode
 from hashlib import sha256
 from typing import Annotated
@@ -165,6 +166,26 @@ def _missing_details(prompt: str, details: dict[str, str]) -> list[str]:
     return missing
 
 
+def _restore_details(prompt: str, details: dict[str, str], missing: list[str]) -> str:
+    """Keep the reviewed shot and fill only gaps from its independent visual read."""
+    if "light" in missing and _LIGHT_DIRECTION_SLOT in prompt:
+        # A repeated slot is invalid too. Remove its punctuation before inserting
+        # the measured direction once, even if the review already spelled it out.
+        prompt = re.sub(re.escape(_LIGHT_DIRECTION_SLOT) + r"[.!?]?\s*", "", prompt).strip()
+    for key in missing:
+        phrase = details[key]
+        if not _missing_details(prompt, {key: phrase}):
+            continue
+        sentence = phrase[0].upper() + phrase[1:]
+        if not sentence.endswith((".", "!", "?")):
+            sentence += "."
+        if key == "view" and (end := re.search(r"[.!?]\s+", prompt)):
+            prompt = prompt[:end.end()] + sentence + " " + prompt[end.end():]
+        else:
+            prompt += (" " if prompt.endswith((".", "!", "?")) else ". ") + sentence
+    return prompt
+
+
 def reconstruct_photo(encoded, width, height, model, config, *, generate):
     """Return reviewed generator text and an audit of the photographic and spatial reads."""
     options = {
@@ -221,14 +242,18 @@ def reconstruct_photo(encoded, width, height, model, config, *, generate):
         reviewed = request(
             _Review, "reference review repair", system_prompt=review_instructions, temperature=0.0,
             user_prompt=f"{review_input}\nPrevious review (JSON): {reviewed.model_dump_json()}\n"
-                        f"Fix these required details: {', '.join(missing)}. Include each required phrase or slot once.",
+                        f"Fix these required details: {', '.join(missing)}. Include each required phrase or slot once.\n"
+                        f"Exact text to preserve: {json.dumps(expected_details, ensure_ascii=False)}",
         )
-        if missing := _missing_details(reviewed.prompt, expected_details):
-            raise RuntimeError(f"Photo Reconstruction — reference review omitted details: {', '.join(missing)}.")
+        missing = _missing_details(reviewed.prompt, expected_details)
     prompt = reviewed.prompt
-    if landmarks.hard_light_band:
+    if landmarks.hard_light_band and "light" not in missing:
         prompt = prompt.replace(f"{_LIGHT_DIRECTION_SLOT}.", _LIGHT_DIRECTION_SLOT)
         prompt = prompt.replace(_LIGHT_DIRECTION_SLOT, details["light"])
+    if missing:
+        prompt = _restore_details(prompt, details, missing)
+    if _missing_details(prompt, details) or _LIGHT_DIRECTION_SLOT in prompt:
+        raise RuntimeError("Photo Reconstruction — could not preserve the reference details.")
     return prompt, {
         "provider": "google",
         "model": model,
@@ -239,5 +264,6 @@ def reconstruct_photo(encoded, width, height, model, config, *, generate):
         "landmarks": evidence["landmarks"],
         "corrections": reviewed.corrections,
         "landmark_repair": repaired,
+        "restored_details": missing,
         "prompt_sha256": sha256(prompt.encode()).hexdigest(),
     }

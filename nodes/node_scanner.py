@@ -52,9 +52,9 @@ from ..common.provider_resilience import is_timeout_error, sanitize_sensitive_da
 from ..common.provider_runtime import safe_provider_error, unload_local_model
 from ..common.scanner_clip import can_generate_text, has_image_tokens, reset_clip_generation_runtime, resize_clip_frame
 from ..common.scanner_direct_photo import (
-    DIRECT_PHOTO_EXPOSURE, DIRECT_PHOTO_LAYOUT, DIRECT_PHOTO_REGION, PHOTO_CAPTION,
+    DIRECT_PHOTO_EXPOSURE, PHYSICAL_CAPTION,
     DirectPhotoExposure, DirectPhotoLayout,
-    compile_direct_photo, measure_described_mesh, photo_regions, read_direct_photo,
+    compile_direct_photo, measure_described_mesh, photo_caption_context, photo_framing, photo_regions, read_direct_photo,
 )
 from ..common.scanner_scene_runtime import execute_scene_map, image_identity, scene_fingerprint
 from ..common.scanner_v3 import resolve_v3_intent
@@ -811,11 +811,16 @@ class FiLOpticScanner(io.ComfyNode):
                 user += f"\n\n{neg_clause}"
             stage = "layout"
             try:
-                layout = read_direct_photo(observe(DIRECT_PHOTO_LAYOUT, user), DirectPhotoLayout)
+                layout_prompt, region_prompt, framing = photo_framing(image[frame_index:frame_index + 1])
+                if framing:
+                    user += f"\nMeasured framing: {framing}"
+                layout = read_direct_photo(observe(layout_prompt, user), DirectPhotoLayout)
                 observations = {"layout": layout.model_dump(exclude_none=True), "regions": {}}
+                if framing:
+                    observations["measured_framing"] = framing
                 for position, region in photo_regions(image[frame_index:frame_index + 1]):
                     reading = observe(
-                        DIRECT_PHOTO_REGION, f"Describe the {position} section of the original photograph or artwork.",
+                        region_prompt, f"Describe the {position} section of the original photograph or artwork.",
                         structured=False, detail_view=region,
                     )
                     description = strip_thinking(reading).strip()
@@ -843,10 +848,15 @@ class FiLOpticScanner(io.ComfyNode):
                 photo_reads[frame_index + 1] = {"status": "fallback", "stage": stage, "reason": str(exc)}
                 return observe(fallback_system, fallback_user, structured=False, read_reference=True)
             observations["whole_frame"] = photo.model_dump()
-            caption_user = json.dumps(observations, ensure_ascii=False)
+            caption_system, context = photo_caption_context(observations)
+            caption_user = json.dumps(context, ensure_ascii=False)
+            if framing:
+                caption_user += f"\nUse this measured framing over conflicting crop descriptions: {framing}"
+            if caption_system == PHYSICAL_CAPTION:
+                observations["physical_reconstruction"] = True
             if neg_clause:
                 caption_user += f"\n{neg_clause}"
-            caption = observe(f"{PHOTO_CAPTION}\nAim for {min(word_limit, 250)} words.\n{photo_focus}",
+            caption = observe(f"{caption_system}\nAim for {min(word_limit, 250)} words.\n{photo_focus}",
                               caption_user, text_only=True)
             try:
                 photo = read_direct_photo(caption, DirectPhotoExposure)

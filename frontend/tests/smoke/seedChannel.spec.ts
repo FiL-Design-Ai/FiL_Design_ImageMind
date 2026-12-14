@@ -33,7 +33,7 @@ test("SEED locks native and FiL fields, reaches only seed, and unlocks after dis
       };
       const source = make("FiLSeed", [40, 40]);
       const channel = make("FiLChannel", [400, 40]);
-      const samplerType = window.LiteGraph.registered_node_types.FiLTwoStageSampler ? "FiLTwoStageSampler" : "KreaTwoStageSampler";
+      const samplerType = window.LiteGraph.registered_node_types.FiLTwoStageSamplerV2 ? "FiLTwoStageSamplerV2" : "KreaTwoStageSampler";
       const native = make(samplerType, [720, 40]);
       const fil = make("FiLKSampler", [1120, 40]);
       source.connect(0, channel, 0);

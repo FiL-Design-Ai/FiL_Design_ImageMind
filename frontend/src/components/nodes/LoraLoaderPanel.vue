@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePanelText } from "@/composables/usePanelText";
+const tr = usePanelText();
 /**
  * FiLLoraLoader — Cyberpunk HUD panel for dynamic LoRA stack management with sliders.
  * Cleaned up: removed presets and advanced settings per user request.
@@ -225,7 +227,7 @@ function formatWeight(weight: number): string {
 }
 
 function weightTitle(label: string, invalid: string | undefined): string {
-  return invalid === undefined ? label : `${label}: invalid weight ${JSON.stringify(invalid)}`;
+  return invalid === undefined ? label : `${label}: ${tr('invalid weight', 'некорректный вес')} ${JSON.stringify(invalid)}`;
 }
 
 /**
@@ -374,9 +376,9 @@ function copyAllActiveTriggers() {
   }
   if (activeTriggers.length > 0) {
     const combined = activeTriggers.join(", ");
-    copyToClipboard(combined, `${activeTriggers.length} Active Triggers`);
+    copyToClipboard(combined, `${activeTriggers.length} ${tr('Active Triggers', 'активных триггеров')}`);
   } else {
-    copySuccessMsg.value = "No active trigger words found";
+    copySuccessMsg.value = tr("No active trigger words found", "Нет активных триггеров");
     setTimeout(() => (copySuccessMsg.value = ""), 2500);
   }
 }
@@ -477,7 +479,7 @@ async function openInfoModal(item: LoraItem, index: number) {
 function copyToClipboard(text: string, label: string) {
   if (!text) return;
   navigator.clipboard.writeText(text);
-  copySuccessMsg.value = `Copied ${label} to clipboard!`;
+  copySuccessMsg.value = tr(`Copied ${label} to clipboard!`, `Скопировано: ${label}`);
   setTimeout(() => {
     copySuccessMsg.value = "";
   }, 2500);
@@ -709,12 +711,12 @@ function onComboClose(index: number) {
     >
       <!-- Line 1: the trigger words, and re-reading the folder at the far end. -->
       <div class="fil-band-line">
-        <button class="fil-action-link highlight" title="Copy all trigger words of active LoRAs to clipboard" @click="copyAllActiveTriggers"><FilIcon name="copy" :size="11" /> Triggers</button>
+        <button class="fil-action-link highlight" :title="tr('Copy all trigger words of active LoRAs to clipboard', 'Скопировать триггеры активных LoRA')" @click="copyAllActiveTriggers"><FilIcon name="copy" :size="11" /> {{ tr('Triggers', 'Триггеры') }}</button>
         <button
           class="fil-refresh-loras-btn"
           :class="{ spinning: isRefreshingLoras }"
-          title="Re-read the LoRA folder from disk"
-          aria-label="Refresh the LoRA list"
+          :title="tr('Re-read the LoRA folder from disk', 'Заново прочитать папку LoRA')"
+          :aria-label="tr('Refresh the LoRA list', 'Обновить список LoRA')"
           @mousedown.stop
           @click.stop="refreshLoraList"
         >
@@ -729,6 +731,7 @@ function onComboClose(index: number) {
           <FilSelect
             :model-value="selectedSort"
             :options="sortOptions"
+            :option-labels="{ 'Name (A-Z)': tr('Name (A-Z)', 'Имя (А–Я)'), 'Name (Z-A)': tr('Name (Z-A)', 'Имя (Я–А)'), 'Active first': tr('Active first', 'Активные сверху') }"
             @update:model-value="applyLoraSorting"
           />
         </div>
@@ -736,20 +739,20 @@ function onComboClose(index: number) {
              socket labels is 253px on a 400-wide node, and "1.00 All / All ON /
              All OFF" spelled out needs 360. -->
         <div class="fil-band-middle">
-          <button class="fil-action-link highlight" title="Reset every LoRA weight to 1.00" @click="resetAllWeights">1.00</button>
-          <button class="fil-action-link" title="Switch every LoRA on" @click="toggleAll(true)">ON</button>
-          <button class="fil-action-link" title="Switch every LoRA off" @click="toggleAll(false)">OFF</button>
+          <button class="fil-action-link highlight" :title="tr('Reset every LoRA weight to 1.00', 'Сбросить все веса LoRA до 1,00')" @click="resetAllWeights">1.00</button>
+          <button class="fil-action-link" :title="tr('Switch every LoRA on', 'Включить все LoRA')" @click="toggleAll(true)">{{ tr('ON', 'Вкл') }}</button>
+          <button class="fil-action-link" :title="tr('Switch every LoRA off', 'Выключить все LoRA')" @click="toggleAll(false)">{{ tr('OFF', 'Выкл') }}</button>
         </div>
-        <button class="fil-action-link danger" title="Remove every LoRA from the stack" @click="clearAllItems">Clear</button>
+        <button class="fil-action-link danger" :title="tr('Remove every LoRA from the stack', 'Убрать все LoRA из списка')" @click="clearAllItems">{{ tr('Clear', 'Очистить') }}</button>
       </div>
 
       <!-- Line 3: adding a LoRA, and what the stack currently amounts to. -->
       <div class="fil-band-line">
-        <button class="fil-band-add" @click="addLoraItem">+ Add LoRA</button>
+        <button class="fil-band-add" @click="addLoraItem">{{ tr('+ Add LoRA', '+ Добавить LoRA') }}</button>
         <button
           v-if="loraItems.length"
           class="fil-stack-count"
-          :title="activeLoraCount === loraItems.length ? 'Switch every LoRA off' : 'Switch every LoRA on'"
+          :title="activeLoraCount === loraItems.length ? tr('Switch every LoRA off', 'Выключить все LoRA') : tr('Switch every LoRA on', 'Включить все LoRA')"
           @click="toggleAll(activeLoraCount !== loraItems.length)"
         >
           <span class="fil-stack-switch" :class="{ on: activeLoraCount > 0 }"></span>
@@ -765,7 +768,7 @@ function onComboClose(index: number) {
         v-model="searchFilter"
         type="search"
         class="fil-stack-search-input"
-        placeholder="Filter LoRA list..."
+        :placeholder="tr('Filter LoRA list...', 'Фильтр LoRA…')"
         spellcheck="false"
         @keydown.stop
       />
@@ -774,7 +777,7 @@ function onComboClose(index: number) {
     <!-- Dynamic LoRAs Stack List -->
     <TransitionGroup name="fil-stack-list" tag="div" class="fil-cycler-stack" @wheel.stop>
       <div v-if="loraItems.length === 0" key="empty" class="fil-cycler-empty">
-        <span>No LoRAs in stack — click <b>+ Add LoRA</b> to build your stack.</span>
+        <span>{{ tr('No LoRAs in stack — click', 'Список пуст. Нажми') }} <b>{{ tr('+ Add LoRA', '+ Добавить LoRA') }}</b> {{ tr('to build your stack.', 'для выбора моделей.') }}</span>
       </div>
 
       <div
@@ -804,7 +807,7 @@ function onComboClose(index: number) {
         <div class="fil-lora-line">
           <div
             class="fil-drag-handle"
-            title="Drag handle to reorder item"
+            :title="tr('Drag handle to reorder item', 'Перетащи для изменения порядка')"
             :draggable="!searchFilter"
             @dragstart="onDragStart(originalIndex, $event)"
           >
@@ -813,8 +816,8 @@ function onComboClose(index: number) {
 
           <button
             class="fil-row-info-btn"
-            title="LoRA information"
-            aria-label="LoRA information"
+            :title="tr('LoRA information', 'Сведения о LoRA')"
+            :aria-label="tr('LoRA information', 'Сведения о LoRA')"
             @mousedown.stop
             @click.stop="openInfoModal(item, originalIndex)"
           >
@@ -824,12 +827,12 @@ function onComboClose(index: number) {
           <span
             v-if="isLoraMissing(item.name)"
             class="fil-missing-badge"
-            title="Warning: LoRA file is missing from disk!"
+            :title="tr('Warning: LoRA file is missing from disk!', 'Файл LoRA отсутствует на диске!')"
           >
             <FilIcon name="warning" :size="13" />
           </span>
 
-          <div class="fil-cycler-select-wrap" :title="item.name || 'Select LoRA'">
+          <div class="fil-cycler-select-wrap" :title="item.name || tr('Select LoRA', 'Выбери LoRA')">
             <FilComboBox
               :model-value="item.name"
               :options="comboOptions"
@@ -840,7 +843,7 @@ function onComboClose(index: number) {
               browse-folders
               preview-selected-on-hover
               preview-mode="loras"
-              placeholder="Select LoRA..."
+              :placeholder="tr('Select LoRA...', 'Выбери LoRA…')"
               @close="onComboClose(originalIndex)"
               @update:model-value="(val) => updateItemName(originalIndex, val)"
             />
@@ -859,8 +862,8 @@ function onComboClose(index: number) {
               :min="STRENGTH.min"
               :max="STRENGTH.max"
               :step="STRENGTH.step"
-              :title="weightTitle(item.split ? 'Model strength' : 'Strength applied to both Model and CLIP', item.invalidSm)"
-              aria-label="Strength"
+              :title="weightTitle(item.split ? tr('Model strength', 'Вес модели') : tr('Strength applied to both Model and CLIP', 'Общий вес модели и CLIP'), item.invalidSm)"
+              :aria-label="tr('Strength', 'Вес')"
               @mousedown.stop
               @pointerdown.stop
               @update:model-value="(v: number) => updateItemPrimary(originalIndex, v)"
@@ -892,7 +895,7 @@ function onComboClose(index: number) {
               :step="STRENGTH.step"
               label="CLIP"
               inline-label
-              :title="weightTitle('CLIP strength', item.invalidSc)"
+              :title="weightTitle(tr('CLIP strength', 'Вес CLIP'), item.invalidSc)"
               @update:model-value="(v: number) => updateItemSc(originalIndex, v)"
             />
           </div>
@@ -915,38 +918,38 @@ function onComboClose(index: number) {
         @contextmenu.prevent.stop
       >
         <button class="fil-row-menu-item" @click="runRowAction(() => openInfoModal(loraItems[rowMenu!.index], rowMenu!.index))">
-          <FilIcon class="fil-row-menu-icon" name="info" :size="12" /> More info
+          <FilIcon class="fil-row-menu-icon" name="info" :size="12" /> {{ tr('More info', 'Подробнее') }}
         </button>
         <button
           class="fil-row-menu-item"
           :disabled="rowMenu.index === 0"
           @click="runRowAction(() => moveItem(rowMenu!.index, -1))"
         >
-          <FilIcon class="fil-row-menu-icon" name="arrowUp" :size="12" /> Move up
+          <FilIcon class="fil-row-menu-icon" name="arrowUp" :size="12" /> {{ tr('Move up', 'Выше') }}
         </button>
         <button
           class="fil-row-menu-item"
           :disabled="rowMenu.index >= loraItems.length - 1"
           @click="runRowAction(() => moveItem(rowMenu!.index, 1))"
         >
-          <FilIcon class="fil-row-menu-icon" name="arrowDown" :size="12" /> Move down
+          <FilIcon class="fil-row-menu-icon" name="arrowDown" :size="12" /> {{ tr('Move down', 'Ниже') }}
         </button>
         <button class="fil-row-menu-item" @click="runRowAction(() => duplicateItem(rowMenu!.index))">
           <FilIcon class="fil-row-menu-icon" name="copy" :size="12" /> Duplicate
         </button>
         <button class="fil-row-menu-item" @click="runRowAction(() => toggleItemSplit(rowMenu!.index))">
           <FilIcon class="fil-row-menu-icon" name="sliders" :size="12" />
-          {{ loraItems[rowMenu.index]?.split ? "Same weight for CLIP" : "Separate CLIP weight" }}
+          {{ loraItems[rowMenu.index]?.split ? tr('Same weight for CLIP', 'Общий вес с CLIP') : tr('Separate CLIP weight', 'Отдельный вес CLIP') }}
         </button>
         <button
           class="fil-row-menu-item"
           @click="runRowAction(() => toggleItemEnabled(rowMenu!.index, !loraItems[rowMenu!.index].enabled))"
         >
           <FilIcon class="fil-row-menu-icon" name="power" :size="12" />
-          {{ loraItems[rowMenu.index]?.enabled ? "Disable" : "Enable" }}
+          {{ loraItems[rowMenu.index]?.enabled ? tr('Disable', 'Выключить') : tr('Enable', 'Включить') }}
         </button>
         <button class="fil-row-menu-item danger" @click="runRowAction(() => removeLoraItem(rowMenu!.index))">
-          <FilIcon class="fil-row-menu-icon" name="close" :size="12" /> Remove
+          <FilIcon class="fil-row-menu-icon" name="close" :size="12" /> {{ tr('Remove', 'Убрать') }}
         </button>
       </div>
     </div>
@@ -958,7 +961,7 @@ function onComboClose(index: number) {
     <!-- LoRA Info Modal -->
     <FilModal
       v-model:open="infoModalOpen"
-      :title="`LoRA Info — ${activeInfoDetail?.cleanName || 'Details'}`"
+      :title="`${tr('LoRA Info', 'Сведения о LoRA')} — ${activeInfoDetail?.cleanName || tr('Details', 'Подробности')}`"
       width="520px"
       resizable
     >
@@ -967,19 +970,19 @@ function onComboClose(index: number) {
              and what the answer was. A LoRA with no record on Civitai read
              exactly like a lookup that had quietly failed. -->
         <div v-if="activeInfoDetail.isLoading" class="fil-info-status busy">
-          <span class="fil-info-spinner" /> Looking this LoRA up on Civitai…
+          <span class="fil-info-spinner" /> {{ tr('Looking this LoRA up on Civitai…', 'Поиск LoRA на Civitai…') }}
         </div>
         <div
           v-else-if="activeInfoDetail.civitai_status === 'not_found'"
           class="fil-info-status"
         >
-          Not on Civitai — everything below is read from the file itself.
+          {{ tr('Not on Civitai — everything below is read from the file itself.', 'На Civitai не найдено. Данные получены из файла.') }}
         </div>
         <div
           v-else-if="activeInfoDetail.civitai_status === 'offline'"
           class="fil-info-status warn"
         >
-          Civitai could not be reached. Showing what the file itself says.
+          {{ tr('Civitai could not be reached. Showing what the file itself says.', 'Civitai недоступен. Данные получены из файла.') }}
         </div>
 
         <div v-if="copySuccessMsg" class="fil-copy-toast">
@@ -991,34 +994,34 @@ function onComboClose(index: number) {
           <img
             :src="`${ROUTE_PREFIX}/model_preview?mode=loras&path=${encodeURIComponent(activeInfoDetail.fullName)}`"
             class="fil-info-preview-img"
-            alt="LoRA Preview Thumbnail"
+            :alt="tr('LoRA Preview Thumbnail', 'Миниатюра LoRA')"
             @error="(e) => ((e.target as HTMLElement).style.display = 'none')"
           />
         </div>
 
         <div class="fil-info-grid">
           <div class="fil-info-card">
-            <span class="fil-info-card-label">Stack Index</span>
-            <span class="fil-info-card-val">#{{ activeInfoDetail.index }} of {{ loraItems.length }}</span>
+            <span class="fil-info-card-label">{{ tr('Stack Index', 'Позиция в списке') }}</span>
+            <span class="fil-info-card-val">#{{ activeInfoDetail.index }} {{ tr('of', 'из') }} {{ loraItems.length }}</span>
           </div>
           <div class="fil-info-card">
-            <span class="fil-info-card-label">Architecture / Base</span>
-            <span class="fil-info-card-val highlight">{{ activeInfoDetail.base_model || activeInfoDetail.arch || 'LoRA Adapter' }}</span>
+            <span class="fil-info-card-label">{{ tr('Architecture / Base', 'Архитектура / База') }}</span>
+            <span class="fil-info-card-val highlight">{{ activeInfoDetail.base_model || activeInfoDetail.arch || tr('LoRA Adapter', 'Адаптер LoRA') }}</span>
           </div>
           <div class="fil-info-card">
-            <span class="fil-info-card-label">File Size</span>
-            <span class="fil-info-card-val">{{ activeInfoDetail.size_str || 'Reading...' }}</span>
+            <span class="fil-info-card-label">{{ tr('File Size', 'Размер файла') }}</span>
+            <span class="fil-info-card-val">{{ activeInfoDetail.size_str || tr('Reading...', 'Чтение…') }}</span>
           </div>
           <div class="fil-info-card">
-            <span class="fil-info-card-label">Precision</span>
+            <span class="fil-info-card-label">{{ tr('Precision', 'Точность') }}</span>
             <span class="fil-info-card-val">{{ activeInfoDetail.precision || 'FP16' }}</span>
           </div>
           <div class="fil-info-card">
-            <span class="fil-info-card-label">Modified Date</span>
-            <span class="fil-info-card-val">{{ activeInfoDetail.mtime_str || 'N/A' }}</span>
+            <span class="fil-info-card-label">{{ tr('Modified Date', 'Дата изменения') }}</span>
+            <span class="fil-info-card-val">{{ activeInfoDetail.mtime_str || tr('N/A', 'Нет данных') }}</span>
           </div>
           <div class="fil-info-card">
-            <span class="fil-info-card-label">Author & Stats</span>
+            <span class="fil-info-card-label">{{ tr('Author & Stats', 'Автор и статистика') }}</span>
             <span class="fil-info-card-val">
               {{ activeInfoDetail.creator || 'Civitai Community' }}
               <template v-if="activeInfoDetail.download_count"> (📥 {{ activeInfoDetail.download_count }})</template>
@@ -1028,24 +1031,24 @@ function onComboClose(index: number) {
 
         <div v-if="activeInfoDetail.trigger_words" class="fil-info-field full">
           <div class="fil-info-header-row">
-            <span class="fil-info-label">Trigger Words:</span>
+            <span class="fil-info-label">{{ tr('Trigger Words:', 'Триггеры:') }}</span>
             <button
               class="fil-copy-mini-btn"
-              @click="copyToClipboard(activeInfoDetail.trigger_words || '', 'Trigger Words')"
+              @click="copyToClipboard(activeInfoDetail.trigger_words || '', tr('Trigger Words', 'Триггеры'))"
             >
-              <FilIcon name="copy" :size="11" /> Copy All
+              <FilIcon name="copy" :size="11" /> {{ tr('Copy All', 'Копировать всё') }}
             </button>
           </div>
           <code class="fil-info-code highlight-code">{{ activeInfoDetail.trigger_words }}</code>
         </div>
 
         <div v-if="activeInfoDetail.sample_prompts && activeInfoDetail.sample_prompts.length > 0" class="fil-info-field full">
-          <span class="fil-info-label">Sample Prompts (Civitai):</span>
+          <span class="fil-info-label">{{ tr('Sample Prompts (Civitai):', 'Примеры промптов (Civitai):') }}</span>
           <div v-for="(pmt, idx) in activeInfoDetail.sample_prompts" :key="idx" class="fil-sample-prompt-item">
             <code class="fil-info-code flex-code">{{ pmt }}</code>
             <button
               class="fil-copy-mini-btn"
-              @click="copyToClipboard(pmt, `Sample Prompt #${idx + 1}`)"
+              @click="copyToClipboard(pmt, `${tr('Sample Prompt', 'Пример промпта')} #${idx + 1}`)"
             >
               <FilIcon name="copy" :size="11" /> Copy
             </button>
@@ -1053,7 +1056,7 @@ function onComboClose(index: number) {
         </div>
 
         <div class="fil-info-field full">
-          <span class="fil-info-label">Full Relative Path:</span>
+          <span class="fil-info-label">{{ tr('Full Relative Path:', 'Полный относительный путь:') }}</span>
           <code class="fil-info-code">{{ activeInfoDetail.fullName }}</code>
         </div>
       </div>

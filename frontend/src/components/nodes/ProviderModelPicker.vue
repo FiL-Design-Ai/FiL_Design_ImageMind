@@ -30,6 +30,7 @@ import { noteRecent, recentsFor } from "@/stores/browserRecents";
 import { COMFY_LOCAL_PROVIDER, LOCAL_PROVIDERS, PROVIDER_LABEL, PROVIDER_ICON } from "@/composables/providerMeta";
 import { rankItems, type SearchField } from "@/lib/browserSearch";
 import type { BrowserItem, BrowserSidebarSection, BrowserTag } from "@/lib/browserTypes";
+import { providerMessage } from "@/composables/providerMessage";
 import { useI18n } from "@/composables/useI18n";
 import { toast } from "@/stores/toastStore";
 
@@ -122,7 +123,7 @@ const verifiedModels = computed(() => store.verifiedModelsFor(selectedProvider.v
 const audioModels = computed(() => store.audioModelsFor(selectedProvider.value));
 const isLoading = computed(() => store.isLoading(selectedProvider.value));
 const probe = computed(() => store.probeState[selectedProvider.value]);
-const catalogueError = computed(() => store.modelsByProvider[selectedProvider.value]?.error);
+const catalogueError = computed(() => providerMessage(store.modelsByProvider[selectedProvider.value]?.error ?? "", locale.lang));
 const ageLabel = computed(() => store.cachedAgeLabel(selectedProvider.value, t));
 
 const isLocalProvider = computed(() => LOCAL_PROVIDERS.has(selectedProvider.value));
@@ -550,7 +551,7 @@ function confirmSelection(id?: string) {
           ⚠️ {{ catalogueError }}
         </span>
         <span v-else-if="probe && probe.status && probe.status !== 'available'" class="pmp-badge error">
-          ⚠️ {{ probe.message || probe.status }}
+          ⚠️ {{ providerMessage(probe.message || probe.status, locale.lang) }}
         </span>
         <span v-else class="pmp-badge online">● {{ selectedProvider === COMFY_LOCAL_PROVIDER
           ? t('pmp_on_disk', 'On disk') : t('pmp_online', 'Online') }}</span>

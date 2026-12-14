@@ -3,7 +3,7 @@ import type { ComfyNodeData, LGraphNode, LGraphNodeType } from "@/types/comfy";
 import type { NodeModule } from "@/nodes2/nodeRegistry";
 import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
-import { createSyncedNodeState, findFilWidget, hideNativeWidget, hideWidget, sanitizeWidgetValue } from "@/nodes2/util";
+import { createSyncedNodeState, findFilWidget, hideNativeWidget, hideWidget, randomSeed, sanitizeWidgetValue } from "@/nodes2/util";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
 
 const SeedVue = defineAsyncComponent(() => import("@/components/nodes/Seed.vue"));
@@ -48,7 +48,10 @@ export const seedNode: NodeModule = {
       const node = this as LGraphNode & { _filSeedState?: unknown };
 
       const seedWidget = findFilWidget(node, "seed");
-      const initialSeed = sanitizeWidgetValue(seedWidget, "number", 0);
+      // Core randomizes after queueing. Seed the very first request as well.
+      // Workflow configuration runs later and restores explicit values, including 0.
+      const initialSeed = Math.max(1, randomSeed(seedWidget));
+      if (seedWidget) seedWidget.value = initialSeed;
       hideWidget(seedWidget);
       // ComfyUI auto-adds a control_after_generate combo for any widget
       // literally named "seed" — hide it too, the Vue view owns seed UX.
@@ -69,7 +72,7 @@ export const seedNode: NodeModule = {
         }),
         initialValues: { seed: initialSeed },
         ui: {},
-        lastRunSeed: null,
+        lastRunSeed: null as number | null,
       };
       // Exposed so Seed.vue can drive the hidden native seed/
       // control_after_generate widgets directly (see HiResFix.vue /
@@ -77,6 +80,19 @@ export const seedNode: NodeModule = {
       // rely on doesn't fire on queue in this frontend version.
       Object.defineProperty(state, "node", { value: node, enumerable: false, configurable: true });
       node._filSeedState = state;
+      // The companion control randomizes *after* queueing. Capture the
+      // submitted value before that happens, including a fixed zero.
+      if (seedWidget) {
+        const after = seedWidget.afterQueued;
+        seedWidget.afterQueued = function (...args: unknown[]) {
+          const value = this.value;
+          if (typeof value === "number" && Number.isFinite(value)) {
+            state.lastRunSeed = value;
+            (node.properties ??= {}).fil_last_seed = value;
+          }
+          return after?.apply(this, args);
+        };
+      }
 
       addFilDomWidget(node, "fil_seed_view", SeedVue, { state, height: 52 });
       return result;
@@ -92,9 +108,11 @@ export const seedNode: NodeModule = {
     const originalConfigure = p.onConfigure;
     p.onConfigure = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalConfigure?.apply(this, args);
-      const node = this as LGraphNode & { _filSeedState?: { nodeState: Record<string, unknown> } };
+      const node = this as LGraphNode & { _filSeedState?: { lastRunSeed: number | null; nodeState: Record<string, unknown> } };
       const state = node._filSeedState;
       if (!state) return result;
+      const last = node.properties?.fil_last_seed;
+      state.lastRunSeed = typeof last === "number" && Number.isFinite(last) ? last : null;
       state.nodeState.seed = sanitizeWidgetValue(findFilWidget(node, "seed"), "number", 0);
       return result;
     };

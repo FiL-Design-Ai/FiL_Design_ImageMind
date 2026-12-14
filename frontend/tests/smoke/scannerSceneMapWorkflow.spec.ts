@@ -110,7 +110,7 @@ test("Scene Map jumps to active conflicting fields and clears after editing", as
     const newText = original.replace(oldText, "two overlapping bare hands");
     await target.fill(newText);
     await target.press("Tab");
-    await expect(page.locator(".map-clear")).toBeVisible();
+    await expect(page.locator(".map-clear")).toContainText("No obvious conflicts");
     await expect(editor.locator("textarea.map-warn")).toHaveCount(0);
     const edited = await page.evaluate(() => {
       const node = window.app.graph._nodes[0] as { _filScannerSeedState: { nodeState: Record<string, string> } };

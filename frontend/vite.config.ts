@@ -53,6 +53,8 @@ function inlineCssPlugin(): Plugin {
 // every node type on a cold page load.
 export default defineConfig(({ command }) => ({
   plugins: [vue(), inlineCssPlugin()],
+  // Only expose the shared profile file. Other data files can contain credentials.
+  server: { fs: { allow: [__dirname, resolve(__dirname, "../data/modelResolutionProfiles.json")] } },
   // Vue/Pinia source references `process.env.NODE_ENV` for dev-only warnings.
   // In `build.lib` mode Vite does not auto-shim `process` for the browser
   // (unlike a normal app build), so it must be statically replaced here or

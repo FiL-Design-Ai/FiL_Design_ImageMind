@@ -16,7 +16,6 @@ import { toast } from "./toastStore";
 
 export interface HostCanvas {
   graph?: WirelessGraph;
-  selected_nodes?: Record<NodeId, WirelessNode>;
   selectNode?: (node: WirelessNode, add?: boolean) => void;
   deselectAll?: () => void;
   centerOnNode?: (node: WirelessNode) => void;

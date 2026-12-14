@@ -9,9 +9,15 @@ test("Noise Control restores connections and locks the linked Variation toggle",
       rng_source: "gpu", add_seed_noise: true, seed: 741, weight: 0.25,
     }, { add_seed_noise: false });
     const panel = page.locator(".fil-nsc-root");
-    await expect(panel.getByRole("switch", { name: "🌱 Variation" })).toBeDisabled();
-    await expect(panel.getByRole("textbox", { name: "🌱 Variation seed" })).toBeDisabled();
-    await expect(panel.getByRole("textbox", { name: "⚖️ Variation weight" })).toBeDisabled();
+    const toggle = panel.getByRole("switch", { name: /^🌱 (Variation|Вариация)$/ });
+    const seed = panel.getByRole("textbox", { name: /^🌱 (Variation seed|Сид вариации)$/ });
+    const weight = panel.getByRole("slider", { name: /^⚖️ (Variation weight|Сила вариации)$/ });
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).toBeChecked();
+    await expect(seed).toBeDisabled();
+    await expect(seed).toHaveValue("741");
+    await expect(weight).toBeDisabled();
+    await expect(weight).toHaveValue("0.25");
   } finally {
     await closeScratchWorkflow(page);
   }
@@ -53,12 +59,12 @@ test("Noise Control keeps its script link, seed controls, and cache-safe off sta
     });
 
     const panel = page.locator(".fil-nsc-root");
-    const seed = panel.getByRole("textbox", { name: "🌱 Variation seed" });
+    const seed = panel.getByRole("textbox", { name: /^🌱 (Variation seed|Сид вариации)$/ });
     await seed.fill("18446744073709551615");
     await seed.press("Enter");
     await expect(seed).toHaveValue("9007199254740991");
     await expectInputTextToFit(seed);
-    const afterGenerate = panel.getByRole("combobox", { name: "🔁 After generate" });
+    const afterGenerate = panel.getByRole("combobox", { name: /^🔁 (After generate|После генерации)$/ });
     await afterGenerate.selectOption("increment");
     await panel.getByRole("button", { name: /GPU/ }).click();
 
@@ -101,7 +107,7 @@ test("Noise Control keeps its script link, seed controls, and cache-safe off sta
       control_after_generate: "increment",
     });
 
-    const toggle = panel.getByRole("switch", { name: "🌱 Variation" });
+    const toggle = panel.getByRole("switch", { name: /^🌱 (Variation|Вариация)$/ });
     await toggle.click();
     const offState = await page.evaluate((id) => {
       const node = window.app.graph._nodes.find((item) => (item as { id: number }).id === id) as {

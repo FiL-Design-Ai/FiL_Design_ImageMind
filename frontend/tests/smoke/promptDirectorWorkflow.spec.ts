@@ -1,13 +1,34 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { closeScratchWorkflow, openBlankWorkflow } from "./comfyWindow";
+
+test.use({ viewport: { width: 1760, height: 1180 } });
+
+async function openSettings(panel: Locator) {
+  const toggle = panel.getByRole("button", { name: "Additional settings" });
+  await expect(toggle).toBeVisible();
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await panel.evaluate(async root => {
+    await document.fonts.ready;
+    await Promise.allSettled(root.getAnimations({ subtree: true })
+      .filter(effect => effect.effect?.getTiming().iterations !== Infinity)
+      .map(effect => effect.finished));
+  });
+}
 
 test.beforeEach(async ({ page }, testInfo) => {
   const templates = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Templates", exact: true }) });
-  await page.addLocatorHandler(templates, (dialog) => dialog.getByRole("button", { name: "Close dialog" }).click());
+  await page.addLocatorHandler(templates, () => page.keyboard.press("Escape"));
   await page.route("**/settings", async (route) => {
     if (route.request().method() !== "GET") return route.fulfill({ json: {} });
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), "Comfy.VueNodes.Enabled": testInfo.project.name === "nodes2" } });
+    await route.fulfill({ response, json: {
+      ...await response.json(),
+      "Comfy.VueNodes.Enabled": testInfo.project.name === "nodes2",
+      "Comfy.Templates.HasOpenedLibrary": true,
+      "Comfy.Locale": "en",
+      "FiL_Design_ImageMind.Language": "English",
+    } });
   });
 });
 
@@ -45,8 +66,8 @@ test("Prompt Director previews Expand and optionally all instruction edits", asy
     const panel = page.locator(".fil-pd-root");
     const instruction = panel.locator('[data-fil-field="instruction"] textarea');
     await instruction.fill(original);
-    await panel.getByTitle(/Assist settings/).click();
-    const settings = page.getByRole("dialog", { name: "Instruction Editor" });
+    await panel.getByTitle(/Instruction Editing Settings/).click();
+    const settings = page.getByRole("dialog", { name: "Instruction Editing Settings" });
     await expect(settings.getByRole("slider")).toBeHidden();
     await settings.getByText("Advanced", { exact: true }).click();
     const temperature = settings.getByRole("slider", { name: "Temperature" });
@@ -54,14 +75,14 @@ test("Prompt Director previews Expand and optionally all instruction edits", asy
     await expect(previewAll).toHaveAttribute("aria-checked", "false");
     await temperature.fill("0.2");
     await settings.getByRole("button", { name: "Comprehensive" }).click();
-    await settings.locator(".fil-asm-footer").getByRole("button", { name: "Close", exact: true }).click();
+    await settings.locator(".fil-asm-footer").getByRole("button", { name: "Done", exact: true }).click();
     const saved = await page.evaluate(() => window.app.graph.serialize?.());
     await page.evaluate((graph) => window.app.loadGraphData?.(graph), saved);
-    await panel.getByTitle(/Assist settings/).click();
+    await panel.getByTitle(/Instruction Editing Settings/).click();
     await expect(settings.getByRole("button", { name: "Comprehensive" })).toHaveAttribute("aria-pressed", "true");
     await settings.getByText("Advanced", { exact: true }).click();
     await expect(temperature).toHaveValue("0.2");
-    await settings.locator(".fil-asm-footer").getByRole("button", { name: "Close", exact: true }).click();
+    await settings.locator(".fil-asm-footer").getByRole("button", { name: "Done", exact: true }).click();
     await page.evaluate(() => {
       const provider = window.app.graph._nodes[0] as { widgets: { name: string; value: unknown }[] };
       provider.widgets.find((widget) => widget.name === "model")!.value = "qwen2.5:7b";
@@ -72,10 +93,10 @@ test("Prompt Director previews Expand and optionally all instruction edits", asy
     await expect(preview.getByText(original, { exact: true })).toBeVisible();
     await expect(preview.getByText(proposal, { exact: true })).toBeVisible();
     await expect(instruction).toHaveValue(original);
-    await preview.getByRole("button", { name: "Keep original" }).click();
+    await preview.getByRole("button", { name: "Keep current text" }).click();
     await expect(instruction).toHaveValue(original);
     await expand.click();
-    await preview.getByRole("button", { name: "Use proposal" }).click();
+    await preview.getByRole("button", { name: "Apply rewrite" }).click();
     await expect(instruction).toHaveValue(proposal);
     await panel.getByTitle(/^Undo/).click();
     await expect(instruction).toHaveValue(original);
@@ -83,17 +104,18 @@ test("Prompt Director previews Expand and optionally all instruction edits", asy
     await expect(instruction).toHaveValue(proposal);
     await expect(preview).toBeHidden();
     await panel.getByTitle(/^Undo/).click();
-    await panel.getByTitle(/Assist settings/).click();
+    await panel.getByTitle(/Instruction Editing Settings/).click();
     if (!(await previewAll.isVisible())) await settings.getByText("Advanced", { exact: true }).click();
     await previewAll.click();
-    await settings.locator(".fil-asm-footer").getByRole("button", { name: "Close", exact: true }).click();
+    await expect(previewAll).toHaveAttribute("aria-checked", "true");
+    await settings.locator(".fil-asm-footer").getByRole("button", { name: "Done", exact: true }).click();
     const withPreview = await page.evaluate(() => window.app.graph.serialize?.());
     await page.evaluate((graph) => window.app.loadGraphData?.(graph), withPreview);
     for (const action of [/^Rephrase/, /^Densify/]) {
       await panel.getByTitle(action).click();
       await expect(preview.getByText(proposal, { exact: true })).toBeVisible();
       await expect(instruction).toHaveValue(original);
-      await preview.getByRole("button", { name: "Keep original" }).click();
+      await preview.getByRole("button", { name: "Keep current text" }).click();
     }
     expect(requests.map(({ operation }) => operation)).toEqual(["expand", "expand", "rephrase", "rephrase", "densify"]);
     expect(requests[0]).toMatchObject({ operation: "expand", length: "comprehensive", temperature: 0.2, text: original });
@@ -143,9 +165,13 @@ test("Prompt Director restores all six execution widget connections", async ({ p
     expect(result.inputs).toMatchObject(result.values);
     expect(result.inputs).not.toHaveProperty("control_after_generate");
     const panel = page.locator(".fil-pd-root");
+    await openSettings(panel);
+    await expect(panel.locator('[data-fil-field="instruction"] textarea')).toHaveAttribute("readonly", "");
+    await expect(panel.locator('[data-fil-field="source_prompt"] textarea')).toHaveAttribute("readonly", "");
+    await expect(panel.getByRole("textbox", { name: /Seed/ })).toBeDisabled();
     await expect(panel.locator('select[aria-label*="Camera"]:disabled')).toHaveCount(1);
-    await expect(panel.getByRole("combobox", { name: /Mode/ })).toBeDisabled();
-    await expect(panel.locator(".fil-w-segmented button:disabled")).toHaveCount(3);
+    await expect(panel.getByRole("group", { name: /Mode/ }).locator("button:disabled")).toHaveCount(2);
+    await expect(panel.getByRole("group", { name: /Language/ }).locator("button:disabled")).toHaveCount(3);
   } finally {
     await closeScratchWorkflow(page);
   }
@@ -215,19 +241,22 @@ test("Prompt Director restores its settings and both graph links", async ({ page
     const instruction = panel.locator("textarea").nth(0);
     const source = panel.locator("textarea").nth(1);
     const seed = panel.getByRole("textbox", { name: /Seed/ });
-    const mode = panel.getByRole("combobox", { name: /Mode/ });
-    const russian = panel.getByRole("button", { name: "Русский", exact: true });
+    await openSettings(panel);
+    const mode = panel.getByRole("group", { name: /Mode/ });
+    const video = mode.getByRole("button", { name: /Video/ });
+    const image = mode.getByRole("button", { name: /DiT Image/ });
+    const russian = panel.getByRole("button", { name: /Russian|Русский/ });
     const camera = panel.locator('select[aria-label*="Camera"]');
     await expect(camera).toBeHidden();
-    await expect.poll(() => panel.locator(".fil-pd-choice button").evaluateAll((buttons) =>
+    await expect.poll(() => panel.locator(".fil-w-segmented button").evaluateAll((buttons) =>
       buttons.filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent?.trim()),
     )).toEqual([]);
     const imageHeight = (await panel.boundingBox())!.height;
     for (let i = 0; i < 3; i++) {
-      await mode.selectOption({ label: "Video" });
+      await video.click();
       await expect(camera).toBeVisible();
       await expect.poll(async () => (await panel.boundingBox())!.height).toBeLessThan(imageHeight + 110);
-      await mode.selectOption({ label: "DiT Image" });
+      await image.click();
       await expect(camera).toBeHidden();
       await expect.poll(async () => Math.abs((await panel.boundingBox())!.height - imageHeight)).toBeLessThan(6);
     }
@@ -240,14 +269,17 @@ test("Prompt Director restores its settings and both graph links", async ({ page
     await expect(seed).toHaveValue("741");
     await expect(page.getByText(/The previous value was kept\./).first()).toBeVisible();
     await russian.click();
-    await mode.selectOption({ label: "Preserve Structure" });
+    await video.click();
+    await camera.selectOption("Dolly In / Push-in");
     const saved = await page.evaluate(() => window.app.graph.serialize?.());
     await page.evaluate((graph) => window.app.loadGraphData?.(graph), saved);
+    await openSettings(panel);
     await expect(instruction).toHaveValue("Restyle as watercolor.");
     await expect(source).toHaveValue('Two red cups. A card reads "#42 / CAFÉ – 東京". No steam.');
     await expect(seed).toHaveValue("741");
     await expect(russian).toHaveAttribute("aria-pressed", "true");
-    await expect(mode).toHaveValue("Preserve Structure");
+    await expect(video).toHaveAttribute("aria-pressed", "true");
+    await expect(camera).toHaveValue("Dolly In / Push-in");
     const output = await page.evaluate(async () => {
       const app = window.app as unknown as {
         graphToPrompt(): Promise<{ output: Record<string, { inputs: Record<string, unknown> }> }>;
@@ -258,7 +290,8 @@ test("Prompt Director restores its settings and both graph links", async ({ page
       config: [String(ids.provider), 0],
       instruction: "Restyle as watercolor.",
       source_prompt: 'Two red cups. A card reads "#42 / CAFÉ – 東京". No steam.',
-      mode: "Preserve Structure",
+      mode: "Video (Wan2.1 / Hunyuan / LTX)",
+      camera_motion: "Dolly In / Push-in",
       language: "ru",
       seed: 741,
     });

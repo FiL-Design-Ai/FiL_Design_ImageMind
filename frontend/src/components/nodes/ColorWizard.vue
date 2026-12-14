@@ -2,7 +2,8 @@
 /**
  * FiLColorWizard - Cyberpunk HUD panel for automatic color correction & quick presets.
  */
-import { computed } from "vue";
+import { inputConnected } from "@/nodes2/graphAccess";
+import { computed, toRaw } from "vue";
 import { FilSection, FilComboBox, FilSlider, FilToggle, type FilComboOption } from "@/components/widgets";
 import type { FilNodeState } from "@/nodes2/filState";
 import { findFilWidget } from "@/nodes2/util";
@@ -56,10 +57,8 @@ const tint = createRef<number>("tint", 0.0);
 const preserveSkin = createRef<boolean>("preserve_skin", false);
 
 function isSlotConnected(slotName: string): boolean {
-  const node = props.state.node as { inputs?: Array<{ name: string; link: number | null }> } | undefined;
-  if (!node?.inputs) return false;
-  const slot = node.inputs.find((s) => s.name === slotName);
-  return Boolean(slot && slot.link != null);
+  void props.state.ui.linkVersion;
+  return inputConnected(toRaw(props.state.node), slotName);
 }
 
 const hasReference = computed(() => isSlotConnected("reference"));

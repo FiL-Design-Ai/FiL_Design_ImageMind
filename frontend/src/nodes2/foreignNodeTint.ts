@@ -1,3 +1,4 @@
+import { graphLink, inputLinkId, outputLinkIds } from "@/nodes2/graphAccess";
 /**
  * Tints the title bar of nodes that are not ours, when the user asks for it.
  *
@@ -67,23 +68,15 @@ function neighboursOfOurNodes(graph: unknown): Set<string | number> {
   const nodes = g?._nodes;
   if (!nodes) return out;
 
-  const linkTable = (g as { links?: Record<string, { origin_id?: string | number; target_id?: string | number }> })
-    .links;
-  if (!linkTable) return out;
-
-  const linkOf = (id: number) =>
-    (linkTable as Record<string, { origin_id?: string | number; target_id?: string | number }>)[String(id)];
-
   for (const node of nodes) {
     if (!isOurNode(node)) continue;
     for (const input of node.inputs ?? []) {
-      if (input.link == null) continue;
-      const origin = linkOf(input.link)?.origin_id;
+      const origin = graphLink(g, inputLinkId(node, input))?.origin_id;
       if (origin != null) out.add(origin);
     }
     for (const output of node.outputs ?? []) {
-      for (const linkId of output.links ?? []) {
-        const target = linkOf(linkId)?.target_id;
+      for (const linkId of outputLinkIds(node, output)) {
+        const target = graphLink(g, linkId)?.target_id;
         if (target != null) out.add(target);
       }
     }
