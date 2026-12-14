@@ -303,6 +303,8 @@ test("KSampler replaces the live frame with the decoded output", async ({ page }
       canvas.height = 241;
       const blob = await new Promise(resolve => canvas.toBlob(resolve));
       app.api.dispatchEvent(new CustomEvent("execution_start", { detail: { prompt_id: jobId } }));
+      // Classic needs the active node before it can attach the live preview.
+      app.api.dispatchEvent(new CustomEvent("executing", { detail: id }));
       const live = () => app.api.dispatchEvent(new CustomEvent("b_preview_with_metadata", {
         detail: { jobId, nodeId: id, displayNodeId: id, blob },
       }));
