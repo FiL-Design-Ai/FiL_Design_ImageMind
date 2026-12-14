@@ -1,0 +1,148 @@
+.lg-node[data-fil-modern-frame] {
+  --fil-ui-panel: #10121e !important;
+  --fil-ui-panelAlt: #101321 !important;
+  --fil-ui-header: #1a1f32 !important;
+  --fil-ui-accent: #86efea !important;
+  --fil-ui-line: #34364f !important;
+  --fil-ui-muted: #b4bbd6 !important;
+  --fil-ui-hover: #232541 !important;
+  --aqua: #81f8ed;
+  --orchid: #c39bff;
+  --well: inset 0 2px 6px #030411bc,0 1px 0 #ffffff17,0 0 0 1px #080918;
+  --key: inset 0 1px 0 #ffffff85,inset 0 -2px 3px #370c755e,0 2px 5px #03021099,0 0 13px #a073ff4d;
+}
+.lg-node[data-fil-modern-frame] {
+  --fil-accent: #8af5eb !important;
+  --fil-accent-text: #a7f9f0 !important;
+  border-radius: 17px !important;
+  background: radial-gradient(ellipse at 0 0,#29405077,transparent 46%),radial-gradient(ellipse at 100% 100%,#40255377,transparent 50%),linear-gradient(145deg,#191f32,#0e111f 74%) !important;
+  box-shadow: inset 0 1px 0 #c6faff80, inset 0 0 0 1px #9fabff38,inset 0 -1px 0 #b686ff78,0 16px 30px #04041699,0 0 25px #876aff13 !important;
+}
+.lg-node[data-fil-modern-frame] :is([data-part=node-frame],[data-part=node-body],[data-testid=node-inner-wrapper],.fil-ks-root.is-modern,.fil-scanner-root,.fil-review-scanner,[data-testid=advanced-inputs-button]) {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  border-radius: 16px !important;
+}
+.lg-node[data-fil-modern-frame] .lg-node-header {
+  position: relative;
+  border-radius: 16px 16px 0 0 !important;
+  background: radial-gradient(ellipse 52% 180% at 15% -40%,#91ffff4f,transparent),linear-gradient(100deg,#143444a8,#282a4b99 53%,#50337699) !important;
+  box-shadow: inset 0 1px 0 #eaffff52,0 1px 0 #b6c4ff24 !important;
+}
+.lg-node[data-fil-modern-frame] .lg-node-header::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  inset: auto 12px -1px;
+  height: 1px;
+  background: linear-gradient(90deg,transparent,#82fff3 16%,#8cc6ff66 41%,#bd85ff 86%,transparent) !important;
+  filter: drop-shadow(0 0 4px #91eafa);
+  pointer-events: none;
+}
+.lg-node[data-fil-modern-frame] .lg-node-header [data-part=node-title] {
+  font: 650 13px "Segoe UI" !important;
+  letter-spacing: .25px;
+  color: #f7fdff !important;
+}
+.lg-node[data-fil-modern-frame] [data-part=slot-label] {
+  color: #bbc6de !important;
+}
+.lg-node[data-fil-modern-frame] [data-testid=advanced-inputs-button] {
+  color: #a7aecb !important;
+  font-size: 11px !important;
+}
+.lg-node[data-fil-modern-frame] :is(.fil-ks-seed-field,.fil-ks-choice .fil-combo-trigger,.fil-w-textarea,.fil-review-scanner .fil-combo-trigger,.fil-w-pill,[data-fil-rubber]),.lg-node[data-fil-modern-frame] [data-fil-review-seed]::before {
+  background: linear-gradient(#0a0d19,#131727) !important;
+  box-shadow: var(--well) !important;
+  border-color: transparent !important;
+  border-radius: 9px !important;
+  transition: box-shadow .25s ease;
+}
+.lg-node[data-fil-modern-frame] :is(.fil-w-textarea,.fil-combo-trigger,.fil-ks-seed-field):is(:focus-within,:hover) {
+  box-shadow: var(--well),0 0 0 1px #81f8ed9c,0 0 16px #63dbff24 !important;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-rail {
+  height: 6px;
+  top: calc(50% - 3px);
+  background: #070b18;
+  box-shadow: inset 0 1px 2px #000b,0 1px 0 #dce1ff30;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-fill {
+  background: linear-gradient(90deg,#9b72f6,#74ede1);
+  box-shadow: 0 0 9px #81efff61,inset 0 1px #fff7;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-shape {
+  opacity: 0;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-readout {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 23px;
+  border-radius: 14px;
+  padding: 0 4px;
+  background: radial-gradient(ellipse 90% 60% at 50% 0%,#f4ffffcc,transparent),linear-gradient(#a6f7f8,#65d8d6 58%,#a7f9e7);
+  color: #07242d;
+  text-shadow: 0 1px #fff6;
+  box-shadow: inset 0 1px #fff,inset 0 -2px 2px #077f9e91,0 2px 4px #02061b,0 0 14px #4ffff95e;
+  font: 700 11px 'Segoe UI';
+  transition: box-shadow .25s;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly:focus-within .fil-ks-jelly-readout {
+  box-shadow: 0 0 18px #76ffeea8 !important;
+}
+.lg-node[data-fil-modern-frame] [data-fil-rubber]::after {
+  border-radius: 7px;
+  background: linear-gradient(165deg,#e1caff,#b69aff 55%,#a483f1);
+  box-shadow: var(--key);
+}
+.lg-node[data-fil-modern-frame] .fil-review-launch {
+  border-radius: 10px;
+  border: none;
+  background: radial-gradient(ellipse 45% 80% at 45% 0,#ffffff5c,transparent),linear-gradient(112deg,#92f7e8,#95d8ff 46%,#c9a7ff);
+  color: #121731;
+  box-shadow: inset 0 1px 0 white,inset 0 -2px 3px #46389d66,0 3px 6px #060616,0 0 16px #9884ff38;
+  transition: filter .25s,box-shadow .25s,transform .2s;
+}
+.lg-node[data-fil-modern-frame] .fil-review-launch:hover {
+  filter: brightness(1.09);
+  box-shadow: 0 0 20px #97dbff70;
+  transform: translateY(-1px);
+}
+.lg-node[data-fil-modern-frame] .fil-w-switch {
+  box-shadow: var(--well) !important;
+  background: #101322 !important;
+  border-color: #393c52 !important;
+}
+.lg-node[data-fil-modern-frame] .fil-w-switch-thumb {
+  background: linear-gradient(white,#a9b5d2) !important;
+  box-shadow: 0 2px 4px #000a;
+}
+.lg-node[data-fil-modern-frame] .fil-w-switch.on {
+  background: #62dace !important;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-root.is-modern .fil-ks-advanced-header {
+  border-color: #a6abcf30 !important;
+}
+@media(prefers-reduced-motion:reduce){
+.lg-node[data-fil-modern-frame] * {
+  transition: none !important;
+}}
+.lg-node[data-fil-modern-frame] [data-fil-rubber]::after {
+  background: radial-gradient(ellipse 75% 55% at 45% 0%,#fffb,transparent),linear-gradient(165deg,#e1caff,#b69aff 55%,#a483f1);
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-readout {
+  font-size: 12px;
+  min-width: 31px;
+  height: 26px;
+}
+.lg-node[data-fil-modern-frame] .fil-review-scanner .fil-combo-trigger,.lg-node[data-fil-modern-frame] .fil-review-scanner .fil-w-select-input {
+  background: linear-gradient(#0a0d19,#131727) !important;
+  box-shadow: var(--well) !important;
+  border-color: transparent !important;
+  border-radius: 9px !important;
+}
+.lg-node[data-fil-modern-frame] .lg-node-header {
+  background: radial-gradient(ellipse 38% 170% at 22% -60%,#a4ffff55,transparent),linear-gradient(118deg,#c7fcff0d 32%,transparent 33% 37%,#c7fcff08 38% 45%,transparent 46%),linear-gradient(100deg,#143444a8,#282a4b99 53%,#50337699) !important;
+}

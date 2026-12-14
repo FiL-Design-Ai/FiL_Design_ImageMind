@@ -31,7 +31,7 @@ export const HASH_FILE = join(FRONTEND, "dist", ".source-hash");
  *
  * Hash UI code, shared resolution profiles, build config and dependencies.
  */
-const INPUTS = ["src", "../data/modelResolutionProfiles.json", "vite.config.ts", "package-lock.json"];
+const INPUTS = ["src", "public/vault-boy", "../data/modelResolutionProfiles.json", "vite.config.ts", "package-lock.json"];
 
 function walk(path, found = []) {
   if (statSync(path).isDirectory()) {

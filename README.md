@@ -65,7 +65,7 @@ into `frontend/dist`. It covers four main areas across 32 node types:
 | 🧠 **LLM & vision** | Nine providers (local and cloud), 12 subject agents plus a neutral describer — each composable with 5 craft focuses — model-specific prompt profiles for Z-Image, FLUX, SDXL, QWEN, Krea 2, Ideogram 4 and a universal Video profile for video models |
 | 🖼️ **Image pipeline** | Tile-grid planning with real overlap maths, model upscaling, per-tile crops in pixel *and* latent space, feathered re-assembly, automatic colour correction, LoRA Dataset Forge |
 | 🎛️ **Sampling & Cycling** | A full KSampler with every sampler/scheduler, passthrough sockets, built-in preview, HighRes-fix, Noise-Control scripts, plus automated Model Cycler with VRAM flushing and watermark label outputs |
-| 🎨 **UI Engine** | Every node draws a real Vue panel — twelve HUD themes (Cyberpunk Neon, Pip-Boy Green, Vault-Tec Amber, etc.), full ru/en localization, Graph Undo Guard, Takeover Wire Replacement with Undo toasts, compact toggles, numeric steppers, contract-driven option lists |
+| 🎨 **UI Engine** | Every node draws a real Vue panel — 13 themes including Cyberpunk, Fallout RobCo and Pipboy, full ru/en localization, Graph Undo Guard, Takeover Wire Replacement with Undo toasts, compact toggles, numeric steppers, contract-driven option lists |
 
 **Design rules the pack follows:** node files stay thin (schema + orchestration) while the logic
 lives in `common/`; the widget contract in `common/contracts/` is the single source of truth and is
@@ -214,6 +214,12 @@ Five core workflows the pack simplifies into compact node chains:
   `composition` and `style` as they came out, rewrite only `lighting` before recombining.
 - **Match a batch's colour to one reference frame.** `LoadImage` → **🎨 Color Wizard** with
   `reference` wired to your target look; turn on `preserve_skin` for portraits.
+
+### Themes and localization
+
+In **Settings → FiL ImageMind**, choose one of 13 themes. **Panel language** switches the open panels between English and Russian without reloading the workflow.
+
+On a Seed row, click the die next to **+** to pick a new random number and keep it fixed for subsequent runs. Click it again to pick another number. If a wire supplies the seed, change it at the source.
 
 ### Node reference
 
@@ -834,7 +840,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 - [Конвейер тайлового апскейла](#конвейер-тайлового-апскейла-1)
 - [Система промптинга](#система-промптинга-1)
 - [Настройки](#настройки-1)
-- [Темы и локализация](#темы-и-локализация-1)
+- [Темы и локализация](#темы-и-локализация)
 
 ### Что это
 
@@ -847,7 +853,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 | 🧠 **LLM и зрение** | Девять провайдеров (локальные и облачные), 12 предметных агентов плюс нейтральный описатель — каждый сочетается с 5 фокус-оверлеями, профили промптов под Z-Image, FLUX, SDXL, QWEN, Krea 2, Ideogram 4 и универсальный Video-профиль для видео-моделей |
 | 🖼️ **Работа с изображением** | Планирование сетки тайлов с честной математикой нахлёста, апскейл моделью, кропы тайлов в пиксельном *и* латентном пространстве, сборка с растушёвкой, авто-цветокоррекция, LoRA Dataset Forge |
 | 🎛️ **Сэмплинг и Циклер** | Полноценный KSampler со всеми сэмплерами/планировщиками, Krea2 Tiled Diffusion с сохранением текстур и контуров, passthrough-сокетами и встроенным превью, скрипты HighRes Fix, Noise Control, плюс авто-переключатель моделей `Model Cycler` и LoRA-адаптеров `LoRA Loader` с очисткой VRAM и водяными знаками |
-| 🎨 **Интерфейс и UX** | У каждого узла настоящая Vue-панель — 12 HUD-тем (Cyberpunk Neon, Pip-Boy Green, Vault-Tec Amber), полная ru/en локализация, Graph Undo Guard (защита от срыва графа при Ctrl+Z), Takeover Wire Replacement с тоастом отмены, компактные тумблеры, степперы |
+| 🎨 **Интерфейс и UX** | У каждого узла настоящая Vue-панель — 13 тем, включая Cyberpunk, Fallout RobCo и Pipboy, полная ru/en локализация, Graph Undo Guard (защита от срыва графа при Ctrl+Z), Takeover Wire Replacement с тоастом отмены, компактные тумблеры, степперы |
 
 ---
 
@@ -952,9 +958,9 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 
 ### Темы и локализация
 
-В настройках **Settings → FiL_Design_ImageMind**:
-- **Языки интерфейса**: Полная поддержка Русский (RU) / English (EN).
-- **Стили интерфейса**: Cyberpunk Neon, Fallout Pip-Boy Green, Vault-Tec Amber и классический HUD.
+В **Settings → FiL ImageMind** доступны 13 тем. Параметр **Panel language** переключает открытые панели между русским и английским без перезагрузки графа.
+
+Нажми кубик рядом с **+** в поле сида. Узел выберет новое случайное число и сохранит его для следующих запусков. Повторное нажатие даст другое число. Если сид поступает по проводу, меняй его в узле-источнике.
 
 ---
 *FiL Design ImageMind — Built for speed, style, and perfection in ComfyUI.*

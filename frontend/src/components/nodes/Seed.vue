@@ -81,7 +81,7 @@ function useLast() {
 }
 
 function newFixed() {
-  seed.value = randomSeed(seedWidget());
+  seed.value = randomSeed(seedWidget(), seed.value);
   mode.value = "fixed";
 }
 

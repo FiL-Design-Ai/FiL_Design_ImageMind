@@ -1,0 +1,42 @@
+.lg-node[data-fil-modern-frame] {
+  --hi: #ffda54;
+  --label: #e1e9e9;
+  --line: #4b6f91;
+  --data: #ffde77;
+  --ink: #172e47;
+  --digits: #ffdd65;
+  --brand: #163550;
+  --title: #132e4b;
+  --case: var(--noise),linear-gradient(90deg,#ffdc5520 1px,transparent 1px) 7px 0/100% 100%,linear-gradient(120deg,#285783,#193d62 52%,#102d49);
+  --head: var(--noise),linear-gradient(#ffee88,#f5c633);
+  --r: 13px;
+  --rad: 5px;
+  --rim: inset 0 2px #fff4ad,0 3px #162b3b,0 4px #7294a4;
+  --shell: inset 0 0 0 2px #4e80a8,inset 0 0 0 5px #1c3b5f,inset 0 -4px #ffcf46,0 4px 0 #08182c,0 11px 24px #000b;
+  --field: linear-gradient(#09192a,#112b43);
+  --knob: linear-gradient(#2c5374,#12293e);
+  --key: linear-gradient(#fff294,#ffce38);
+  --fill: #ed9f21;
+}
+.lg-node[data-fil-modern-frame] .lg-node-header [data-part=node-title] {
+  text-shadow: 0 1px #fff4b7;
+}
+.lg-node[data-fil-modern-frame] .lg-node-header:before {
+  font: 900 12px Arial;
+  letter-spacing: 1px;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-rail {
+  background: repeating-linear-gradient(90deg,#ffe395 0 1px,transparent 1px 9px) top/100% 4px no-repeat,#0b2031 !important;
+}
+.lg-node[data-fil-modern-frame] .fil-ks-jelly-fill {
+  height: 6px;
+  top: 6px;
+  background: repeating-linear-gradient(115deg,#ffd442 0 7px,#f6aa27 7px 10px) !important;
+}
+.lg-node[data-fil-modern-frame] .fil-review-launch {
+  background: repeating-linear-gradient(120deg,#133a56 0 4px,transparent 4px 8px) left 9px center/26px 13px no-repeat,repeating-linear-gradient(120deg,#133a56 0 4px,transparent 4px 8px) right 9px center/26px 13px no-repeat,var(--key);
+}
+.lg-node[data-fil-modern-frame] {
+  --inscription: "VAULT-TEC";
+  --emblem: url(./vault.svg);
+}

@@ -1,3 +1,4 @@
+import { panelSkin } from "./panels";
 import { panelTheme, panelVars } from "./panelTheme";
 /**
  * FiL_Design_ImageMind design-system tokens.
@@ -260,12 +261,13 @@ const FIL_PALETTE_CYBER_PUNCH: FilPalette = {
   ok: "#ffd000",
 };
 
-export type FilThemeName = "default" | "cyberpunk" | "fallout" | "travelmate" | "pipboy" | "pixaroma" | "neo_emerald" | "nft_vibe" | "hollywood_teal" | "cyberpunk_2077" | "cyber_punch" | "cyber_punch_hud";
+export type FilThemeName = "default" | "cyberpunk" | "fallout" | "robco" | "travelmate" | "pipboy" | "pixaroma" | "neo_emerald" | "nft_vibe" | "hollywood_teal" | "cyberpunk_2077" | "cyber_punch" | "cyber_punch_hud";
 
 const THEMES: Record<FilThemeName, FilPalette> = {
   default: FIL_PALETTE,
   cyberpunk: FIL_PALETTE_CYBERPUNK,
   fallout: FIL_PALETTE_FALLOUT,
+  robco: FIL_PALETTE_PIPBOY,
   travelmate: FIL_PALETTE_TRAVELMATE,
   pipboy: FIL_PALETTE_PIPBOY,
   pixaroma: FIL_PALETTE_PIXAROMA,
@@ -370,6 +372,7 @@ function paletteCssVars(p: FilPalette): string {
  */
 const THEME_EFFECTS: Record<FilThemeName, string> = {
   default: "",
+  robco: "",
   cyberpunk: `
 :root[data-fil-theme="cyberpunk"] .fil-node-shell [class$="-root"]:not(.fil-flat) {
   box-shadow: 0 0 24px rgba(255, 0, 128, 0.4), inset 0 0 15px rgba(0, 255, 255, 0.25);
@@ -1399,7 +1402,7 @@ function renderTheme(): void {
     if (themeVarsEl) themeVarsEl.textContent = `:root{${paletteCssVars(ACTIVE_PALETTE)}${panelVars(currentTheme)}}`;
     // Old theme effects target generic buttons and inputs, including Comfy settings.
     if (themeEffectsEl) themeEffectsEl.textContent = MOTION_OFF_CSS;
-    if (vueSkinEl) vueSkinEl.textContent = vueNodeSkinCss("default");
+    if (vueSkinEl) vueSkinEl.textContent = vueNodeSkinCss("default") + panelSkin(currentTheme).frame;
     document.dispatchEvent(new Event("fil-panel-theme"));
     return;
   }

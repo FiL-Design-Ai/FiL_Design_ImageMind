@@ -28,6 +28,11 @@ export function attachReviewSeed(row, id) {
   label.className = "fil-review-seed-label";
   const minus = button("−");
   const plus = button("+");
+  minus.dataset.delta = "-1";
+  plus.dataset.delta = "1";
+  const dice = button("");
+  dice.className = "fil-new-fixed-seed";
+  dice.addEventListener("click", () => actions[2].click());
   const mode = button("");
   mode.className = "fil-review-seed-mode";
   mode.setAttribute("aria-haspopup", "dialog");
@@ -72,6 +77,7 @@ export function attachReviewSeed(row, id) {
       option.title = action.title;
     });
     minus.disabled = plus.disabled = field.disabled || field.readOnly;
+    dice.disabled = field.disabled || actions[2].disabled;
     mode.disabled = field.disabled;
     mode.title = field.title;
     mode.setAttribute("aria-label", `${tr("Seed", "Сид")} · ${field.title}`);
@@ -93,11 +99,13 @@ export function attachReviewSeed(row, id) {
   for (const action of actions) {
     observer.observe(action, { attributes: true, attributeFilter: ["title"], subtree: true, childList: true, characterData: true });
   }
-  row.append(label, minus, plus, mode, menu);
+  row.append(label, minus, plus, dice, mode, menu);
   row.setAttribute("data-fil-review-seed", "");
   mode.setAttribute("aria-expanded", "false");
   const stopLanguage = watchEffect(() => {
     label.textContent = tr("Seed", "Сид");
+    dice.title = tr("New fixed random seed", "Новый случайный фиксированный сид");
+    dice.setAttribute("aria-label", dice.title);
     minus.setAttribute("aria-label", tr("Decrease seed", "Уменьшить сид"));
     plus.setAttribute("aria-label", tr("Increase seed", "Увеличить сид"));
     menu.setAttribute("aria-label", tr("Seed", "Сид"));
@@ -109,7 +117,7 @@ export function attachReviewSeed(row, id) {
     detachEscape();
     observer.disconnect();
     row.removeAttribute("data-fil-review-seed");
-    for (const element of [label, minus, plus, mode, menu]) element.remove();
+    for (const element of [label, minus, plus, dice, mode, menu]) element.remove();
   };
 }
 import { watchEffect } from "vue";

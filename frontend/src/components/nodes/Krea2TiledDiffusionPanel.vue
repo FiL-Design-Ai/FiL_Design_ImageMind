@@ -125,7 +125,7 @@ const colorMatchOptions = computed(() => comboOptions("color_match", [...COLOR_M
         </label>
         <FilNumberInput
           :ref="(el: unknown) => setFieldEl('seed', el)"
-          v-model="seed"
+          v-model="seed" seed-action :seed-mode-linked="isLinked('control_after_generate')" @new-fixed="controlAfterGenerate = 'fixed'"
           :min="0"
           :max="0xFFFFFFFFFFFFFFFF"
           :step="1"

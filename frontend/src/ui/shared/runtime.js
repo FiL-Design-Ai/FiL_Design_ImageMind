@@ -1,5 +1,6 @@
 import { framePaint } from "../shared/frame-colors.js";
 import { activeThemeName } from "@/styles/brand";
+import { syncVaultScreens } from "@/styles/panels/vaultBoy";
 import { panelTheme } from "@/styles/panelTheme";
 import { usePanelText } from "@/composables/usePanelText";
 import { watch } from "vue";
@@ -375,6 +376,7 @@ function refresh() {
     if (!active.has(node)) active.set(node, mount(node));
     active.get(node).sync();
   }
+  syncVaultScreens(LiteGraph.vueNodesMode && activeThemeName() === "pipboy");
   syncEffects();
   if (!LiteGraph.vueNodesMode) for (const node of nodes) {
     if (!isModern(node.type)) continue;
@@ -465,6 +467,7 @@ export const panelRuntime = {
       app.canvas?.setDirty(true, true);
       schedule();
     });
+    document.addEventListener("fil-panel-theme", schedule);
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     schedule();
   },

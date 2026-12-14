@@ -303,9 +303,11 @@ test("KSampler replaces the live frame with the decoded output", async ({ page }
       canvas.height = 241;
       const blob = await new Promise(resolve => canvas.toBlob(resolve));
       app.api.dispatchEvent(new CustomEvent("execution_start", { detail: { prompt_id: jobId } }));
-      app.api.dispatchEvent(new CustomEvent("b_preview_with_metadata", {
+      const live = () => app.api.dispatchEvent(new CustomEvent("b_preview_with_metadata", {
         detail: { jobId, nodeId: id, displayNodeId: id, blob },
       }));
+      live();
+      window.addEventListener("fil-test-next-frame", live, { once: true });
       canvas.width = 1024;
       canvas.height = 482;
       return { id, png: canvas.toDataURL().split(",")[1] };
@@ -322,14 +324,22 @@ test("KSampler replaces the live frame with the decoded output", async ({ page }
       return node.imgs?.map(img => img.naturalWidth);
     }, { id, vue: testInfo.project.name === "nodes2" });
     await expect.poll(widths).toEqual([512]);
-    await page.evaluate(({ id, jobId }) => {
+    const finish = () => page.evaluate(({ id, jobId }) => {
       const { api } = window.app as unknown as { api: EventTarget };
       api.dispatchEvent(new CustomEvent("executed", { detail: {
         prompt_id: jobId, node: id, display_node: id,
         output: { images: [{ filename: "fil-preview-test.png", subfolder: "", type: "temp" }] },
       } }));
-      api.dispatchEvent(new CustomEvent("execution_success", { detail: { prompt_id: jobId } }));
     }, { id, jobId });
+    await finish();
+    await expect.poll(widths).toEqual([1024]);
+    await page.evaluate(() => window.dispatchEvent(new Event("fil-test-next-frame")));
+    await expect.poll(widths).toEqual([512]);
+    await finish();
+    await page.evaluate(jobId => {
+      const { api } = window.app as unknown as { api: EventTarget };
+      api.dispatchEvent(new CustomEvent("execution_success", { detail: { prompt_id: jobId } }));
+    }, jobId);
     await expect.poll(widths).toEqual([1024]);
   } finally {
     await closeScratchWorkflow(page);

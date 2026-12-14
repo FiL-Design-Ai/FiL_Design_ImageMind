@@ -186,8 +186,20 @@ function seedRange(widget?: ComfyLikeWidget): { min: number; max: number } {
  * represent — so "New fixed" produced a different answer on every run, which is
  * exactly what a broken fixed seed looks like from the outside.
  */
-export function randomSeed(widget?: ComfyLikeWidget): number {
+export function randomSeed(widget?: ComfyLikeWidget, previous?: number): number {
   const { min, max } = seedRange(widget);
+  return drawSeed(min, max, previous);
+}
+
+// Skip the previous seed without retries, including when a test fixes the RNG.
+export function drawSeed(min: number, max: number, previous?: number): number {
+  min = Math.max(0, min);
+  max = Math.min(max, Number.MAX_SAFE_INTEGER);
+  if (max <= min) return min;
+  if (previous != null && Number.isSafeInteger(previous) && previous >= min && previous <= max) {
+    const n = min + Math.floor(Math.random() * (max - min));
+    return n >= previous ? n + 1 : n;
+  }
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 

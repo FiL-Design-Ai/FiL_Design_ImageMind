@@ -1,3 +1,4 @@
+import { randomSeed } from "@/nodes2/util";
 import { watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { inputConnected, inputLinkId } from "@/nodes2/graphAccess";
@@ -18,6 +19,7 @@ const profiles = {
 };
 const russian = new Map(Object.entries({
   Seed: "Сид",
+  "New fixed random seed": "Новый случайный фиксированный сид",
   "Decrease seed": "Уменьшить сид",
   "Increase seed": "Увеличить сид",
   randomize: "Случайный",
@@ -95,6 +97,7 @@ const template = `
       <input data-field="seed" aria-label="Seed" inputmode="numeric">
       <button data-delta="-1" aria-label="Decrease seed">−</button>
       <button data-delta="1" aria-label="Increase seed">+</button>
+      <button type="button" class="fil-new-fixed-seed" title="New fixed random seed" aria-label="New fixed random seed"></button>
       <button data-seed-mode></button>
     </div>
     <div class="seg"><button data-mode="manual" data-stage-copy>Manual</button><button data-mode="auto" data-stage-copy>Auto</button></div>
@@ -147,6 +150,7 @@ export function attachTwoStage(node, host, controller) {
   const fields = [...panel.querySelectorAll("[data-field]")];
   const modes = [...panel.querySelectorAll("[data-mode]")];
   const stages = [...panel.querySelectorAll(".stage")];
+  const dice = one(".fil-new-fixed-seed");
   const seedMode = one("[data-seed-mode]");
   const percent = one(".pct");
   const swapSize = one(".swap-size");
@@ -226,6 +230,7 @@ export function attachTwoStage(node, host, controller) {
       seedMode.innerHTML = icon(seedIcons[mode] ?? seedIcons.fixed);
     }
     seedMode.disabled = seed.disabled || linked("control_after_generate");
+    dice.disabled = seedMode.disabled;
     for (const b of modes) {
       const active = b.dataset.mode === read("settings_mode");
       b.disabled = linked("settings_mode");
@@ -318,6 +323,13 @@ export function attachTwoStage(node, host, controller) {
   for (const b of panel.querySelectorAll("[data-delta]")) b.onclick = () => {
     const value = Number(read("seed")) + Number(b.dataset.delta);
     if (Number.isSafeInteger(value) && value >= 0) write("seed",value);
+  };
+  dice.onclick = () => {
+    if (linked("seed") || linked("control_after_generate")) return;
+    state.seed = randomSeed(widget("seed"), Number(read("seed")));
+    state.control_after_generate = "fixed";
+    node.graph?.change();
+    refresh();
   };
   seedMode.onclick = () => {
     const choices = widget("control_after_generate")?.options?.values ?? Object.keys(seedIcons);

@@ -191,7 +191,7 @@ async function queue(action: "check" | "save") {
           :label="t('dsp_label_dont_caption', 'Never mention')" :title="linkedTip('dont_caption', t('ds_dont_caption', ''))" />
         <FilTextArea data-fil-dataset-field="caption_instruction" :ref="(el: unknown) => setFieldEl('caption_instruction', el)" :disabled="isLinked('caption_instruction')" v-model="captionInstruction"
           :label="t('dsp_label_caption_instruction', 'Extra instruction')" :title="linkedTip('caption_instruction', t('ds_caption_instruction', ''))" />
-        <FilNumberInput data-fil-dataset-field="seed" :ref="(el: unknown) => setFieldEl('seed', el)" :disabled="isLinked('seed')" v-model="seed"
+        <FilNumberInput data-fil-dataset-field="seed" :ref="(el: unknown) => setFieldEl('seed', el)" :disabled="isLinked('seed')" v-model="seed" seed-action
           :min="-1" :max="999999999999" :step="1" inline-label
           :label="t('dsp_label_seed', 'Caption seed')" :title="linkedTip('seed', t('ds_seed', ''))" />
       </template>

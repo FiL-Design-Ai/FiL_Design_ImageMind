@@ -13,6 +13,7 @@ const tr = usePanelText();
  * - `v-model` carries the *evaluated* number; the raw text is internal.
  */
 import { computed, nextTick, ref, watch } from "vue";
+import { drawSeed } from "@/nodes2/util";
 import { startPointerDrag } from "@/composables/useBrowserRect";
 
 const props = withDefaults(
@@ -22,6 +23,8 @@ const props = withDefaults(
     step?: number | null;
     /** Reject a typed value that cannot be represented as an exact JS integer. */
     safeInteger?: boolean;
+    seedAction?: boolean;
+    seedModeLinked?: boolean;
     disabled?: boolean;
     ariaLabel?: string;
     /** Optional — renders the same label|control grid row every other
@@ -40,7 +43,16 @@ const props = withDefaults(
 );
 
 const modelValue = defineModel<number>({ required: true });
-const emit = defineEmits<{ invalidInteger: [] }>();
+const emit = defineEmits<{ invalidInteger: []; newFixed: [] }>();
+const seedTitle = computed(() => tr("New fixed random seed", "Новый случайный фиксированный сид"));
+
+function newFixed() {
+  if (props.disabled || props.seedModeLinked) return;
+  const value = drawSeed(props.min ?? 0, props.max ?? Number.MAX_SAFE_INTEGER, modelValue.value);
+  modelValue.value = value;
+  text.value = formatNum(value);
+  emit("newFixed");
+}
 
 const committed = computed(() => modelValue.value);
 const text = ref(formatNum(committed.value));
@@ -248,6 +260,9 @@ function onScrubPointerDown(e: PointerEvent) {
         @mousedown.prevent
         @click="bump($event.shiftKey ? 10 : 1)"
       >▶</button>
+      <button v-if="seedAction" type="button" class="fil-new-fixed-seed"
+        :disabled="disabled || seedModeLinked" :title="seedTitle" :aria-label="seedTitle"
+        @pointerdown.stop @click.stop="newFixed" />
     </div>
   </div>
 </template>

@@ -84,6 +84,15 @@ describe("KSamplerPanel.vue", () => {
     expect(options.map((option) => option.title)).toEqual(["fixed", "increment", "decrement", "randomize"]);
     options.at(-1)?.click();
     expect(state.nodeState.control_after_generate).toBe("randomize");
+    const dice = row.get(".fil-new-fixed-seed");
+    expect(dice.attributes("title")).toBe("New fixed random seed");
+    await dice.trigger("click");
+    expect(state.nodeState.control_after_generate).toBe("fixed");
+    const first = state.nodeState.seed;
+    expect(Number.isSafeInteger(first)).toBe(true);
+    expect(first).not.toBe(3);
+    await dice.trigger("click");
+    expect(state.nodeState.seed).not.toBe(first);
     wrapper.unmount();
   });
 
@@ -292,6 +301,7 @@ describe("KSamplerPanel.vue", () => {
     const wrapper = mount(KSamplerPanel, { props: { state: makeState({ node }) as never } });
     await nextTick();
     const seedMode = wrapper.get<HTMLButtonElement>(".fil-ks-seed .fil-combo-trigger");
+    expect(wrapper.get<HTMLButtonElement>(".fil-new-fixed-seed").element.disabled).toBe(true);
     const combos = wrapper.findAll(".fil-ks-choice .fil-combo-trigger");
     expect(seedMode.element.disabled).toBe(true);
     expect((combos[0].element as HTMLButtonElement).disabled).toBe(false);

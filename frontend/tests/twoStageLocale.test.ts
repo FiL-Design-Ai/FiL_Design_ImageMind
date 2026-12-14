@@ -48,6 +48,8 @@ it("translates the open stage panel in both directions while preserving values a
     expect(document.activeElement).toBe(seed);
     expect(seed.getAttribute("aria-label")).toBe("Сид");
     expect(seed.value).toBe("24");
+    const dice = host.querySelector<HTMLButtonElement>(".fil-new-fixed-seed")!;
+    expect(dice.title).toBe("Новый случайный фиксированный сид");
     expect(host.querySelector(".summary")?.textContent).toContain("Дополнительно");
     expect(host.querySelector(".summary")?.getAttribute("aria-expanded")).toBe("true");
     expect(host.querySelector(".swap-size")?.getAttribute("title")).toBe("Поменять ширину и высоту");
@@ -61,6 +63,12 @@ it("translates the open stage panel in both directions while preserving values a
     expect(preview.selectedOptions[0].textContent).toBe("none");
     expect(state.nodeState).toEqual(values);
     expect(node.graph.change).not.toHaveBeenCalled();
+    expect(dice.title).toBe("New fixed random seed");
+    state.nodeState.control_after_generate = "randomize";
+    dice.click();
+    expect(state.nodeState.control_after_generate).toBe("fixed");
+    expect(state.nodeState.seed).not.toBe(24);
+    expect(node.graph.change).toHaveBeenCalledTimes(1);
   } finally {
     mounted.dispose();
     host.remove();

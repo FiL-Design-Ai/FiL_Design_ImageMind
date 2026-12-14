@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (2026-12-14)
+## 1.2.0 (2026-12-15)
 
 ### Upgrade notes
 
@@ -8,6 +8,9 @@
 - Two Stage Sampler V2 (`FiLTwoStageSamplerV2`) replaces `FiLTwoStageSampler`. The inputs, outputs and sampling algorithm are unchanged. Existing graphs using the old ID need migration. In a copy of the workflow JSON replace the exact quoted value `"FiLTwoStageSampler"` with `"FiLTwoStageSamplerV2"`, then reopen and verify connections before saving. Keep the original file for rollback.
 
 ### Added
+
+- **New fixed random seed** picks a different seed and keeps it fixed across runs. The dice button sits beside the increment button in eight panels, including KSampler and Optic Scanner.
+- The theme picker now offers 13 choices. Cyberpunk, Cyberpunk 2077, Fallout, Fallout RobCo and Pipboy include custom panel styles. Pipboy has a distinct illustration for each of the 32 nodes.
 
 - Shared Jelly controls, Rubber selectors, animated menus, and per-node adaptations for ports and panel layout.
 - Save Image supports batch naming, optional metadata and a preview. Two Stage Sampler V2 shows RAW and Turbo controls side by side.

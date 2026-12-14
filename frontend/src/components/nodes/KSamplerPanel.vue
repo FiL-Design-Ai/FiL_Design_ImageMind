@@ -214,11 +214,11 @@ const vaeDecodeOptions = computed(() => comboOptions("vae_decode", ["true", "tru
 </script>
 
 <template>
-  <div class="fil-ks-root is-modern" :lang="locale.lang">
+  <div class="fil-ks-root is-modern" :data-steps="steps" :lang="locale.lang">
     <div :ref="(el: unknown) => setFieldEl('seed', el)" class="fil-ks-seed">
       <span class="fil-ks-caption">{{ panelLabel(t('ksp_seed', 'Seed')) }}</span>
       <div class="fil-ks-seed-field">
-        <FilNumberInput v-model="seed" :min="0" :max="Number.MAX_SAFE_INTEGER" :step="1" safe-integer
+        <FilNumberInput v-model="seed" seed-action :seed-mode-linked="isLinked('control_after_generate')" @new-fixed="controlAfterGenerate = 'fixed'" :min="0" :max="Number.MAX_SAFE_INTEGER" :step="1" safe-integer
           :aria-label="panelLabel(t('ksp_seed', 'Seed'))" :disabled="isUnavailable('seed')"
           :title="linkedTip('seed', t('ks_seed', 'Noise seed.'))" />
         <FilComboBox v-model="controlAfterGenerate" class="fil-ks-seed-mode"
@@ -302,6 +302,12 @@ const vaeDecodeOptions = computed(() => comboOptions("vae_decode", ["true", "tru
 </template>
 
 <style>
+/* Nodes 2.0 keeps the previous output mounted during the next run.
+   Hide only its region while the sibling live frame is present. */
+.lg-node[data-node-type="FiLKSampler"] [data-media-region]:has(~ img[src^="blob:"]) {
+  display: none !important;
+}
+
 /* Recent Vue Nodes wrap each native control in one grid cell. Keep its
    connection point and label, with editing handled by the FiL panel. */
 .lg-node:has(.fil-ks-root) .lg-node-widget[data-widget-name]:not([data-stage-socket]):has(> [data-part="row-slot"]):not(:has(.fil-vue-host)) {
@@ -378,7 +384,11 @@ const vaeDecodeOptions = computed(() => comboOptions("vae_decode", ["true", "tru
     transition: transform 155ms ease-out;
   }
 }
-.fil-ks-seed { display: grid; grid-template-columns: var(--fil-ks-label) minmax(0, 1fr); align-items: center; }
+.fil-ks-seed {
+  display: grid;
+  grid-template-columns: clamp(36px, 100% - 216px, var(--fil-ks-label)) minmax(0, 1fr);
+  align-items: center;
+}
 .fil-ks-seed-field {
   display: flex;
   align-items: center;

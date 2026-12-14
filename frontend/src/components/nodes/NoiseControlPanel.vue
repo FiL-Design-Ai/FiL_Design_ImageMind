@@ -96,7 +96,7 @@ const RNG_LABELS: Record<string, string> = { cpu: "🖥️ CPU", gpu: "🎮 GPU"
       <div class="fil-nsc-seed">
         <span>{{ seedLabel }}</span>
         <FilNumberInput :ref="(el: unknown) => setFieldEl('seed', el)"
-          v-model="seed" :min="0" :max="maxEditableSeed" :step="1" :disabled="isLinked('seed')"
+          v-model="seed" seed-action :seed-mode-linked="isLinked('control_after_generate')" @new-fixed="controlAfterGenerate = 'fixed'" :min="0" :max="maxEditableSeed" :step="1" :disabled="isLinked('seed')"
           :aria-label="seedLabel" :title="linkedTip('seed', t('nsc_seed', 'Variation seed.'))" />
       </div>
 

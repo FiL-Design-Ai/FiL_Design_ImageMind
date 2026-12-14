@@ -563,7 +563,7 @@ function useLastSeed() {
   seedMode.value = "fixed";
 }
 function newFixedSeed() {
-  seedValue.value = randomSeed(seedWidget());
+  seedValue.value = randomSeed(seedWidget(), seedValue.value);
   seedMode.value = "fixed";
 }
 

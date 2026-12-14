@@ -85,6 +85,7 @@ const ACCENT = "var(--fil-accent)";
 
 const SKINS: Record<FilThemeName, Skin> = {
   default: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
+  robco: { radius: 9, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
   fallout: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
   travelmate: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
   pixaroma: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },

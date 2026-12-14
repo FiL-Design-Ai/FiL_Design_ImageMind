@@ -38,7 +38,7 @@ export const THEME_SETTINGS: ComfyExtensionSettings[] = [
     // collided and only the last registered survived. This picker was one of
     // the four that silently vanished from the panel.
     category: [SETTINGS_CATEGORY, "Appearance", "Theme"],
-    tooltip: "Changes the colours of FiL panels, controls and menus immediately. Default uses graphite and lime.",
+    tooltip: "Styles FiL panels and controls. Cyberpunk uses Neon Glass, Fallout uses Vault-Tec 111 and Pipboy uses S.P.E.C.I.A.L. Classic.",
     onChange: onThemeChange,
   },
 ];

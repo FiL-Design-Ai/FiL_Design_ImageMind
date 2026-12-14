@@ -119,7 +119,7 @@ const LANGUAGE_LABELS = computed(() => ({ en: t("pda_lang_en", "🇬🇧 English
       :title="t('pdp_language_tt', 'Language of the finished prompt.')" />
 
     <FilNumberInput :ref="(el: unknown) => setFieldEl('seed', el)"
-      v-model="seed" :min="0" :max="Number.MAX_SAFE_INTEGER" :step="1" inline-label safe-integer
+      v-model="seed" seed-action :seed-mode-linked="isLinked('control_after_generate')" @new-fixed="controlAfterGenerate = 'fixed'" :min="0" :max="Number.MAX_SAFE_INTEGER" :step="1" inline-label safe-integer
       :disabled="isLinked('seed')"
       @invalid-integer="warnInvalidSeed"
       :label="t('pdp_seed', '🌱 Seed')"

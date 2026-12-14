@@ -218,7 +218,7 @@ const scalePresets = [1.5, 2.0, 3.0, 4.0];
     <!-- Seed & Control After Generate -->
     <div :ref="(el) => setFieldEl('seed', el)">
       <FilNumberInput
-        :model-value="seedValue"
+        :model-value="seedValue" seed-action :seed-mode-linked="isLinked('control_after_generate')" @new-fixed="controlAfterGenerate = 'fixed'"
         :min="0"
         :max="0xFFFFFFFFFFFFFFFF"
         :step="1"
