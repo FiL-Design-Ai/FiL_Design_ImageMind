@@ -18,7 +18,9 @@ async function openSettings(panel: Locator) {
 
 test.beforeEach(async ({ page }, testInfo) => {
   const templates = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Templates", exact: true }) });
-  await page.addLocatorHandler(templates, () => page.keyboard.press("Escape"));
+  await page.addLocatorHandler(templates, async (dialog) => {
+    await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
+  });
   await page.route("**/settings", async (route) => {
     if (route.request().method() !== "GET") return route.fulfill({ json: {} });
     const response = await route.fetch();
