@@ -247,7 +247,7 @@ const vaeDecodeOptions = computed(() => comboOptions("vae_decode", ["true", "tru
       :title="linkedTip('sampler_name', t('ks_sampler', 'Sampling algorithm.'))" />
     <FilComboBox :ref="(el: unknown) => setFieldEl('scheduler', el)"
       v-model="scheduler" class="fil-ks-choice" :options="schedulerOptions" compact
-      :searchable="false" :disabled="isUnavailable('scheduler')"
+      searchable :disabled="isUnavailable('scheduler')"
       :label="panelLabel(t('ksp_scheduler', '📈 Scheduler'))"
       :title="linkedTip('scheduler', t('ks_scheduler', 'Noise schedule.'))" />
     <KSamplerJelly :ref="(el: unknown) => setFieldEl('denoise', el)"

@@ -547,7 +547,12 @@ function attachReview(node, { host, state }) {
         { duration: 205, easing: "cubic-bezier(.22, 1, .36, 1)" },
       );
       sectionAnimations.set(section, animation);
-      animation.onfinish = () => sectionAnimations.delete(section);
+      animation.onfinish = () => {
+        if (sectionAnimations.get(section) !== animation) return;
+        sectionAnimations.delete(section);
+        // The temporary animated height can mask the expanded content during layout.
+        host.filResize?.remeasure?.();
+      };
     });
   }, { capture: true, signal: sectionEvents.signal });
   function mountLaunch() {

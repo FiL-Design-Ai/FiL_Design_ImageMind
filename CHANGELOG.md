@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.1 (unreleased)
+
+### Fixed
+
+- Optic Scanner and Prompt Director resize after expanding settings in Nodes 2.0. Model selectors and prompt fields remain accessible.
+- KSampler restores search in the scheduler list and keeps the compact sampler picker.
+- Pause uses less vertical padding while keeping the preview and controls at their original size.
+- Nodes 2.0 recalculates input anchors after the field rows mount.
+
+### Tests
+
+- Channel and Seed integration tests connect to named autogrow inputs and wait for wireless widget locks after loading a workflow.
+
 ## 1.2.0 (2026-12-15)
 
 ### Upgrade notes

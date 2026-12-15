@@ -304,7 +304,9 @@ export function attachPromptDirectorPreview(host, node, controller, canvas, read
         { duration: 205, easing: ease },
       );
       void animation.finished.then(() => {
-        if (settingsMotion === animation) delete settings.dataset.closing;
+        if (settingsMotion !== animation) return;
+        delete settings.dataset.closing;
+        host.filResize?.remeasure?.();
       }, () => {});
     }
     fitClassic();

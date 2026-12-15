@@ -74,7 +74,7 @@ export function observeContent(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "style"],
+      attributeFilter: ["class", "style", "aria-expanded", "data-closing"],
     });
   }
 

@@ -40,9 +40,11 @@ test(`target reasons update live and an incompatible subscription stays visible 
       const receiver = make("KSampler", [1000, 100]);
       source.outputs[0].name = "seed";
       source.outputs[0].label = "seed";
-      channel.inputs[0].label = "seed";
-      channel.properties.fil_channel_names = { [channel.inputs[0].name]: "seed" };
-      source.connect(0, channel, 0);
+      const index0 = channel.inputs.findIndex(slot => slot.name === "value.value0");
+      if (index0 < 0) throw new Error("Missing first Channel socket");
+      channel.inputs[index0].label = "seed";
+      channel.properties.fil_channel_names = { [channel.inputs[index0].name]: "seed" };
+      source.connect(0, channel, index0);
       window.app.canvas?.centerOnNode?.(channel);
       window.app.canvas?.setDirty?.(true, true);
       return { channel: channel.id, receiver: receiver.id };
@@ -87,9 +89,9 @@ test(`target reasons update live and an incompatible subscription stays visible 
       source.title = "Text source";
       window.app.graph.add(source);
       const channel = window.app.graph._nodes.find((n) => (n as Node).id === ids.channel) as Node;
-      channel.disconnectInput(0);
+      channel.disconnectInput(channel.inputs.findIndex(slot => slot.name === "value.value0"));
       for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
-      if (!source.connect(0, channel, 0)) throw new Error("new source did not connect");
+      if (!source.connect(0, channel, channel.inputs.findIndex(slot => slot.name === "value.value0"))) throw new Error("new source did not connect");
     }, ids);
     await page.locator(".fil-channel-gear").click();
     // A replacement wire does not inherit the subscription to the old source.

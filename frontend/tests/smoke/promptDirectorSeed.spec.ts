@@ -15,7 +15,7 @@ test("Prompt Director dims its visible seed controls while a SEED widget feed is
   try {
     const ids = await page.evaluate(() => {
       type Node = {
-        id: number; pos: [number, number]; widgets: Array<{ name: string; disabled?: boolean }>;
+        id: number; pos: [number, number]; inputs: { name: string }[]; widgets: Array<{ name: string; disabled?: boolean }>;
         connect(output: number, target: unknown, input: number): unknown; disconnectInput(input: number): void;
       };
       const make = (type: string, pos: [number, number]) => {
@@ -28,7 +28,7 @@ test("Prompt Director dims its visible seed controls while a SEED widget feed is
       const source = make("FiLSeed", [40, 40]);
       const channel = make("FiLChannel", [360, 40]);
       const director = make("FiLPromptDirector", [720, 40]);
-      source.connect(0, channel, 0);
+      source.connect(0, channel, channel.inputs.findIndex(slot => slot.name === "value.value0"));
       return { source: source.id, channel: channel.id, director: director.id };
     });
     const state = () => page.evaluate((ids) => {
@@ -97,8 +97,8 @@ test("Prompt Director dims its visible seed controls while a SEED widget feed is
       return [current.settingFeeds, current.seedDisabled, current.afterDisabled];
     }).toEqual([true, true, true]);
     await page.evaluate((id) => {
-      const channel = window.app.graph._nodes.find((node) => (node as { id: number }).id === id) as { disconnectInput(index: number): void };
-      channel.disconnectInput(0);
+      const channel = window.app.graph._nodes.find((node) => (node as { id: number }).id === id) as { inputs: { name: string }[]; disconnectInput(index: number): void };
+      channel.disconnectInput(channel.inputs.findIndex(slot => slot.name === "value.value0"));
     }, ids.channel);
     await expect.poll(async () => {
       const current = await state();

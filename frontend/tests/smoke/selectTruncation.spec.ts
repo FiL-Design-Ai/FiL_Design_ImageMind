@@ -2,11 +2,11 @@ import { test, expect } from "@playwright/test";
 import { openBlankWorkflow, closeScratchWorkflow } from "./comfyWindow";
 
 /**
- * Sampler and scheduler use a searchable list instead of the browser's native
+ * The scheduler uses a searchable list instead of the browser's native
  * combo popup. This needs a real ComfyUI page because the options come from
  * the running node schema and the popup is teleported to document.body.
  */
-test.describe("searchable sampler and scheduler choices", () => {
+test.describe("searchable scheduler choices", () => {
   test.afterEach(async ({ page }) => {
     await closeScratchWorkflow(page).catch(() => {});
   });

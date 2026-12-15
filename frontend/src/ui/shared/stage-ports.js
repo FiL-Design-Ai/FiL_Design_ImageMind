@@ -71,6 +71,15 @@ export function dockStagePorts(frame, node, canvas, names = null) {
     invalidate();
     if (eagerStore && !stopped) layout(eagerStore);
   }
+  // Vue can finish laying out the field rows after the frame has already
+  // reached its final size. Refresh once after the row change, even on an idle canvas.
+  let settledFrame;
+  function settleRows() {
+    cancelAnimationFrame(settledFrame);
+    settledFrame = requestAnimationFrame(() => {
+      if (!stopped) measureFields();
+    });
+  }
   const observer = new ResizeObserver(measureFields);
   observer.observe(frame);
   const visibility = new MutationObserver(sync);
@@ -124,7 +133,10 @@ export function dockStagePorts(frame, node, canvas, names = null) {
       release(row);
       changed = true;
     }
-    if (changed) measureFields();
+    if (changed) {
+      measureFields();
+      if (edgePorts.has(node.type)) settleRows();
+    }
   }
   function layout(store) {
     if (!frame.isConnected || node.collapsed || !node.graph) return;
@@ -171,6 +183,10 @@ export function dockStagePorts(frame, node, canvas, names = null) {
     if (stopped) return;
     const store = Object.values(layoutApi).find(v=>typeof v?.derivedSlotAnchorOf==="function");
     const onFrame = Object.values(canvasApi).find(v=>typeof v==="function" && v.name==="onCanvasFrame");
+    if (store && edgePorts.has(node.type)) {
+      eagerStore = store;
+      settleRows();
+    }
     if (store && node.type === "FiLColorWizard") {
       eagerStore = store;
       // Vue replaces the derived anchors after restoring the widget rows.
@@ -184,6 +200,7 @@ export function dockStagePorts(frame, node, canvas, names = null) {
   });
   return {sync,dispose(){
     stopped=true;
+    cancelAnimationFrame(settledFrame);
     unsubscribe?.();
     unsubscribeGeometry?.();
     observer.disconnect();

@@ -164,7 +164,7 @@ async function saveOutput() {
   gap: 8px;
   width: 100%;
   height: 100%;
-  padding: 6px 8px 8px;
+  padding: 4px 8px 6px;
   color: var(--fil-text);
   font: 11px/1.35 system-ui, sans-serif;
 }

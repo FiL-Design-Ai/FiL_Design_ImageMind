@@ -64,6 +64,7 @@ export interface FilWidgetController<S extends object = Record<string, unknown>>
   app: VueApp<Element>;
   state: S;
   stretch?: () => number;
+  remeasure?: () => void;
   resizePanel?: (px: number) => void;
   unmount(): void;
 }
@@ -188,6 +189,7 @@ export function addFilDomWidget<S extends object = Record<string, unknown>>(
     state,
     ...(opts.growable ? {
       stretch: heights.stretch,
+      remeasure: sizing.sync,
       resizePanel(px: number) {
         heights.setStretch(px);
         if (n.properties) n.properties.filPanelStretch = heights.stretch();

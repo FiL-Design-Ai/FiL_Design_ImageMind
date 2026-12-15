@@ -45,7 +45,7 @@ test("captures the Channel node for the README gallery", async ({ page }) => {
       pos: [number, number];
       connect(slot: number, target: unknown, targetSlot: number): unknown;
     };
-    const channel = litegraph.createNode("FiLChannel") as { pos: [number, number]; size: [number, number] };
+    const channel = litegraph.createNode("FiLChannel") as { inputs: { name: string }[]; pos: [number, number]; size: [number, number] };
     const sampler = litegraph.createNode("KSampler") as { pos: [number, number] };
     if (!unet || !vae || !channel || !sampler) throw new Error("one of the nodes did not instantiate");
 
@@ -60,8 +60,8 @@ test("captures the Channel node for the README gallery", async ({ page }) => {
     };
     await frames(60);
 
-    unet.connect(0, channel, 0);
-    vae.connect(0, channel, 1);
+    unet.connect(0, channel, channel.inputs.findIndex(slot => slot.name === "value.value0"));
+    vae.connect(0, channel, channel.inputs.findIndex(slot => slot.name === "value.value1"));
     await frames(90);
 
     const canvas = window.app.canvas;
@@ -122,7 +122,7 @@ test("the channel target dialog searches and filters its rows", async ({ page })
       pos: [number, number];
       connect(slot: number, target: unknown, targetSlot: number): unknown;
     };
-    const channel = litegraph.createNode("FiLChannel") as { pos: [number, number] };
+    const channel = litegraph.createNode("FiLChannel") as { inputs: { name: string }[]; pos: [number, number] };
     const ksA = litegraph.createNode("KSampler") as { pos: [number, number]; title?: string };
     const ksB = litegraph.createNode("KSampler") as { pos: [number, number]; title?: string };
     if (!unet || !channel || !ksA || !ksB) throw new Error("one of the nodes did not instantiate");
@@ -139,7 +139,7 @@ test("the channel target dialog searches and filters its rows", async ({ page })
       for (let i = 0; i < count; i++) await new Promise((r) => requestAnimationFrame(r));
     };
     await frames(60);
-    unet.connect(0, channel, 0); // MODEL
+    unet.connect(0, channel, channel.inputs.findIndex(slot => slot.name === "value.value0")); // MODEL
     await frames(90);
   });
 

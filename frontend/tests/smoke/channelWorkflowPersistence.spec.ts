@@ -38,11 +38,13 @@ test("multiple Channel assignments and names survive a saved workflow round trip
         { name: "zero_negative_stage2", source: boolean, target: sampler, input: "zero_negative_stage2" },
       ].map((item, index) => {
         const channel = make("FiLChannel", [510 + (index % 2) * 390, 70 + Math.floor(index / 2) * 340]);
-        channel.inputs[0].label = item.name;
+        const index0 = channel.inputs.findIndex(slot => slot.name === "value.value0");
+        if (index0 < 0) throw new Error("Missing first Channel socket");
+        channel.inputs[index0].label = item.name;
         const properties = channel.properties;
         const savedNames = (properties.fil_channel_names ??= {}) as Record<string, string>;
-        savedNames[channel.inputs[0].name] = item.name;
-        item.source.connect(0, channel, 0);
+        savedNames[channel.inputs[index0].name] = item.name;
+        item.source.connect(0, channel, index0);
         const receiverProps = item.target.properties;
         const wireless = (receiverProps.fil_wireless ??= {}) as { subs?: Record<string, string> };
         (wireless.subs ??= {})[item.input] = item.name;
@@ -64,8 +66,15 @@ test("multiple Channel assignments and names survive a saved workflow round trip
     const savedWorkflow = JSON.parse(readFileSync(workflowPath, "utf8"));
     await page.evaluate(async (workflow) => {
       await window.app.loadGraphData?.(workflow);
-      for (let i = 0; i < 8; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
     }, savedWorkflow);
+    // Wireless locks settle on the graph synchronizer's own clock, independent of FPS.
+    await expect.poll(() => page.evaluate((channels) => {
+      const nodes = window.app.graph._nodes as Array<{
+        id: number; widgets: Array<{ name: string; disabled?: boolean }>;
+      }>;
+      return channels.map(({ targetId, input }) =>
+        nodes.find(node => node.id === targetId)?.widgets.find(widget => widget.name === input)?.disabled ?? false);
+    }, before.channels)).toEqual([true, true, true, true]);
 
     const after = await page.evaluate(async ({ channels, localValues }) => {
       type Node = {

@@ -36,7 +36,7 @@ test("SEED locks native and FiL fields, reaches only seed, and unlocks after dis
       const samplerType = window.LiteGraph.registered_node_types.FiLTwoStageSamplerV2 ? "FiLTwoStageSamplerV2" : "KreaTwoStageSampler";
       const native = make(samplerType, [720, 40]);
       const fil = make("FiLKSampler", [1120, 40]);
-      source.connect(0, channel, 0);
+      source.connect(0, channel, channel.inputs.findIndex(slot => slot.name === "value.value0"));
       return { source: source.id, channel: channel.id, native: native.id, fil: fil.id };
     });
     const locks = () => page.evaluate((ids) => {
@@ -94,8 +94,8 @@ test("SEED locks native and FiL fields, reaches only seed, and unlocks after dis
     });
     await expect.poll(async () => (await locks())[0].disabled).toContain("seed");
     await page.evaluate((id) => {
-      const channel = window.app.graph._nodes.find((n) => (n as { id: number }).id === id) as { disconnectInput(slot: number): void };
-      channel.disconnectInput(0);
+      const channel = window.app.graph._nodes.find((n) => (n as { id: number }).id === id) as { inputs: { name: string }[]; disconnectInput(slot: number): void };
+      channel.disconnectInput(channel.inputs.findIndex(slot => slot.name === "value.value0"));
     }, ids.channel);
     await expect.poll(async () => (await locks()).map((n) => n.disabled)).toEqual([[], []]);
     await expect.poll(async () => (await locks())[1].panelSeedDisabled).toBe(false);
