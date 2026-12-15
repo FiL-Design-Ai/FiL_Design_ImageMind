@@ -221,10 +221,10 @@ type OutputMessage = {
   prompt_id?: string;
   node?: string;
   display_node?: string;
-  output?: { data_type?: unknown; fil_results?: unknown; fil_pause?: unknown };
+  output?: { data_type?: unknown; fil_results?: unknown; fil_pause?: unknown; fil_dataset?: unknown };
 };
 
-type OutputOwner = { node: LGraphNode; kind: "FiLShowAny" | "FiLSaveImage" | "FiLPause" };
+type OutputOwner = { node: LGraphNode; kind: "FiLShowAny" | "FiLSaveImage" | "FiLPause" | "FiLDatasetForge" };
 
 const promptOwners = new WeakMap<object, Map<string, OutputOwner>>();
 
@@ -235,7 +235,7 @@ export function rememberShowAnyPrompt(prompt: unknown, graph: LGraphLike | null)
   const owners = new Map<string, OutputOwner>();
   for (const [executionId, entry] of Object.entries(output)) {
     const kind = entry?.class_type;
-    if (kind !== "FiLShowAny" && kind !== "FiLSaveImage" && kind !== "FiLPause") continue;
+    if (kind !== "FiLShowAny" && kind !== "FiLSaveImage" && kind !== "FiLPause" && kind !== "FiLDatasetForge") continue;
     const path = executionId.split(":");
     const leaf = path.pop();
     if (!leaf) continue;
@@ -264,7 +264,8 @@ export function installShowAnyEarlyResults(app: ComfyApp): void {
   api.addEventListener("executed", (event) => {
     if (!awaiting) return;
     const message = (event as CustomEvent<OutputMessage>).detail;
-    if (!message?.prompt_id || (!message.output?.data_type && !Array.isArray(message.output?.fil_results) && !Array.isArray(message.output?.fil_pause))) return;
+    if (!message?.prompt_id || (!message.output?.data_type && !Array.isArray(message.output?.fil_results) && !Array.isArray(message.output?.fil_pause)
+      && !Array.isArray(message.output?.fil_dataset))) return;
     const messages = early.get(message.prompt_id) ?? [];
     messages.push(message);
     early.set(message.prompt_id, messages);
@@ -284,7 +285,8 @@ export function installShowAnyEarlyResults(app: ComfyApp): void {
           if (!node || node.id == null || toRaw(node.graph?.getNodeById?.(node.id)) !== node) continue;
           if (owner.kind === "FiLShowAny") updateShowAnyOutput(node, message.output);
           if ((owner.kind === "FiLSaveImage" && Array.isArray(message.output?.fil_results))
-            || (owner.kind === "FiLPause" && Array.isArray(message.output?.fil_pause))) {
+            || (owner.kind === "FiLPause" && Array.isArray(message.output?.fil_pause))
+            || (owner.kind === "FiLDatasetForge" && Array.isArray(message.output?.fil_dataset))) {
             (node as LGraphNode & { onExecuted?(payload: unknown): unknown }).onExecuted?.(message.output);
           }
         }

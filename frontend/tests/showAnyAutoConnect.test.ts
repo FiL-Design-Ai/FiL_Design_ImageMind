@@ -263,17 +263,19 @@ describe("show_any.ts — dynamic type resolution & slot renaming", () => {
     expect((other._filShowAnyState as { ui: Record<string, unknown> }).ui.text).toBeUndefined();
   });
 
-  it("delivers an early Save Image result to its own prompt owner", async () => {
+  it.each([
+    { kind: "FiLSaveImage", result: { fil_results: [{ token: "frame" }] } },
+    { kind: "FiLDatasetForge", result: { fil_dataset: [{ status: "checked" }] } },
+  ])("delivers an early $kind result only to its own prompt owner", async ({ kind, result }) => {
     const other = { id: 2, onExecuted: vi.fn() };
     const owner = { id: 2, onExecuted: vi.fn(), graph: { getNodeById: () => owner } };
-    const prompt = { output: { "2": { class_type: "FiLSaveImage" } } };
+    const prompt = { output: { "2": { class_type: kind } } };
     rememberShowAnyPrompt(prompt, owner.graph);
     const api = Object.assign(new EventTarget(), {
       queuePrompt: (_number: number, _prompt: unknown) => Promise.resolve({ prompt_id: "owned" }),
     });
     installShowAnyEarlyResults({ api, graph: { getNodeById: () => other } } as unknown as ComfyApp);
     const queued = api.queuePrompt(0, prompt);
-    const result = { fil_results: [{ token: "frame" }] };
     for (const prompt_id of ["foreign", "owned"]) {
       api.dispatchEvent(new CustomEvent("executed", { detail: { prompt_id, node: "2", output: result } }));
     }
