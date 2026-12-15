@@ -305,6 +305,68 @@ test.describe("widget input sockets in a real graph", () => {
    * widgetInputSockets.ts has to keep every dot-less widget socket below the
    * node's bottom edge, where the hover hit-test never lands by accident.
    */
+  test("dragging width does not paint unused INT inputs below a Classic panel", async ({ page }) => {
+    await page.goto("/");
+    await openBlankWorkflow(page);
+    const points = await page.evaluate(async () => {
+      type Slot = { name: string; draw(ctx: CanvasRenderingContext2D, options: unknown): void };
+      type Node = {
+        pos: number[]; size: number[]; inputs: Slot[];
+        getOutputPos(i: number): number[]; getInputPos(i: number): number[];
+      };
+      const make = (type: string, x: number) => {
+        const node = window.LiteGraph.createNode(type) as Node;
+        node.pos = [x, 150];
+        window.app.graph.add(node);
+        return node;
+      };
+      const source = make("FiLModelResolution", 110);
+      const target = make("FiLLatentUpscalePro", 620);
+      const canvas = window.app.canvas!;
+      const ds = canvas.ds!;
+      ds.scale = 1;
+      ds.offset![0] = ds.offset![1] = 0;
+      canvas.setDirty!(true, true);
+      for (let i = 0; i < 30; i++) await new Promise(r => requestAnimationFrame(r));
+      const bounds = canvas.canvas!.getBoundingClientRect();
+      const [x, y] = source.getOutputPos(0);
+      // Count actual paint calls, not just drawSlots dispatching to a silent slot.
+      const painted = new Set<string>();
+      for (const slot of target.inputs) {
+        const draw = slot.draw;
+        slot.draw = function (ctx, options) {
+          const begin = ctx.beginPath;
+          ctx.beginPath = () => { painted.add(slot.name); begin.call(ctx); };
+          try { draw.call(this, ctx, options); } finally { ctx.beginPath = begin; }
+        };
+      }
+      Object.assign(target, { painted });
+      return { x: bounds.left + (x + ds.offset![0]) * ds.scale, y: bounds.top + (y + ds.offset![1]) * ds.scale,
+        below: target.inputs.filter((_, i) => target.getInputPos(i)[1] > target.pos[1] + target.size[1]).map(s => s.name) };
+    });
+    const inactive = ["target_width", "target_height", "longest_edge"];
+    expect(points.below).toEqual(expect.arrayContaining(inactive));
+    await page.mouse.move(points.x, points.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(points.x + 125, points.y + 95, { steps: 6 });
+      const result = await page.evaluate(async () => {
+        const target = window.app.graph._nodes.find(n => (n as { painted?: unknown }).painted) as { painted: Set<string> };
+        const canvas = window.app.canvas as { linkConnector: { isConnecting: boolean } };
+        target.painted.clear();
+        window.app.canvas!.setDirty!(true, true);
+        for (let i = 0; i < 6; i++) await new Promise(r => requestAnimationFrame(r));
+        return { active: canvas.linkConnector.isConnecting, painted: [...target.painted] };
+      });
+      expect(result.active).toBe(true);
+      expect(result.painted).toContain("samples");
+      for (const name of inactive) expect(result.painted).not.toContain(name);
+    } finally {
+      await page.mouse.move(points.x, points.y);
+      await page.mouse.up();
+    }
+  });
+
   test("dot-less widget sockets stay parked below the node", async ({ page }) => {
     await page.goto("/");
     await openBlankWorkflow(page);

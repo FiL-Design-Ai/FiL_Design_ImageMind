@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Hidden widget inputs no longer show stray dots below panels while dragging a compatible wire. Existing links remain visible.
 - Dataset Forge now receives fast check results even when the execution event arrives before the queue acknowledgement.
 - Optic Scanner and Prompt Director resize after expanding settings in Nodes 2.0. Model selectors and prompt fields remain accessible.
 - KSampler restores search in the scheduler list and keeps the compact sampler picker.

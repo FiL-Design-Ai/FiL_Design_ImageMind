@@ -1,3 +1,4 @@
+import { setWidgetSocketParked } from "@/nodes2/parkedSocket";
 import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 /**
  * Make a hidden native widget's input socket usable again.
@@ -203,7 +204,10 @@ function parkSocketsBelow(node: LGraphNode, n: NodeLike, managed: string[], hidd
   let parked = 0;
   for (const slot of n.inputs ?? []) {
     const name = slot.name ?? "";
-    if (!slot.widget || (managed.includes(name) && !hidden.includes(name))) continue;
+    if (!slot.widget) continue;
+    const parkedHere = !managed.includes(name) || hidden.includes(name);
+    setWidgetSocketParked(slot, parkedHere);
+    if (!parkedHere) continue;
     slot.alwaysVisible = false;
     const w = findFilWidget(node, name);
     const y = nodeHeight + SLOT_PITCH * (parked + 1);

@@ -85,6 +85,31 @@ describe("widget input socket rows", () => {
     delete (globalThis as { LiteGraph?: unknown }).LiteGraph;
   });
 
+  it("suppresses drag dots for parked mirrors, preserves links and restores expanded inputs", () => {
+    installCanvas();
+    const node = upscalerNode();
+    let draws = 0;
+    const slot = Object.assign(node.inputs[3], { draw() { draws++; } });
+    exposeWidgetInputSockets(node, NAMES);
+    const hidden = [{ name: NAMES[0], el: null }];
+    anchorWidgetInputSockets(node, hidden);
+    const guarded = slot.draw;
+    anchorWidgetInputSockets(node, hidden);
+    expect(slot.draw).toBe(guarded);
+    slot.draw();
+    expect(draws).toBe(0);
+    slot.link = 0;
+    slot.draw();
+    expect(draws).toBe(1);
+    slot.link = null;
+    anchorWidgetInputSockets(node, [{ name: NAMES[0], el: fieldAt(75) }]);
+    slot.draw();
+    expect(draws).toBe(2);
+    anchorWidgetInputSockets(node, hidden);
+    slot.draw();
+    expect(draws).toBe(2);
+  });
+
   it("hides a panel-owned native field on canvas while retaining its Vue socket row", () => {
     const node = upscalerNode();
     const widget = node.widgets[0] as typeof node.widgets[0] & { options?: { hidden?: boolean } };

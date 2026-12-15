@@ -1,3 +1,4 @@
+import { setWidgetSocketParked } from "@/nodes2/parkedSocket";
 import { activeThemeName } from "@/styles/brand";
 import { panelTheme } from "@/styles/panelTheme";
 import { useI18n } from "@/composables/useI18n";
@@ -83,7 +84,9 @@ function guardHiddenInputs(node) {
       if (!slot.widget) continue;
       const w = this.widgets?.find(w => w.name === slot.name);
       if (!w) continue;
-      if (hidden(slot)) {
+      const inactive = hidden(slot);
+      setWidgetSocketParked(slot, inactive);
+      if (inactive) {
         if (!parked.has(w)) parked.set(w, w.y);
         y += 20;
         if (w.y !== y) w.y = y;
@@ -104,6 +107,7 @@ function guardHiddenInputs(node) {
   };
   return () => {
     node.arrange = arrange;
+    for (const slot of node.inputs) setWidgetSocketParked(slot, false);
     for (const [w, y] of parked) w.y = y;
     if (byType) node.findInputByType = byType;
   };
