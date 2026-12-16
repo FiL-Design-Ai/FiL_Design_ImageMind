@@ -146,14 +146,15 @@ function panelLayout(node, host, special) {
   const locale = advanced.length ? useI18n().state : null;
   const advancedKeys = advanced.map(w => w.name);
   const channel = key === "FiLChannel";
+  const mutedLabels = channel ? new WeakSet() : null;
   const tileCalc = key === "FiLUpscaleTileCalc";
   const originalStart = node.widgets_start_y;
   let outputLane = false;
   const twoStage = isStagePreview(node);
-  const head = key === "FiLPromptDirector" ? -2 : channel ? -48 : twoStage ? -9
+  const head = key === "FiLPromptDirector" ? -2 : twoStage ? -9
     : key === "FiLProviderLoader" || key === "FiLDatasetForge" ? 1
     : -9;
-  const bottom = director ? 7 : channel ? 73 : twoStage ? 10
+  const bottom = director ? 7 : channel ? 4 : twoStage ? 10
     : key === "FiLSeed" ? 17 : footer.has(key) ? 37 : 13;
   // Reserve only the frame gutters. The content height stays live when
   // a section, a textarea, a model list or a translated label changes.
@@ -174,7 +175,7 @@ function panelLayout(node, host, special) {
     // gutter throughout the Advanced transition and when changing modes.
     const height = content ? Math.ceil(content.offsetHeight / 4) * 4 + 1 : host.offsetHeight;
     const outputBottom = outputLane ? node.getOutputPos(node.outputs.length - 1)[1] - node.pos[1] + 6 : 0;
-    const h = Math.max(outputBottom, Math.round(widget.y + inset + height + bottom + gutter + (advancedOpen ? advanced.length * 22 : 0)));
+    const h = Math.max(outputBottom, Math.round((channel ? 0 : widget.y) + inset + height + bottom + gutter + (advancedOpen ? advanced.length * 22 : 0)));
     if (Math.abs(node.size[1] - h) > .5) {
       // The DOM host already includes user stretch. Applying it via the
       // host's setSize hook a second time would feed it back into the field.
@@ -199,13 +200,23 @@ function panelLayout(node, host, special) {
     const result = oldArrange.apply(this, args);
     if (this.collapsed || !Number.isFinite(widget.y)) return result;
     rows = wires.length ? this.inputs.filter(s => wires.includes(s.name) && !stagePorts?.placed(s)) : [];
-    widget.y += head + rows.length * 22;
+    if (channel) widget.y = 0;
+    else widget.y += head + rows.length * 22;
     stagePorts?.arrange();
     if (key === "FiLChannel") {
-      this.inputs.filter(s => s.type !== "COMFY_AUTOGROW_V3").forEach((s,i) => {
-        s.pos = [2, 70 + 20*i];
-        this._measureSlot(s, this.inputs.indexOf(s), true);
-      });
+      let row = 0;
+      for (const [i, slot] of this.inputs.entries()) {
+        if (slot.type === "COMFY_AUTOGROW_V3") continue;
+        // The panel already prints the name. Hide only the canvas label,
+        // preserving slot.label for wireless routing and workflow serialization.
+        if (!mutedLabels.has(slot) && !Object.hasOwn(slot, "renderingLabel")) {
+          Object.defineProperty(slot, "renderingLabel", { configurable: true, value: "" });
+          mutedLabels.add(slot);
+        }
+        // 6px padding, 32px rows and 5px gaps. Avoid layout reads per draw.
+        slot.pos = [2, widget.margin + 22 + 37 * row++];
+        this._measureSlot(slot, i, true);
+      }
     }
     for (const [i,s] of this.inputs.entries()) {
       if (footer.has(key) && advancedKeys.includes(s.name)) {
@@ -277,6 +288,9 @@ function panelLayout(node, host, special) {
   node.arrange();
   schedule();
   return () => {
+    if (mutedLabels) {
+      for (const slot of node.inputs ?? []) if (mutedLabels.has(slot)) delete slot.renderingLabel;
+    }
     stagePorts?.dispose();
     observer.disconnect();
     cancelAnimationFrame(frame);

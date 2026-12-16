@@ -94,13 +94,13 @@
   background: var(--fil-ui-panelAlt);
   border-color: var(--fil-ui-line);
 }
-[data-fil-ui-preview-host] :is(.fil-lp-chip.is-active, .fil-lp-chip:hover, .fil-lp-action-btn:hover, .fil-uup-chip.active, .fil-uup-chip:hover, .fil-switch-btn.is-on) {
+[data-fil-ui-preview-host] :is(.fil-lp-chip.is-active, .fil-lp-chip:hover, .fil-lp-action-btn:hover, .fil-uup-chip.active, .fil-uup-chip:hover) {
   background: var(--fil-ui-tint);
   color: var(--fil-ui-accent);
   border-color: var(--fil-ui-edge);
   box-shadow: none;
 }
-[data-fil-ui-preview-host] .fil-switch-btn.is-on:hover { background: var(--fil-ui-tint); }
+
 [data-fil-ui-preview-host] .fil-w-tool-btn:not(:hover) { border-color: var(--fil-ui-line); }
 [data-fil-ui-preview-frame] .fil-ui-photo-status {
   margin: 8px 12px;
@@ -560,3 +560,15 @@ button.fil-new-fixed-seed:enabled:is(:hover, :focus-visible) {
   background: var(--fil-ui-hover, #ffffff10);
 }
 button.fil-new-fixed-seed:disabled { opacity: .4; cursor: default; }
+
+/* Let the Channel panel supply labels and height. Keep the host's real
+   input elements in place for drag/drop, hover, slot menus and wiring. */
+.lg-node[data-fil-channel]:has(.fil-channel-panel) {
+  [data-part="node-slots"] {
+    height: 0; flex: none; overflow: visible; width: 12px;
+    position: relative; z-index: 1; top: 10.5px;
+  }
+  [data-part="node-slots"] > div { gap: 5px; }
+  .lg-slot--input { height: 32px; flex: none; padding: 0; width: 12px; }
+  .lg-slot--input > span { display: none; }
+}

@@ -36,13 +36,16 @@ test("Cleaner preserves its switches and passthrough link in real ComfyUI workfl
     });
     const { cleanerId, seedId } = nodeIds;
 
-    const flushSwitch = page.getByRole("switch", { name: "🧹 Flush GPU cache", exact: true });
-    const unloadSwitch = page.getByRole("switch", { name: "🧠 Unload models", exact: true });
+    const flushSwitch = page.getByRole("switch", { name: "Flush GPU cache", exact: true });
+    const unloadSwitch = page.getByRole("switch", { name: "Unload models", exact: true });
     await expect(flushSwitch).toBeVisible();
     await expect(unloadSwitch).toBeVisible();
     await expect(flushSwitch).toHaveAttribute("aria-checked", "true");
     await expect(unloadSwitch).toHaveAttribute("aria-checked", "true");
 
+    const left = await flushSwitch.boundingBox();
+    const right = await unloadSwitch.boundingBox();
+    expect(left!.x).toBeCloseTo(right!.x, 0);
     await flushSwitch.click();
     await unloadSwitch.click();
     await expect(flushSwitch).toHaveAttribute("aria-checked", "false");

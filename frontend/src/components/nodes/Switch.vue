@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { usePanelText } from "@/composables/usePanelText";
 const tr = usePanelText();
-/**
- * FiLSignalSwitch Vue panel — one big button carrying the `enable` state.
- *
- * ON tints with `--fil-ok`, OFF with `--fil-danger`, so the button follows
- * whichever theme is active instead of the fixed neon palette it shipped with.
- */
 import { computed, watch } from "vue";
 import type { FilNodeState } from "@/nodes2/filState";
 import { findFilWidget } from "@/nodes2/util";
@@ -67,86 +61,36 @@ watch(
       type="button"
       class="fil-switch-btn"
       :class="{ 'is-on': enable, 'is-off': !enable }"
+      :aria-pressed="enable"
       :title="hint"
       :aria-label="hint"
       @click="toggle"
     >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="4" cy="13" r="2"/><circle cx="20" cy="13" r="2"/>
+        <path :d="enable ? 'M6 13h12' : 'M6 12l10-7'"/>
+      </svg>
       <span class="fil-switch-text">{{ enable ? tr("ON", "ВКЛ") : tr("OFF", "ВЫКЛ") }}</span>
+      <span class="fil-signal-track" aria-hidden="true"></span>
     </button>
   </div>
 </template>
 
 <style scoped>
-.fil-switch-panel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 10px;
-  width: 100%;
-  box-sizing: border-box;
-}
-
+.fil-switch-panel { padding: 5px 2px; }
 .fil-switch-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: var(--fil-control-h);
-  box-sizing: border-box;
-  border: 1px solid transparent;
-  border-radius: var(--fil-field-radius);
-  background: var(--fil-surface-2);
-  /* The label is `--fil-text`, never the state color. Measured across the seven
-   * palettes, `--fil-danger` on its own tint runs 1.96–4.04:1 and `--fil-ok`
-   * drops to 2.63:1 on the light theme — both under the 4.5:1 AA floor. On the
-   * same tint `--fil-text` is 7.7–10.4:1 everywhere. State is carried by the
-   * fill, the border and the word itself, which already reads ON or OFF. */
-  color: var(--fil-text);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
-  outline: none;
-  user-select: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  display: flex; align-items: center; gap: 9px; width: 100%; height: 36px;
+  padding: 0 10px; border-radius: var(--fil-field-radius); border: 0;
+  background: var(--fil-ui-panelAlt, var(--fil-surface-2)); color: var(--fil-muted);
+  font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
-
-.fil-switch-btn:focus-visible {
-  outline: 2px solid var(--fil-accent);
-  outline-offset: 2px;
-}
-
-/* Was a hardcoded emerald→sky gradient with sky-500 text; the palette had
- * nothing to do with the active theme and `--fil-ok` already means "this is
- * live". Same for the red below and `--fil-danger`. The glow is a single static
- * box-shadow — per styles/brand.ts, per-theme flourishes belong in
- * THEME_EFFECTS, and an animated one costs a repaint per frame per node. */
-.fil-switch-btn.is-on {
-  background: color-mix(in srgb, var(--fil-ok) 18%, transparent);
-  border-color: color-mix(in srgb, var(--fil-ok) 65%, transparent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25),
-    0 0 10px color-mix(in srgb, var(--fil-ok) 22%, transparent);
-}
-
-.fil-switch-btn.is-on:hover {
-  background: color-mix(in srgb, var(--fil-ok) 30%, transparent);
-  border-color: var(--fil-ok);
-}
-
-.fil-switch-btn.is-off {
-  background: color-mix(in srgb, var(--fil-danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--fil-danger) 45%, transparent);
-}
-
-.fil-switch-btn.is-off:hover {
-  background: color-mix(in srgb, var(--fil-danger) 26%, transparent);
-  border-color: var(--fil-danger);
-}
-
-.fil-switch-text {
-  text-transform: uppercase;
-}
+.fil-switch-btn:hover { background: var(--fil-ui-hover, var(--fil-surface-3)); }
+.fil-switch-btn:focus-visible { outline: 2px solid var(--fil-accent); }
+.fil-switch-btn.is-on { color: var(--fil-accent); }
+.fil-switch-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.fil-signal-track { margin-left: auto; width: 36px; height: 20px; padding: 2px; background: var(--fil-ui-line); border-radius: 12px; box-sizing: border-box; }
+.fil-signal-track::before { content: ""; display: block; width: 16px; height: 16px; background: white; border-radius: 50%; }
+.is-on .fil-signal-track { background: var(--fil-accent); }
+.is-on .fil-signal-track::before { transform: translateX(16px); }
+@media (prefers-reduced-motion: no-preference) { .fil-signal-track::before { transition: transform .14s; } }
 </style>

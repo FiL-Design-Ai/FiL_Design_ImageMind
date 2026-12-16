@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.2.1 (unreleased)
+## 1.2.1 (2026-12-16)
+
+### Changed
+
+- Channel now aligns its connectors with compact rows in Classic and Nodes 2.0. Cyber Switch and Cleaner show their current state with theme-aware switches.
 
 ### Fixed
 

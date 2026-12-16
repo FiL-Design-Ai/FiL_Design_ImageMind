@@ -52,6 +52,7 @@
 import { inputConnected } from "@/nodes2/graphAccess";
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import type { FilNodeState } from "@/nodes2/filState";
+import { usePanelText } from "@/composables/usePanelText";
 import { useI18n } from "@/composables/useI18n";
 import FilButton from "@/components/widgets/FilButton.vue";
 import FilIcon from "@/components/widgets/FilIcon.vue";
@@ -68,11 +69,11 @@ import {
   invalidateWirelessPlan,
   isAutoLabel,
   isBlocked,
+  isChannelValueInput,
   livePlan,
   nodeTitleById,
   setChannelTarget,
   setUserSlotName,
-  soften,
   subscribedChannel,
   takeOverWiredInput,
   undoTakeOver,
@@ -142,6 +143,13 @@ function syncSlots(graph: WirelessGraph): void {
   for (const channel of channels.value) {
     const slot = node.inputs?.[channel.slotIndex];
     if (slot) naming.set(slot.name, channel.name);
+  }
+  const free: number[] = [];
+  node.inputs?.forEach((slot, index) => {
+    if (isChannelValueInput(slot.name) && !naming.has(slot.name)) free.push(index);
+  });
+  if (free.length !== freeSlots.value.length || free.some((n, i) => n !== freeSlots.value[i])) {
+    freeSlots.value = free;
   }
   const namesChanged = applySlotNames(node, naming);
   const colorsChanged = applySlotColors(graph, node);
@@ -669,6 +677,10 @@ function answerNaming(answer: string | null): void {
   redraw();
 }
 
+// ComfyUI can expose two free slots on a new node. Read the real slots
+// instead of inventing a spare past the schema limit.
+const freeSlots = shallowRef<number[]>([]);
+const tr = usePanelText();
 const emptyHint = computed(() =>
   t("channel_panel_empty", "Plug something in — every wired input becomes its own channel."),
 );
@@ -687,7 +699,7 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
 
 <template>
   <div class="fil-channel-panel">
-    <div v-if="plan?.disabled || channels.length === 0" class="fil-channel-empty-box">
+    <div v-if="plan?.disabled || !channels.length" class="fil-channel-empty-box">
       <span class="fil-channel-empty-icon">📡</span>
       <span class="fil-channel-empty-text">{{ plan?.disabled ? t("channel_disabled", "Wireless channels are disabled") : emptyHint }}</span>
     </div>
@@ -696,7 +708,7 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
       v-for="channel in channels"
       :key="`${channel.slotIndex}:${channel.name}`"
       class="fil-channel-row"
-      :style="{ borderColor: soften(channelColorFor(channel), 0.55) }"
+      :style="{ order: channel.slotIndex }"
     >
       <span class="fil-channel-dot" :style="{ background: channelColorFor(channel) }" />
       <input
@@ -709,7 +721,10 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
         @blur="commitRename"
       />
       <span v-else class="fil-channel-name" :title="channelTooltip(channel)">{{ channel.name }}</span>
-      <span v-if="!plan?.disabled" class="fil-channel-count">{{ receivers(channel.name) }}</span>
+      <span v-if="!plan?.disabled" class="fil-channel-count" :title="tr('Receivers', 'Получатели')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6v9q0 3 3 3h8M5 10h11"/><circle cx="5" cy="4" r="2"/><circle cx="18" cy="10" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        {{ receivers(channel.name) }}
+      </span>
       <button
         v-if="renamingSlot !== channel.slotIndex"
         type="button"
@@ -730,6 +745,11 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
       >
         <FilIcon name="gear" :size="14" />
       </button>
+    </div>
+
+    <div v-for="(slot, i) in freeSlots" :key="slot" class="fil-channel-add" :style="{ order: slot }" :title="emptyHint">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
+      {{ freeSlots.length > 1 ? tr("Channel", "Канал") + " " + (i + 1) : tr("Connect channel", "Подключить канал") }}
     </div>
 
     <FilModal
@@ -882,13 +902,14 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
 .fil-channel-panel {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 10px;
+  gap: 5px;
+  padding: 6px 2px;
   width: 100%;
   box-sizing: border-box;
 }
 
 .fil-channel-empty-box {
+  order: 1000;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -918,16 +939,43 @@ const clusterOkLabel = computed(() => t("channel_cluster_connect", "Connect"));
   color: var(--fil-muted);
 }
 
-.fil-channel-row {
+.fil-channel-row, .fil-channel-add {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: var(--fil-control-h);
-  padding: 0 6px;
+  gap: 4px;
+  flex: 0 0 32px;
+  min-width: 0;
+  padding: 0 4px 0 10px;
   box-sizing: border-box;
-  border: 1px solid transparent;
   border-radius: var(--fil-field-radius);
-  background: var(--fil-surface-2);
+  background: var(--fil-ui-panelAlt, var(--fil-surface-2));
+}
+.fil-channel-row:is(:hover,:focus-within) { background: var(--fil-ui-hover, var(--fil-surface-3)); }
+.fil-channel-row > .fil-channel-dot { margin-right: 4px; width: 7px; height: 7px; }
+.fil-channel-row > .fil-channel-name { font-weight: 600; }
+.fil-channel-add {
+  flex-basis: 32px;
+  gap: 6px;
+  color: var(--fil-muted);
+  background: transparent;
+  font-size: 12px;
+}
+.fil-channel-add svg, .fil-channel-count svg {
+  width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.fil-channel-add svg { color: var(--fil-accent); }
+.fil-channel-row > .fil-channel-count {
+  display: flex; align-items: center; gap: 5px; min-width: 32px; font-size: 12px;
+}
+.fil-channel-row > button { width: 25px; height: 24px; padding: 0; }
+.fil-channel-row > .fil-channel-gear {
+  color: var(--fil-accent);
+  background: var(--fil-ui-tint);
+}
+.fil-channel-row > .fil-channel-gear:is(:hover,:focus-visible):enabled {
+  background: var(--fil-accent);
+  color: var(--fil-accent-ink, #121212);
 }
 
 .fil-channel-dot {

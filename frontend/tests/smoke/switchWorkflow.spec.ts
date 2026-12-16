@@ -43,8 +43,10 @@ test("Cyber Switch adopts the input type and keeps its wire and toggle after rel
 
     const button = page.locator(".fil-switch-btn");
     await expect(button).toHaveText("ON");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
     await button.click();
     await expect(button).toHaveText("OFF");
+    await expect(button).toHaveAttribute("aria-pressed", "false");
 
     const graph = await page.evaluate(() => window.app.graph.serialize?.());
     if (!graph) throw new Error("ComfyUI graph serializer is unavailable");
@@ -84,6 +86,7 @@ test("Cyber Switch adopts the input type and keeps its wire and toggle after rel
     expect(restored.promptEnable).toBe(false);
     expect(restored.widgetEnable).toBe(false);
     await expect(button).toHaveText("OFF");
+    await expect(button).toHaveAttribute("aria-pressed", "false");
     expect(promptRequests, "the smoke must not submit a real prompt").toEqual([]);
   } finally {
     await closeScratchWorkflow(page);

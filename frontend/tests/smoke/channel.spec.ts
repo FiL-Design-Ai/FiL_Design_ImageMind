@@ -179,3 +179,52 @@ test("the channel target dialog searches and filters its rows", async ({ page })
 
   await closeScratchWorkflow(page);
 });
+
+
+for (const vue of [false, true]) {
+  test(`Channel wires line up with their controls in ${vue ? "Nodes 2.0" : "Classic"}`, async ({ page }) => {
+    await page.route("**/settings", async route => {
+      if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+      const response = await route.fetch();
+      return route.fulfill({ response, json: {
+        ...await response.json(), "Comfy.VueNodes.Enabled": vue, "Comfy.Templates.HasOpenedLibrary": true,
+      } });
+    });
+    await page.goto("/");
+    await openBlankWorkflow(page);
+    try {
+      await page.evaluate(() => {
+        type Node = { pos: number[]; inputs: {name: string}[]; connect(i: number, n: Node, slot: number): void };
+        const make = (type: string, x: number) => {
+          const n = window.LiteGraph.createNode(type) as Node;
+          n.pos = [x, 140];
+          window.app.graph.add(n);
+          return n;
+        };
+        const source = make("CheckpointLoaderSimple", -200);
+        const panel = make("FiLChannel", 380);
+        for (let i = 0; i < 3; i++) {
+          source.connect(i, panel, panel.inputs.findIndex(s => s.name === "value.value" + i));
+        }
+        window.app.canvas?.centerOnNode?.(panel);
+      });
+      await expect(page.locator(".fil-channel-row")).toHaveCount(3);
+      await expect(page.locator(".fil-channel-add")).toHaveCount(1);
+      await expect.poll(() => page.evaluate(vue => {
+        const canvas = window.app.canvas!;
+        const ds = canvas.ds!;
+        const panel = window.app.graph._nodes.find(n => (n as { type: string }).type === "FiLChannel") as {
+          inputs: { name: string }[]; getInputPos(i: number): number[];
+        };
+        const rows = [...document.querySelectorAll(".fil-channel-row, .fil-channel-add")];
+        if (vue !== !!document.querySelector(".lg-node")) return false;
+        return rows.length === 4 && rows.every((el, i) => {
+          const slot = panel.inputs.findIndex(s => s.name === "value.value" + i);
+          const y = canvas.canvas!.getBoundingClientRect().top + (panel.getInputPos(slot)[1] + ds.offset![1]) * ds.scale;
+          const rect = el.getBoundingClientRect();
+          return Math.abs(y - rect.top - rect.height / 2) < 2;
+        });
+      }, vue)).toBe(true);
+    } finally { await closeScratchWorkflow(page); }
+  });
+}

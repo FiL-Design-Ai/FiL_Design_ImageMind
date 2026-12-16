@@ -10,6 +10,7 @@ import { isModern } from "../mode.js";
 import { isStagePreview } from "./stage-id.js";
 import { app } from "/scripts/app.js";
 import { classicPresentation, wireKeys } from "./classic-presentation.js";
+import { dockChannel } from "./channel-ports.js";
 import { attachTwoStage } from "./two-stage.js";
 import { dockStagePorts } from "./stage-ports.js";
 import { attachPreviewControls } from "./preview-controls.js";
@@ -194,6 +195,8 @@ function attachClassicPorts(node) {
 }
 
 function attachWireRows(frame, node) {
+  if (node.type === "FiLChannel" && LiteGraph.vueNodesMode)
+    return dockChannel(frame, node, app.canvas);
   if (isStagePreview(node) && LiteGraph.vueNodesMode)
     return dockStagePorts(frame, node, app.canvas);
   const fields = wireKeys[node.type];
