@@ -565,7 +565,7 @@ button.fil-new-fixed-seed:disabled { opacity: .4; cursor: default; }
    input elements in place for drag/drop, hover, slot menus and wiring. */
 .lg-node[data-fil-channel]:has(.fil-channel-panel) {
   [data-part="node-slots"] {
-    height: 0; flex: none; overflow: visible; width: 12px;
+    height: 0; min-height: 0 !important; flex: none; overflow: visible; width: 12px;
     position: relative; z-index: 1; top: 10.5px;
   }
   [data-part="node-slots"] > div { gap: 5px; }

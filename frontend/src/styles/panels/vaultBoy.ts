@@ -125,7 +125,7 @@ export function syncVaultScreens(enabled: boolean) {
   for (const [frame, item] of mounted) {
     if (enabled && item.screen.isConnected && frame.dataset.nodeType === item.type &&
         frame.contains(item.host) && item.host.closest('[data-part="node-body"]') &&
-        (item.host.matches('[data-part="node-slots"]') || !item.host.querySelector('[data-part="node-slots"]'))) continue;
+        (item.type === "FiLChannel" || item.host.matches('[data-part="node-slots"]') || !item.host.querySelector('[data-part="node-slots"]'))) continue;
     item.dispose();
     mounted.delete(frame);
   }
@@ -136,7 +136,8 @@ export function syncVaultScreens(enabled: boolean) {
     // A collapsed header has a separate, invisible socket overlay, but no body.
     const body = frame.querySelector<HTMLElement>('[data-part="node-body"]');
     if (!body) continue;
-    const slots = body.querySelector<HTMLElement>('[data-part="node-slots"]');
+    // Channel docks sockets beside its controls and has no full-width slot row.
+    const slots = type === "FiLChannel" ? null : body.querySelector<HTMLElement>('[data-part="node-slots"]');
     mounted.set(frame, attach(frame, slots ?? body, slots, type));
   }
 }
