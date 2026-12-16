@@ -4,6 +4,7 @@
 
 ### Changed
 
+- All 32 nodes use the green Default appearance. Other themes and their artwork are excluded from this release. Saved theme choices are ignored.
 - Channel now aligns its connectors with compact rows in Classic and Nodes 2.0. Cyber Switch and Cleaner show their current state with theme-aware switches.
 
 ### Fixed

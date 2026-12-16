@@ -2,7 +2,6 @@ import { watch } from "vue";
 import { fetchComfy, getJson, imageUrl } from "@/api/client";
 import { ROUTE_PREFIX } from "@/constants/brand";
 import { useI18n } from "@/composables/useI18n";
-import { panelSkin } from "@/styles/panels";
 import { saveImageLabel } from "./saveImageLocale.js";
 
 const saveImageApi = ROUTE_PREFIX + "/save_image/";
@@ -2423,16 +2422,6 @@ button:disabled {
 
   let paintInfo, paintAsk, feedback, presetNotice
   const stopLocale = watch(() => locale.lang, refreshLanguage, { immediate: true, flush: 'sync' })
-  // The save panel has a shadow root. Mirror the current skin on mount and on live switches.
-  const skin = document.createElement('style')
-  root.append(skin)
-  const refreshSkin = () => {
-    const doc = host.ownerDocument.documentElement
-    skin.textContent = doc.hasAttribute('data-fil-modern') && globalThis.LiteGraph?.vueNodesMode
-      ? panelSkin(doc.dataset.filTheme).save : ''
-  }
-  refreshSkin()
-  document.addEventListener('fil-panel-theme', refreshSkin)
   loadState()
   observeSize(resize).observe($('section'))
   return {
@@ -2441,7 +2430,6 @@ button:disabled {
     dispose() {
       ready = false
       stopLocale()
-      document.removeEventListener('fil-panel-theme', refreshSkin)
       clearTimeout(presetNotice)
       subscriptions.forEach(s => s.disconnect())
       for (const dlg of root.querySelectorAll('dialog[open]')) dlg.close()

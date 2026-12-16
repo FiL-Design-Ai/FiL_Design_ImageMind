@@ -85,63 +85,6 @@ const ACCENT = "var(--fil-accent)";
 
 const SKINS: Record<FilThemeName, Skin> = {
   default: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
-  robco: { radius: 9, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
-  fallout: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
-  travelmate: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
-  pixaroma: { radius: 8, fill: "var(--fil-panel)", stripes: [{ width: 3, color: ACCENT }] },
-  cyberpunk: {
-    radius: 2,
-    fill: "var(--fil-panel)",
-    stripes: [
-      { width: 4, color: "#ff0080", glow: "rgba(255, 0, 128, 0.8)", blur: 10 },
-      { width: 3, color: "#00ffff", glow: "rgba(0, 255, 255, 0.8)", blur: 10 },
-    ],
-  },
-  cyberpunk_2077: {
-    radius: 2,
-    fill: "var(--fil-panel)",
-    stripes: [
-      { width: 5, color: "#fcee0a", glow: "rgba(252, 238, 10, 0.9)", blur: 12 },
-      { width: 3, color: "#00f0ff", glow: "rgba(0, 240, 255, 0.8)", blur: 10 },
-    ],
-  },
-  hollywood_teal: {
-    radius: 12,
-    fill: "var(--fil-panel)",
-    stripes: [
-      { width: 4, color: "#00d2be", glow: "rgba(0, 210, 190, 0.8)", blur: 10 },
-      { width: 3, color: "#f97316", glow: "rgba(249, 115, 22, 0.8)", blur: 10 },
-    ],
-  },
-  neo_emerald: {
-    radius: 16,
-    fill: "var(--fil-panel)",
-    stripes: [{ width: 5, color: "#00ff88", glow: "rgba(0, 255, 136, 0.6)", blur: 10 }],
-  },
-  nft_vibe: {
-    radius: 16,
-    fill: "var(--fil-panel)",
-    stripes: [{ width: 5, color: "#d0ff00", glow: "rgba(208, 255, 0, 0.7)", blur: 10 }],
-  },
-  // Both Cyber Punch variants deliberately carry no stripe: their title bar is
-  // the body's own surface continued upward, and the only mark on it is the
-  // badge pill.
-  cyber_punch: { radius: 14, fill: "var(--fil-panel-alt)", stripes: [], badge: true },
-  cyber_punch_hud: {
-    radius: 2,
-    fill: "var(--fil-panel-alt)",
-    stripes: [],
-    badge: true,
-    frame: { stroke: "rgba(255, 208, 0, 0.25)", bracket: "#ffd000", arm: 14, thick: 2, corners: "diagonal" },
-  },
-  // Pipboy's title bar is bare on the canvas too — the phosphor bezel is the
-  // whole-node frame, nothing else.
-  pipboy: {
-    radius: 4,
-    fill: "var(--fil-panel)",
-    stripes: [],
-    frame: { stroke: "#00ff00", bracket: "#00ff00", arm: 8, thick: 2, corners: "all" },
-  },
 };
 
 /**

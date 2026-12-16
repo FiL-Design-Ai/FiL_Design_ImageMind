@@ -145,7 +145,7 @@ describe("the whole-of-ComfyUI switch", () => {
   it("leaves the host's palette alone while the switch is off", async () => {
     const state = fakePaletteHost("obsidian");
     settings[WHOLE_UI] = false;
-    syncWholeUiPalette("pipboy");
+    syncWholeUiPalette("default");
     await new Promise((r) => setTimeout(r, 0));
     expect(state.active).toBe("obsidian");
   });
@@ -154,7 +154,7 @@ describe("the whole-of-ComfyUI switch", () => {
     // Otherwise the application keeps the colours of the theme just left.
     const state = fakePaletteHost("obsidian");
     settings[WHOLE_UI] = true;
-    syncWholeUiPalette("pipboy");
-    await vi.waitFor(() => expect(state.active).toBe("fil_pipboy"));
+    syncWholeUiPalette("default");
+    await vi.waitFor(() => expect(state.active).toBe("fil_default"));
   });
 });

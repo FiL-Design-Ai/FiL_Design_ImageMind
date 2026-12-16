@@ -26,7 +26,6 @@ import type { ComfyExtensionSettings } from "@/types/comfy";
 import { MIND_SETTINGS } from "@/stores/settings/mindSettings";
 import { LANGUAGE_SETTINGS } from "@/stores/settings/languageSettings";
 import { LOGGING_SETTINGS } from "@/stores/settings/loggingSettings";
-import { THEME_SETTINGS } from "@/stores/settings/themeSettings";
 import { APPEARANCE_SETTINGS } from "@/stores/settings/appearanceSettings";
 import { SCROLL_GUARD_SETTINGS } from "@/stores/settings/scrollGuardSettings";
 import { CONNECTION_FX_SETTINGS } from "@/stores/settings/connectionFxSettings";
@@ -38,7 +37,6 @@ import { FIX_NODE_SETTINGS } from "@/stores/settings/fixNodeSettings";
 export const ALL_SETTINGS: ComfyExtensionSettings[] = [
   // Appearance, to read as: Theme → Theme applies to → Repaint the whole ComfyUI app → Theme animations.
   ...APPEARANCE_SETTINGS.slice().reverse(),
-  ...THEME_SETTINGS,
 
   // Canvas, to read as: Mouse wheel → Connection toasts → Running node → Shortcuts → Fix Node.
   ...FIX_NODE_SETTINGS,

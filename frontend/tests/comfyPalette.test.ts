@@ -90,27 +90,27 @@ describe("exporting a theme as a ComfyUI palette", () => {
     // Socket colour means data type — IMAGE blue, MODEL purple — and that
     // reading is shared across every pack the user has. Restyling it would
     // trade a universal signal for decoration on nodes that are not ours.
-    const built = buildComfyPalette("cyberpunk", ACTIVE_PALETTE, NODE_SLOT);
+    const built = buildComfyPalette("default", ACTIVE_PALETTE, NODE_SLOT);
     expect(built.colors.node_slot).toEqual(NODE_SLOT);
   });
 
   it("keeps the bypass colour ComfyUI users already read", () => {
-    const built = buildComfyPalette("nft_vibe", ACTIVE_PALETTE, {});
+    const built = buildComfyPalette("default", ACTIVE_PALETTE, {});
     expect(built.colors.litegraph_base.NODE_BYPASS_BGCOLOR).toBe("#FF00FF");
   });
 
   it("names itself so its origin and its theme are both obvious", () => {
-    const built = buildComfyPalette("hollywood_teal", ACTIVE_PALETTE, {});
-    expect(built.id).toBe("fil_hollywood_teal");
-    expect(built.name).toBe("FiL — Hollywood Teal");
+    const built = buildComfyPalette("default", ACTIVE_PALETTE, {});
+    expect(built.id).toBe("fil_default");
+    expect(built.name).toBe("FiL — Default");
   });
 
   it("rules the canvas grid in the theme's colours, not stock dark's", () => {
     // The grid is a raster tile with its colours baked in, and the host fills
     // an omitted BACKGROUND_IMAGE from stock dark — so a fully themed canvas
     // kept ComfyUI's own grey grid ruled over it.
-    applyFilTheme("pipboy");
-    const tile = String(buildComfyPalette("pipboy", ACTIVE_PALETTE, {}).colors.litegraph_base.BACKGROUND_IMAGE);
+    applyFilTheme("default");
+    const tile = String(buildComfyPalette("default", ACTIVE_PALETTE, {}).colors.litegraph_base.BACKGROUND_IMAGE);
     expect(tile.startsWith("data:image/svg+xml")).toBe(true);
     const svg = decodeURIComponent(tile.split(",")[1]);
     // Pipboy's near-black phosphor panel, and its own muted green in the dots.
@@ -137,8 +137,8 @@ describe("exporting a theme as a ComfyUI palette", () => {
   });
 
   it("builds the canvas and chrome out of the theme's own colours", () => {
-    applyFilTheme("cyberpunk_2077");
-    const built = buildComfyPalette("cyberpunk_2077", ACTIVE_PALETTE, {});
+    applyFilTheme("default");
+    const built = buildComfyPalette("default", ACTIVE_PALETTE, {});
     expect(built.colors.litegraph_base.CLEAR_BACKGROUND_COLOR).toBe(ACTIVE_PALETTE.panel);
     expect(built.colors.litegraph_base.LINK_COLOR).toBe(ACTIVE_PALETTE.accent);
     expect(built.colors.comfy_base["bg-color"]).toBe(ACTIVE_PALETTE.panel);
@@ -147,10 +147,10 @@ describe("exporting a theme as a ComfyUI palette", () => {
 
   it("adds the palette and leaves the user's own one active", async () => {
     const { api, state } = fakeHost("obsidian");
-    applyFilTheme("neo_emerald");
-    const made = await exportThemeAsComfyPalette("neo_emerald");
+    applyFilTheme("default");
+    const made = await exportThemeAsComfyPalette("default");
     expect(api.addCustomColorPalette).toHaveBeenCalledTimes(1);
-    expect(made?.id).toBe("fil_neo_emerald");
+    expect(made?.id).toBe("fil_default");
     // The host switches to whatever it adds, so "only add" has to be restored
     // deliberately. Applying is the user's move, in ComfyUI's own picker —
     // which is also how they undo it.
@@ -158,26 +158,26 @@ describe("exporting a theme as a ComfyUI palette", () => {
   });
 
   it("does not fight the host when our palette was already the active one", async () => {
-    const { setting, state } = fakeHost("fil_neo_emerald");
-    applyFilTheme("neo_emerald");
-    await exportThemeAsComfyPalette("neo_emerald");
-    expect(state.active).toBe("fil_neo_emerald");
+    const { setting, state } = fakeHost("fil_default");
+    applyFilTheme("default");
+    await exportThemeAsComfyPalette("default");
+    expect(state.active).toBe("fil_default");
     expect(setting.set).not.toHaveBeenCalled();
   });
 
   it("can take the palette back out again", async () => {
     const { api } = fakeHost();
-    applyFilTheme("neo_emerald");
-    await exportThemeAsComfyPalette("neo_emerald");
-    expect(await removeExportedPalette("neo_emerald")).toBe(true);
-    expect(api.deleteCustomColorPalette).toHaveBeenCalledWith("fil_neo_emerald");
+    applyFilTheme("default");
+    await exportThemeAsComfyPalette("default");
+    expect(await removeExportedPalette("default")).toBe(true);
+    expect(api.deleteCustomColorPalette).toHaveBeenCalledWith("fil_default");
   });
 
   it("does not ask the host to delete a palette it never had", async () => {
     // `deleteCustomPalette` throws on an absent id, and the host's wrapper
     // turns that into a console error the user did nothing to earn.
     const { api, swallowed } = fakeHost();
-    expect(await removeExportedPalette("neo_emerald")).toBe(false);
+    expect(await removeExportedPalette("default")).toBe(false);
     expect(api.deleteCustomColorPalette).not.toHaveBeenCalled();
     expect(swallowed).toEqual([]);
   });
@@ -191,8 +191,8 @@ describe("exporting a theme as a ComfyUI palette", () => {
   });
 
   it("reads the theme that is actually applied", () => {
-    applyFilTheme("pipboy");
-    expect(currentThemeName()).toBe("pipboy");
+    applyFilTheme("default");
+    expect(currentThemeName()).toBe("default");
   });
 });
 
@@ -211,38 +211,38 @@ describe("applying a theme to the whole of ComfyUI", () => {
 
   it("switches ComfyUI to a palette built from the theme", async () => {
     const { api, setting, state } = fakeHost("obsidian");
-    applyFilTheme("neo_emerald");
-    const made = await applyThemeToWholeUi("neo_emerald");
-    expect(made?.id).toBe("fil_neo_emerald");
+    applyFilTheme("default");
+    const made = await applyThemeToWholeUi("default");
+    expect(made?.id).toBe("fil_default");
     expect(api.addCustomColorPalette).toHaveBeenCalledTimes(1);
     // Set explicitly, not left to `addCustomColorPalette`'s measured side
     // effect — the switch is this function's whole job.
-    expect(setting.set).toHaveBeenCalledWith("Comfy.ColorPalette", "fil_neo_emerald");
-    expect(state.active).toBe("fil_neo_emerald");
+    expect(setting.set).toHaveBeenCalledWith("Comfy.ColorPalette", "fil_default");
+    expect(state.active).toBe("fil_default");
   });
 
   it("puts the user's own palette back when switched off", async () => {
     const { state } = fakeHost("obsidian");
-    applyFilTheme("pipboy");
-    await applyThemeToWholeUi("pipboy");
+    applyFilTheme("default");
+    await applyThemeToWholeUi("default");
     expect(await restoreUserPalette()).toBe("obsidian");
     expect(state.active).toBe("obsidian");
   });
 
   it("still remembers the real palette after the theme is changed mid-flight", async () => {
-    // The second apply runs with `fil_pipboy` active. Recording that as "what
+    // The second apply runs with `fil_default` active. Recording that as "what
     // the user had before" would lose obsidian for good.
     const { state } = fakeHost("obsidian");
-    applyFilTheme("pipboy");
-    await applyThemeToWholeUi("pipboy");
-    applyFilTheme("nft_vibe");
-    await applyThemeToWholeUi("nft_vibe");
-    expect(state.active).toBe("fil_nft_vibe");
+    applyFilTheme("default");
+    await applyThemeToWholeUi("default");
+    applyFilTheme("default");
+    await applyThemeToWholeUi("default");
+    expect(state.active).toBe("fil_default");
     expect(await restoreUserPalette()).toBe("obsidian");
   });
 
   it("falls back to ComfyUI's default when nothing was remembered", async () => {
-    const { state } = fakeHost("fil_pipboy");
+    const { state } = fakeHost("fil_default");
     localStorage.clear();
     expect(await restoreUserPalette()).toBe(COMFY_DEFAULT_PALETTE);
     expect(state.active).toBe(COMFY_DEFAULT_PALETTE);
@@ -250,8 +250,8 @@ describe("applying a theme to the whole of ComfyUI", () => {
 
   it("does not overrule a user who already switched away in ComfyUI's own picker", async () => {
     const { setting, state } = fakeHost("obsidian");
-    applyFilTheme("pipboy");
-    await applyThemeToWholeUi("pipboy");
+    applyFilTheme("default");
+    await applyThemeToWholeUi("default");
     await setting.set("Comfy.ColorPalette", "nord"); // the user, in the host's picker
     setting.set.mockClear();
     expect(await restoreUserPalette()).toBeNull();
@@ -264,14 +264,14 @@ describe("applying a theme to the whole of ComfyUI", () => {
     // error wrapper swallows the throw, so the second "on" used to select a
     // palette that had never been added.
     const { state, swallowed } = fakeHost("obsidian");
-    applyFilTheme("pipboy");
-    await applyThemeToWholeUi("pipboy");
+    applyFilTheme("default");
+    await applyThemeToWholeUi("default");
     await restoreUserPalette();
 
-    const again = await applyThemeToWholeUi("pipboy");
-    expect(again?.id).toBe("fil_pipboy");
-    expect(state.active).toBe("fil_pipboy");
-    expect(state.custom).toHaveProperty("fil_pipboy");
+    const again = await applyThemeToWholeUi("default");
+    expect(again?.id).toBe("fil_default");
+    expect(state.active).toBe("fil_default");
+    expect(state.custom).toHaveProperty("fil_default");
     expect(swallowed, "the host should never have been handed a duplicate id").toEqual([]);
   });
 
@@ -282,7 +282,7 @@ describe("applying a theme to the whole of ComfyUI", () => {
     const { api, setting } = fakeHost("obsidian");
     api.addCustomColorPalette.mockImplementation(async () => undefined);
     setting.set.mockClear();
-    expect(await applyThemeToWholeUi("pipboy")).toBeNull();
+    expect(await applyThemeToWholeUi("default")).toBeNull();
     expect(setting.set).not.toHaveBeenCalled();
   });
 
