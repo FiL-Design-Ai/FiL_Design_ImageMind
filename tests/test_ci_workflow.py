@@ -87,17 +87,13 @@ def test_the_workflow_has_the_jobs_it_is_meant_to():
         assert job["steps"], f"{name} has no steps"
 
 
-def test_only_the_neighbours_job_is_allowed_to_fail():
-    """`continue-on-error` on anything else would hide a real break.
-
-    The neighbours are cloned unpinned, so they can break on their own schedule
-    and must not block a release. Every other job is a gate.
-    """
+def test_every_ci_job_is_required():
+    """A red compatibility job must also fail the release CI."""
     tolerated = {
         name for name, job in workflow()["jobs"].items()
         if job.get("continue-on-error")
     }
-    assert tolerated == {"smoke-with-neighbours"}
+    assert not tolerated
 
 
 def test_every_working_directory_exists():
