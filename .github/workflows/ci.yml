@@ -284,13 +284,9 @@ jobs:
   # (recreate)" our menu pass exists to repair; rgthree-comfy patches widely and
   # blocks other extensions it disagrees with.
   #
-  # Failures are read through this pack's own tag, so a neighbour breaking itself
-  # does not fail us — the point is our nodes surviving the company, not policing
-  # theirs. `continue-on-error` because the neighbours are unpinned: they can
-  # break on their own schedule, and that must not block a release.
+  # A release requires the same behavioral checks to pass with neighbours installed.
   smoke-with-neighbours:
     runs-on: ubuntu-latest
-    continue-on-error: true
 
     steps:
       - name: Checkout FiL_Design_ImageMind

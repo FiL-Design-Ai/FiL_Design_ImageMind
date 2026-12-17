@@ -1,11 +1,10 @@
+import { loadSocketBridge } from "../shared/socket-bridge.js";
 const textInputs = ["prompt", "negative_prompt", "custom_style"];
 const nativeInputs = new Set(["config", "image", "width", "height", "clip"]);
 const scannerSelector = '.lg-node[data-node-type="FiLOpticScanner"]';
 // Classic paints wires behind the node. Let the ring overlap the left edge
 // while keeping its center inside the node's pointer hit area.
 const classicPortInset = 2;
-
-let bridgePromise;
 
 function measureTargets(node, host, getCenter) {
   const fields = [...host.querySelectorAll(".fil-section-block .fil-w-textarea")];
@@ -21,24 +20,6 @@ function measureTargets(node, host, getCenter) {
     const rect = target.getBoundingClientRect();
     return [{ name, slot, center: getCenter(rect.top + rect.height / 2) }];
   });
-}
-
-function loadSocketBridge() {
-  // Nodes 2.0 computes link anchors separately from the visible slot elements.
-  // Use the chunks the current host already loaded. Older hosts keep the
-  // compact rows, and LiteGraph still uses the Scanner's existing panel anchors.
-  async function loadedChunk(prefix) {
-    const url = performance.getEntriesByType("resource")
-      .map(entry => new URL(entry.name))
-      .find(url => url.origin === location.origin && url.pathname.startsWith(`/assets/${prefix}-`));
-    return url ? import(/* @vite-ignore */ url.href) : {};
-  }
-  return bridgePromise ??= Promise.all([loadedChunk("graphTraversalUtil"), loadedChunk("litegraph")])
-    .then(([layout, canvas]) => ({
-      store: Object.values(layout).find(value => typeof value?.derivedSlotAnchorOf === "function"),
-      onFrame: Object.values(canvas).find(value => typeof value === "function" && value.name === "onCanvasFrame"),
-    }))
-    .catch(() => null);
 }
 
 export function attachReviewSockets(node, host, canvas) {

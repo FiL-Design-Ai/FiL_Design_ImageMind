@@ -10543,7 +10543,10 @@ function VS(e, t) {
 			kind: n
 		});
 	}
-	r.size && KS.set(e, r);
+	if (!r.size) return;
+	KS.set(e, r);
+	let i = e.workflow;
+	i && typeof i == "object" && KS.set(i, r);
 }
 function HS(e) {
 	let t = e.api, n = t?.queuePrompt;
@@ -10556,14 +10559,14 @@ function HS(e) {
 		let n = i.get(t.prompt_id) ?? [];
 		n.push(t), i.set(t.prompt_id, n);
 	}), t.queuePrompt = async function(...e) {
-		let t = e[1], a = t && typeof t == "object" ? KS.get(t) : void 0;
-		if (!a) return n.apply(this, e);
+		let t = e[1], a = t?.workflow, o = (t && typeof t == "object" ? KS.get(t) : void 0) ?? (a && typeof a == "object" ? KS.get(a) : void 0);
+		if (!o) return n.apply(this, e);
 		r++;
 		try {
 			let t = await n.apply(this, e);
 			if (t?.prompt_id) {
 				for (let e of i.get(t.prompt_id) ?? []) {
-					let t = a.get(String(e.display_node ?? e.node)), n = t?.node;
+					let t = o.get(String(e.display_node ?? e.node)), n = t?.node;
 					!n || n.id == null || /* @__PURE__ */ vt(n.graph?.getNodeById?.(n.id)) !== n || (t.kind === "FiLShowAny" && zS(n, e.output), (t.kind === "FiLSaveImage" && Array.isArray(e.output?.fil_results) || t.kind === "FiLPause" && Array.isArray(e.output?.fil_pause) || t.kind === "FiLDatasetForge" && Array.isArray(e.output?.fil_dataset)) && n.onExecuted?.(e.output));
 				}
 				i.delete(t.prompt_id);
@@ -21151,19 +21154,8 @@ var vA = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (pA(), dA))), yA 
 	};
 }));
 //#endregion
-//#region src/ui/ksampler/port-order.js
-function NA(e, t) {
-	let n = e.indexOf(t?.name);
-	return n < 0 ? e.length : n;
-}
-function PA(e, t, n, r, i) {
-	let a = !1;
-	return e.slice().sort((e, n) => NA(t, e) - NA(t, n)).forEach((e, t) => {
-		let o = r + t * i;
-		e.pos?.[0] === n && e.pos[1] === o || (e.pos = [n, o], a = !0);
-	}), a;
-}
-function FA() {
+//#region src/ui/shared/socket-bridge.js
+function NA() {
 	async function e(e) {
 		let t = performance.getEntriesByType("resource").map((e) => new URL(e.name)).find((t) => t.origin === location.origin && t.pathname.startsWith(`/assets/${e}-`));
 		return t ? import(
@@ -21171,12 +21163,26 @@ function FA() {
 			t.href
 ) : {};
 	}
-	return VA ??= Promise.all([e("graphTraversalUtil"), e("litegraph")]).then(([e, t]) => ({
-		store: Object.values(e).find((e) => typeof e?.derivedSlotAnchorOf == "function"),
+	return PA ??= Promise.all([e("graphTraversalUtil"), e("litegraph")]).then(([e, t]) => ({
+		store: [...Object.values(e), ...Object.values(t)].find((e) => typeof e?.derivedSlotAnchorOf == "function"),
 		onFrame: Object.values(t).find((e) => typeof e == "function" && e.name === "onCanvasFrame")
 	})).catch(() => null);
 }
+var PA, FA = r((() => {}));
+//#endregion
+//#region src/ui/ksampler/port-order.js
 function IA(e, t) {
+	let n = e.indexOf(t?.name);
+	return n < 0 ? e.length : n;
+}
+function LA(e, t, n, r, i) {
+	let a = !1;
+	return e.slice().sort((e, n) => IA(t, e) - IA(t, n)).forEach((e, t) => {
+		let o = r + t * i;
+		e.pos?.[0] === n && e.pos[1] === o || (e.pos = [n, o], a = !0);
+	}), a;
+}
+function RA(e, t) {
 	let n = e.arrange;
 	if (typeof n != "function") return;
 	let r = /* @__PURE__ */ new WeakMap(), i = [
@@ -21196,7 +21202,7 @@ function IA(e, t) {
 			let n = s.get(t);
 			e.color_on = n, e.color_off = n;
 		}
-		let c = a.NODE_SLOT_HEIGHT, l = (this.constructor.slot_start_y ?? 0) + .7 * c, u = PA(this.inputs.filter((e) => e && !e.widget), LA, BA, l, c), d = PA(this.outputs.filter(Boolean), RA, this.size[0] - BA, l, c), f = n.apply(this, e);
+		let c = a.NODE_SLOT_HEIGHT, l = (this.constructor.slot_start_y ?? 0) + .7 * c, u = LA(this.inputs.filter((e) => e && !e.widget), zA, HA, l, c), d = LA(this.outputs.filter(Boolean), BA, this.size[0] - HA, l, c), f = n.apply(this, e);
 		return (u || d) && t?.setDirty(!0, !0), f;
 	};
 	let a = e.onSerialize;
@@ -21229,8 +21235,8 @@ function IA(e, t) {
 		for (let t of o.querySelectorAll("[data-part=\"node-slots\"] .lg-slot")) {
 			let n = t.querySelector("[data-slot-key]"), i = n?.getAttribute("data-slot-key").match(/-(in|out)-(\d+)$/);
 			if (!i) continue;
-			let a = Number(i[2]), o = i[1] === "in", s = o ? LA : RA, c = (o ? e.inputs : e.outputs)[a];
-			t.style.order = String(NA(s, c)), r.push({
+			let a = Number(i[2]), o = i[1] === "in", s = o ? zA : BA, c = (o ? e.inputs : e.outputs)[a];
+			t.style.order = String(IA(s, c)), r.push({
 				dot: n,
 				index: a,
 				side: o ? "input" : "output"
@@ -21247,7 +21253,7 @@ function IA(e, t) {
 		});
 	}
 	let g = requestAnimationFrame(() => {
-		t ??= globalThis.app?.canvas, !(!t || u) && FA().then(_);
+		t ??= globalThis.app?.canvas, !(!t || u) && NA().then(_);
 	});
 	function _(n) {
 		if (u || !n?.store || !n.onFrame) return;
@@ -21258,7 +21264,7 @@ function IA(e, t) {
 				return;
 			}
 			if (!o?.isConnected) {
-				let t = document.querySelector(`${zA}[data-node-id="${CSS.escape(String(e.id))}"]`);
+				let t = document.querySelector(`${VA}[data-node-id="${CSS.escape(String(e.id))}"]`);
 				if (!t) return;
 				m(t);
 			}
@@ -21276,8 +21282,8 @@ function IA(e, t) {
 		return u = !0, cancelAnimationFrame(g), l?.(), m(null), v?.apply(this, e);
 	};
 }
-var LA, RA, zA, BA, VA, HA = r((() => {
-	LA = [
+var zA, BA, VA, HA, UA = r((() => {
+	FA(), zA = [
 		"model",
 		"positive",
 		"negative",
@@ -21288,7 +21294,7 @@ var LA, RA, zA, BA, VA, HA = r((() => {
 		"sigmas",
 		"vae",
 		"script"
-	], RA = [
+	], BA = [
 		"latent",
 		"denoised_output",
 		"image",
@@ -21296,9 +21302,9 @@ var LA, RA, zA, BA, VA, HA = r((() => {
 		"positive",
 		"negative",
 		"vae"
-	], zA = ".lg-node[data-node-type=\"FiLKSampler\"]", BA = 2;
-})), UA = /* @__PURE__ */ i({ widgetMotionPreference: () => WA });
-function WA(e, t = !1) {
+	], VA = ".lg-node[data-node-type=\"FiLKSampler\"]", HA = 2;
+})), WA = /* @__PURE__ */ i({ widgetMotionPreference: () => GA });
+function GA(e, t = !1) {
 	let { documentElement: n, defaultView: r } = e.ownerDocument, i = r.matchMedia("(prefers-reduced-motion: reduce)");
 	return {
 		get disabled() {
@@ -21316,13 +21322,13 @@ function WA(e, t = !1) {
 		}
 	};
 }
-var GA = r((() => {}));
+var KA = r((() => {}));
 //#endregion
 //#region src/ui/jelly/jelly-motion.js
-function KA(e, t) {
-	return `${(ej + e).toFixed(2)} ${(tj + t).toFixed(2)}`;
-}
 function qA(e, t) {
+	return `${(tj + e).toFixed(2)} ${(nj + t).toFixed(2)}`;
+}
+function JA(e, t) {
 	let n = Math.cos(t), r = Math.sin(t), i = -e.rx * r, a = e.ry * n, o = Math.hypot(i, a);
 	return {
 		x: e.x + e.rx * n,
@@ -21331,15 +21337,15 @@ function qA(e, t) {
 		ty: a / o
 	};
 }
-function JA(e, t, n) {
+function YA(e, t, n) {
 	let r = +(t < Math.PI / 2);
-	return `A ${e.rx.toFixed(2)} ${e.ry.toFixed(2)} 0 ${r} 1 ${KA(n.x, n.y)}`;
-}
-function YA(e, t) {
-	let n = Math.min(12, Math.hypot(t.x - e.x, t.y - e.y) * .66);
-	return `C ${KA(e.x + e.tx * n, e.y + e.ty * n)} ${KA(t.x - t.tx * n, t.y - t.ty * n)} ${KA(t.x, t.y)}`;
+	return `A ${e.rx.toFixed(2)} ${e.ry.toFixed(2)} 0 ${r} 1 ${qA(n.x, n.y)}`;
 }
 function XA(e, t) {
+	let n = Math.min(12, Math.hypot(t.x - e.x, t.y - e.y) * .66);
+	return `C ${qA(e.x + e.tx * n, e.y + e.ty * n)} ${qA(t.x - t.tx * n, t.y - t.ty * n)} ${qA(t.x, t.y)}`;
+}
+function ZA(e, t) {
 	let n = Math.hypot(t.x, t.y), r = Math.atan2(t.y, t.x), i = 1 / Math.hypot(Math.cos(r) / e.rx, Math.sin(r) / e.ry), a = n + t.rx - i;
 	if (n < .02 || a <= .02) {
 		let t = {
@@ -21349,13 +21355,13 @@ function XA(e, t) {
 			x: -e.rx,
 			y: 0
 		};
-		return `M ${KA(t.x, 0)} ${JA(e, Math.PI / 2, n)} ${JA(e, Math.PI / 2, t)} Z`;
+		return `M ${qA(t.x, 0)} ${YA(e, Math.PI / 2, n)} ${YA(e, Math.PI / 2, t)} Z`;
 	}
-	let o = rj(a / Math.min(i, t.rx), 0, 1), s = o * o * (3 - 2 * o), c = Math.acos(rj((n ** 2 + i ** 2 - t.rx ** 2) / (2 * n * i), -1, 1)), l = Math.acos(rj((n ** 2 + t.rx ** 2 - i ** 2) / (2 * n * t.rx), -1, 1)), u = c + (.94 - c) * s, d = l + (.99 - l) * s, f = qA(e, r + u), p = qA(e, r - u), m = qA(t, r + Math.PI + d), h = qA(t, r + Math.PI - d);
-	return `M ${KA(f.x, f.y)} ${JA(e, u, p)} ${YA(p, m)} ${JA(t, d, h)} ${YA(h, f)} Z`;
+	let o = ij(a / Math.min(i, t.rx), 0, 1), s = o * o * (3 - 2 * o), c = Math.acos(ij((n ** 2 + i ** 2 - t.rx ** 2) / (2 * n * i), -1, 1)), l = Math.acos(ij((n ** 2 + t.rx ** 2 - i ** 2) / (2 * n * t.rx), -1, 1)), u = c + (.94 - c) * s, d = l + (.99 - l) * s, f = JA(e, r + u), p = JA(e, r - u), m = JA(t, r + Math.PI + d), h = JA(t, r + Math.PI - d);
+	return `M ${qA(f.x, f.y)} ${YA(e, u, p)} ${XA(p, m)} ${YA(t, d, h)} ${XA(h, f)} Z`;
 }
-function ZA(e, t, n, r, i, a) {
-	let o = rj(r, 0, 1.06), s = rj(a.position - i.position, -34, nj) * o, c = 1 + Math.min(Math.abs(i.velocity) / 1500, .38), l = 13 - o, u = 12 + 4 * o, d = {
+function QA(e, t, n, r, i, a) {
+	let o = ij(r, 0, 1.06), s = ij(a.position - i.position, -34, rj) * o, c = 1 + Math.min(Math.abs(i.velocity) / 1500, .38), l = 13 - o, u = 12 + 4 * o, d = {
 		x: 0,
 		y: 0,
 		rx: l * c,
@@ -21366,15 +21372,15 @@ function ZA(e, t, n, r, i, a) {
 		rx: u,
 		ry: u
 	};
-	e.style.setProperty("--thumb-offset", `${i.position.toFixed(2)}px`), t.style.clipPath = `path("${XA(d, f)}")`;
-	let p = 20 * s / nj;
+	e.style.setProperty("--thumb-offset", `${i.position.toFixed(2)}px`), t.style.clipPath = `path("${ZA(d, f)}")`;
+	let p = 20 * s / rj;
 	n.style.transform = `translate(-50%, -50%) translate(${f.x}px, ${f.y}px) rotate(${p}deg) scale(${.8 + .2 * o})`;
 }
-function QA(e, t, n) {
+function $A(e, t, n) {
 	let { position: r, velocity: i, decay: a, frequency: o, tolerance: s } = e, c = r - t, l = (i + a * c) / o, u = Math.cos(o * n), d = Math.sin(o * n), f = Math.exp(-a * n), p = c * u + l * d, m = p * f, h = (o * (l * u - c * d) - a * p) * f, g = Math.abs(m) < s && Math.abs(h) < s * o;
 	return e.position = g ? t : t + m, e.velocity = g ? 0 : h, g;
 }
-function $A(e, t, n, r = Math.round, i = WA(e)) {
+function ej(e, t, n, r = Math.round, i = GA(e)) {
 	let a = n.firstElementChild, o = {
 		position: 0,
 		velocity: 0,
@@ -21394,22 +21400,22 @@ function $A(e, t, n, r = Math.round, i = WA(e)) {
 		frequency: 17,
 		tolerance: .075
 	}, l = 0, u = 0, d = 1, f = null, p = 0;
-	t.style.setProperty("--shape-x", `${ej}px`), t.style.setProperty("--shape-y", `${tj}px`), ZA(e, t, n, 0, s, c);
+	t.style.setProperty("--shape-x", `${tj}px`), t.style.setProperty("--shape-y", `${nj}px`), QA(e, t, n, 0, s, c);
 	function m() {
-		let e = String(r(rj(u + s.position / d, 0, 100)));
+		let e = String(r(ij(u + s.position / d, 0, 100)));
 		a.textContent !== e && (a.textContent = e);
 	}
 	function h(e) {
 		let t = Math.max(0, e - p) / 1e3;
 		p = Math.max(p, e);
-		let n = QA(o, l, t), r = QA(s, 0, t);
+		let n = $A(o, l, t), r = $A(s, 0, t);
 		if (n && l === 0 && r) return c.position = 0, c.velocity = 0, !0;
-		let i = QA(c, s.position, t);
+		let i = $A(c, s.position, t);
 		return n && r && i;
 	}
 	function g(r) {
 		let i = h(r);
-		ZA(e, t, n, o.position, s, c), m(), f = i ? null : requestAnimationFrame(g);
+		QA(e, t, n, o.position, s, c), m(), f = i ? null : requestAnimationFrame(g);
 	}
 	function _() {
 		f === null && (p = performance.now(), f = requestAnimationFrame(g));
@@ -21424,7 +21430,7 @@ function $A(e, t, n, r = Math.round, i = WA(e)) {
 			s,
 			c
 		]) e.position = 0, e.velocity = 0;
-		o.position = i.disabled ? 0 : l, ZA(e, t, n, o.position, s, c), m();
+		o.position = i.disabled ? 0 : l, QA(e, t, n, o.position, s, c), m();
 	}
 	let b = i.subscribe(y);
 	return {
@@ -21446,19 +21452,19 @@ function $A(e, t, n, r = Math.round, i = WA(e)) {
 		}
 	};
 }
-var ej, tj, nj, rj, ij = r((() => {
-	GA(), ej = 64, tj = 55, nj = 34, rj = (e, t, n) => Math.min(n, Math.max(t, e));
-})), aj = /* @__PURE__ */ i({ createSallyJellyMotion: () => uj });
-function oj(e, t, n) {
+var tj, nj, rj, ij, aj = r((() => {
+	KA(), tj = 64, nj = 55, rj = 34, ij = (e, t, n) => Math.min(n, Math.max(t, e));
+})), oj = /* @__PURE__ */ i({ createSallyJellyMotion: () => dj });
+function sj(e, t, n) {
 	let r = Math.max(0, n - Math.abs(e - t));
 	return Math.min(e, t) - r * r / (4 * n);
 }
-function sj(e) {
+function cj(e) {
 	let t = e.ownerDocument.createElement("canvas");
-	t.className = "fil-jelly__sally-liquid", t.width = pj * hj, t.height = mj * hj;
+	t.className = "fil-jelly__sally-liquid", t.width = mj * gj, t.height = hj * gj;
 	let n = t.getContext("2d");
 	if (!n) return null;
-	e.style.background = "none", e.style.setProperty("--shape-x", `${dj}px`), e.style.setProperty("--shape-y", `${fj}px`), Object.assign(t.style, {
+	e.style.background = "none", e.style.setProperty("--shape-x", `${fj}px`), e.style.setProperty("--shape-y", `${pj}px`), Object.assign(t.style, {
 		position: "absolute",
 		inset: "0",
 		width: "100%",
@@ -21475,7 +21481,7 @@ function sj(e) {
 	let s;
 	return (e, a, c, l, u, d) => {
 		o();
-		let f = Math.max(0, Math.floor((dj + Math.min(-e, c - u) - 4) * hj)), p = Math.min(t.width, Math.ceil((dj + Math.max(e, c + u) + 4) * hj)), m = Math.max(0, Math.floor((fj + Math.min(-a, l - u) - 4) * hj)), h = Math.min(t.height, Math.ceil((fj + Math.max(a, l + u) + 4) * hj)), g = Math.min(f, s?.left ?? f), _ = Math.max(p, s?.right ?? p), v = Math.min(m, s?.top ?? m), y = Math.max(h, s?.bottom ?? h);
+		let f = Math.max(0, Math.floor((fj + Math.min(-e, c - u) - 4) * gj)), p = Math.min(t.width, Math.ceil((fj + Math.max(e, c + u) + 4) * gj)), m = Math.max(0, Math.floor((pj + Math.min(-a, l - u) - 4) * gj)), h = Math.min(t.height, Math.ceil((pj + Math.max(a, l + u) + 4) * gj)), g = Math.min(f, s?.left ?? f), _ = Math.max(p, s?.right ?? p), v = Math.min(m, s?.top ?? m), y = Math.max(h, s?.bottom ?? h);
 		s = {
 			left: f,
 			right: p,
@@ -21484,34 +21490,34 @@ function sj(e) {
 		};
 		let b = c * c + l * l, x = d > .08, S = 4.4 + 1.5 * (1 - d), C = Math.min(e, a), w = e * e, T = a * a;
 		for (let e = v; e < y; e++) {
-			let n = (e + .5) / hj - fj, r = n * n / T;
+			let n = (e + .5) / gj - pj, r = n * n / T;
 			for (let a = g; a < _; a++) {
 				let o = (e * t.width + a) * 4 + 3;
 				if (a < f || a >= p || e < m || e >= h) {
 					i[o] = 0;
 					continue;
 				}
-				let s = (a + .5) / hj - dj, d = (Math.sqrt(s * s / w + r) - 1) * C;
+				let s = (a + .5) / gj - fj, d = (Math.sqrt(s * s / w + r) - 1) * C;
 				if (x) {
-					let e = s - c, t = n - l, r = Math.sqrt(e * e + t * t) - u, i = _j((s * c + n * l) / b, 0, 1), a = s - i * c, o = n - i * l, f = Math.sqrt(a * a + o * o) - S;
-					d = oj(oj(d, r, 6), f, 7);
+					let e = s - c, t = n - l, r = Math.sqrt(e * e + t * t) - u, i = vj((s * c + n * l) / b, 0, 1), a = s - i * c, o = n - i * l, f = Math.sqrt(a * a + o * o) - S;
+					d = sj(sj(d, r, 6), f, 7);
 				}
-				i[o] = _j((.5 - d * hj) * 255, 0, 255);
+				i[o] = vj((.5 - d * gj) * 255, 0, 255);
 			}
 		}
 		n.putImageData(r, 0, 0, g, v, _ - g, y - v);
 	};
 }
-function cj(e, t, n, r) {
+function lj(e, t, n, r) {
 	let i = e.position - t, a = e.velocity + n * i, o = Math.exp(-n * r);
 	e.position = t + (i + a * r) * o, e.velocity = (e.velocity - n * a * r) * o;
 }
-function lj(e, t, n) {
+function uj(e, t, n) {
 	return Math.abs(e.position - t) > n || Math.abs(e.velocity) > n * 23 ? !1 : (e.position = t, e.velocity = 0, !0);
 }
-function uj(e, t, n, r = Math.round, i = WA(e)) {
-	let a = sj(t);
-	if (!a) return $A(e, t, n, r, i);
+function dj(e, t, n, r = Math.round, i = GA(e)) {
+	let a = cj(t);
+	if (!a) return ej(e, t, n, r, i);
 	let o = n.firstElementChild, s = {
 		position: 0,
 		velocity: 0
@@ -21523,11 +21529,11 @@ function uj(e, t, n, r = Math.round, i = WA(e)) {
 		velocity: 0
 	}, u = !1, d = 0, f = 1, p = null, m = 0;
 	function h() {
-		let e = String(r(_j(d + s.position / f, 0, 100)));
+		let e = String(r(vj(d + s.position / f, 0, 100)));
 		o.textContent !== e && (o.textContent = e, o.toggleAttribute("data-tight", e.length >= 5));
 	}
 	function g() {
-		let t = _j(l.position, 0, 1), r = 1 + .42 * Math.tanh(Math.abs(s.velocity) / 780), i = 13 - t * 1.25, o = _j((c.position - s.position) * t, -35, gj), u = -32 * t, d = 19 * o / gj;
+		let t = vj(l.position, 0, 1), r = 1 + .42 * Math.tanh(Math.abs(s.velocity) / 780), i = 13 - t * 1.25, o = vj((c.position - s.position) * t, -35, _j), u = -32 * t, d = 19 * o / _j;
 		e.style.setProperty("--thumb-offset", `${s.position.toFixed(2)}px`), a(i * r, i / r, o, u, 11.5 + 4.8 * t, t), n.style.transform = `translate(-50%, -50%) translate(${o}px, ${u}px) rotate(${d}deg) scale(${.8 + .2 * t})`, h();
 	}
 	function _(e) {
@@ -21536,9 +21542,9 @@ function uj(e, t, n, r = Math.round, i = WA(e)) {
 		let n = Number(u);
 		for (; t > 0;) {
 			let e = Math.min(t, 1 / 120);
-			cj(s, 0, u ? 34 : 27, e), cj(c, s.position, u ? 18 : 32, e), cj(l, n, u ? 28 : 23, e), t -= e;
+			lj(s, 0, u ? 34 : 27, e), lj(c, s.position, u ? 18 : 32, e), lj(l, n, u ? 28 : 23, e), t -= e;
 		}
-		let r = lj(s, 0, .045), i = lj(c, s.position, .06), a = lj(l, n, .004);
+		let r = uj(s, 0, .045), i = uj(c, s.position, .06), a = uj(l, n, .004);
 		return r && i && a;
 	}
 	function v(e) {
@@ -21582,10 +21588,10 @@ function uj(e, t, n, r = Math.round, i = WA(e)) {
 		}
 	};
 }
-var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
-	tl(), ij(), GA(), dj = 64, fj = 54, pj = dj * 2, mj = 70, hj = 2, gj = 35, _j = (e, t, n) => Math.min(n, Math.max(t, e));
-})), yj, bj, xj, Sj, Cj, wj, Tj, Ej, Dj, Oj = r((() => {
-	Z(), vj(), GA(), yj = ["title"], bj = { class: "fil-ks-caption" }, xj = { class: "fil-ks-jelly-track" }, Sj = { class: "fil-ks-jelly-marker" }, Cj = [
+var fj, pj, mj, hj, gj, _j, vj, yj = r((() => {
+	tl(), aj(), KA(), fj = 64, pj = 54, mj = fj * 2, hj = 70, gj = 2, _j = 35, vj = (e, t, n) => Math.min(n, Math.max(t, e));
+})), bj, xj, Sj, Cj, wj, Tj, Ej, Dj, Oj, kj = r((() => {
+	Z(), yj(), KA(), bj = ["title"], xj = { class: "fil-ks-caption" }, Sj = { class: "fil-ks-jelly-track" }, Cj = { class: "fil-ks-jelly-marker" }, wj = [
 		"aria-label",
 		"aria-valuetext",
 		"disabled",
@@ -21593,12 +21599,12 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 		"max",
 		"step",
 		"value"
-	], wj = ["onKeydown"], Tj = [
+	], Tj = ["onKeydown"], Ej = [
 		"min",
 		"max",
 		"step",
 		"aria-label"
-	], Ej = ["aria-label"], Dj = /*@__PURE__*/ B({
+	], Dj = ["aria-label"], Oj = /*@__PURE__*/ B({
 		__name: "KSamplerJelly",
 		props: /*@__PURE__*/ Ar({
 			label: {},
@@ -21617,7 +21623,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 		setup(e) {
 			let t = e, n = Kr(e, "modelValue"), r = /* @__PURE__ */ R(), i = /* @__PURE__ */ R(), a = /* @__PURE__ */ R(), o = /* @__PURE__ */ R(), s = /* @__PURE__ */ R(), c = /* @__PURE__ */ R(!1), l = /* @__PURE__ */ R(!1), u = /* @__PURE__ */ R(0), d = (e) => e.toFixed(t.precision), p = X(() => Math.min(t.max, Math.max(t.min, n.value))), h = X(() => (p.value - t.min) * 100 / (t.max - t.min)), g, _ = h.value, v = !1, y;
 			wa(() => {
-				!r.value || !i.value || !a.value || (g = uj(r.value, i.value, a.value, () => d(n.value), WA(r.value, !0)), g.setValue(h.value), l.value = !0);
+				!r.value || !i.value || !a.value || (g = dj(r.value, i.value, a.value, () => d(n.value), GA(r.value, !0)), g.setValue(h.value), l.value = !0);
 			}), qn(n, () => {
 				let e = h.value;
 				(v || y !== void 0) && g?.move(e - _, (r.value?.clientWidth ?? 0) / 100), _ = e, g?.setValue(e);
@@ -21665,14 +21671,14 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 			return (t, g) => (H(), U("div", {
 				class: m(["fil-ks-jelly", { "is-disabled": e.disabled }]),
 				title: e.title
-			}, [G("span", bj, I(e.label), 1), G("div", xj, [
+			}, [G("span", xj, I(e.label), 1), G("div", Sj, [
 				G("div", {
 					ref_key: "rail",
 					ref: r,
 					class: "fil-ks-jelly-rail",
 					style: f({ "--position": h.value + "%" }),
 					"aria-hidden": "true"
-				}, [g[2] ||= G("span", { class: "fil-ks-jelly-fill" }, null, -1), G("span", Sj, [G("span", {
+				}, [g[2] ||= G("span", { class: "fil-ks-jelly-fill" }, null, -1), G("span", Cj, [G("span", {
 					ref_key: "shape",
 					ref: i,
 					class: m(["fil-ks-jelly-shape", { "is-initial": !l.value }])
@@ -21700,7 +21706,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					onBlur: x,
 					onKeydown: sc(w, ["stop"]),
 					onDblclick: sc(C, ["stop"])
-				}, null, 40, Cj),
+				}, null, 40, wj),
 				c.value ? (H(), U("form", {
 					key: 0,
 					class: "fil-ks-jelly-edit",
@@ -21718,20 +21724,20 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					step: e.step,
 					"aria-label": "Exact " + e.label,
 					required: ""
-				}, null, 8, Tj), [[rc, u.value]]), G("button", {
+				}, null, 8, Ej), [[rc, u.value]]), G("button", {
 					type: "submit",
 					"aria-label": "Apply " + e.label
-				}, "✓", 8, Ej)], 40, wj)) : q("", !0)
-			])], 10, yj));
+				}, "✓", 8, Dj)], 40, Tj)) : q("", !0)
+			])], 10, bj));
 		}
 	});
-})), kj = r((() => {})), Aj, jj = r((() => {
-	Oj(), Oj(), kj(), bd(), Aj = /*#__PURE__*/ yd(Dj, [["__scopeId", "data-v-48bc6467"]]);
-})), Mj, Nj, Pj, Fj, Ij, Lj, Rj = r((() => {
-	Z(), u(), Lw(), mp(), of(), lS(), $j(), sS(), np(), jj(), Mj = ["data-steps", "lang"], Nj = { class: "fil-ks-caption" }, Pj = { class: "fil-ks-seed-field" }, Fj = {
+})), Aj = r((() => {})), jj, Mj = r((() => {
+	kj(), kj(), Aj(), bd(), jj = /*#__PURE__*/ yd(Oj, [["__scopeId", "data-v-48bc6467"]]);
+})), Nj, Pj, Fj, Ij, Lj, Rj, zj = r((() => {
+	Z(), u(), Lw(), mp(), of(), lS(), eM(), sS(), np(), Mj(), Nj = ["data-steps", "lang"], Pj = { class: "fil-ks-caption" }, Fj = { class: "fil-ks-seed-field" }, Ij = {
 		key: 0,
 		class: "fil-ks-advanced"
-	}, Ij = { class: "fil-ks-advanced-fields" }, Lj = /*@__PURE__*/ B({
+	}, Lj = { class: "fil-ks-advanced-fields" }, Rj = /*@__PURE__*/ B({
 		__name: "KSamplerPanel",
 		props: { state: {} },
 		setup(e) {
@@ -21751,7 +21757,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					l.value = new Set(e.eta ?? []), u.value = new Set(e.bongmath ?? []);
 				}).catch(() => {});
 			});
-			let { setFieldEl: d, isLinked: f } = cS(t.state, Kj), p = [...qj.map(([e]) => e), "script"], m = X(() => {
+			let { setFieldEl: d, isLinked: f } = cS(t.state, qj), p = [...Jj.map(([e]) => e), "script"], m = X(() => {
 				t.state.ui.linkVersion;
 				let e = /* @__PURE__ */ vt(t.state.node);
 				return e ? $x(e, p) : {};
@@ -21881,7 +21887,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 				G("div", {
 					ref: (e) => z(d)("seed", e),
 					class: "fil-ks-seed"
-				}, [G("span", Nj, I(i(z(n)("ksp_seed", "Seed"))), 1), G("div", Pj, [Y(z(a_), {
+				}, [G("span", Pj, I(i(z(n)("ksp_seed", "Seed"))), 1), G("div", Fj, [Y(z(a_), {
 					modelValue: z(O),
 					"onUpdate:modelValue": t[0] ||= (e) => /* @__PURE__ */ L(O) ? O.value = e : null,
 					"seed-action": "",
@@ -21916,7 +21922,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					"disabled",
 					"title"
 				])])], 512),
-				Y(Aj, {
+				Y(jj, {
 					ref: (e) => z(d)("steps", e),
 					modelValue: z(A),
 					"onUpdate:modelValue": t[3] ||= (e) => /* @__PURE__ */ L(A) ? A.value = e : null,
@@ -21934,7 +21940,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					"label",
 					"title"
 				]),
-				Y(Aj, {
+				Y(jj, {
 					ref: (e) => z(d)("cfg", e),
 					modelValue: z(j),
 					"onUpdate:modelValue": t[4] ||= (e) => /* @__PURE__ */ L(j) ? j.value = e : null,
@@ -21988,7 +21994,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					"label",
 					"title"
 				]),
-				Y(Aj, {
+				Y(jj, {
 					ref: (e) => z(d)("denoise", e),
 					modelValue: z(N),
 					"onUpdate:modelValue": t[7] ||= (e) => /* @__PURE__ */ L(N) ? N.value = e : null,
@@ -22018,7 +22024,7 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					onAfterEnter: D,
 					onBeforeLeave: E
 				}, {
-					default: zn(() => [w("advanced") ? q("", !0) : (H(), U("div", Fj, [G("div", Ij, [
+					default: zn(() => [w("advanced") ? q("", !0) : (H(), U("div", Ij, [G("div", Lj, [
 						Y(z(a_), {
 							ref: (e) => z(d)("eta", e),
 							modelValue: z(te),
@@ -22137,20 +22143,20 @@ var dj, fj, pj, mj, hj, gj, _j, vj = r((() => {
 					])]))]),
 					_: 1
 				})
-			], 8, Mj));
+			], 8, Nj));
 		}
 	});
-})), zj = r((() => {})), Bj = r((() => {})), Vj = /* @__PURE__ */ i({ default: () => Hj }), Hj, Uj = r((() => {
-	Rj(), Rj(), zj(), Bj(), bd(), Hj = /*#__PURE__*/ yd(Lj, [["__scopeId", "data-v-067f0a68"]]);
+})), Bj = r((() => {})), Vj = r((() => {})), Hj = /* @__PURE__ */ i({ default: () => Uj }), Uj, Wj = r((() => {
+	zj(), zj(), Bj(), Vj(), bd(), Uj = /*#__PURE__*/ yd(Rj, [["__scopeId", "data-v-067f0a68"]]);
 }));
 //#endregion
 //#region src/nodes2/nodes/ksampler.ts
-function Wj(e) {
+function Gj(e) {
 	let t = document.getElementById("vue-app")?.__vue_app__?.config?.globalProperties?.$pinia?._s, n = t?.get?.("workflow")?.nodeToNodeLocatorId?.(e);
 	n && t?.get?.("nodeOutput")?.revokePreviewsByLocatorId?.(n);
 }
-var Gj, Kj, qj, Jj, Yj, Xj, Zj, Qj, $j = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), rD(), HA(), Gj = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (Uj(), Vj))), Kj = [
+var Kj, qj, Jj, Yj, Xj, Zj, Qj, $j, eM = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), rD(), UA(), Kj = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (Wj(), Hj))), qj = [
 		"seed",
 		"steps",
 		"cfg",
@@ -22162,12 +22168,12 @@ var Gj, Kj, qj, Jj, Yj, Xj, Zj, Qj, $j = r((() => {
 		"start_at_step",
 		"end_at_step",
 		"keep_leftover_noise"
-	], qj = [
+	], Jj = [
 		["sigmas", "SIGMAS"],
 		["sampler", "SAMPLER"],
 		["noise", "NOISE"],
 		["guider", "GUIDER"]
-	], Jj = {
+	], Yj = {
 		seed: 0,
 		steps: 20,
 		cfg: 7,
@@ -22175,21 +22181,21 @@ var Gj, Kj, qj, Jj, Yj, Xj, Zj, Qj, $j = r((() => {
 		eta: 1,
 		start_at_step: 0,
 		end_at_step: -1
-	}, Yj = {
+	}, Xj = {
 		sampler_name: "euler",
 		scheduler: "normal",
 		preview_method: "auto",
 		vae_decode: "true",
 		control_after_generate: "randomize"
-	}, Xj = {
+	}, Zj = {
 		bongmath: !0,
 		add_noise: !0,
 		keep_leftover_noise: !0
-	}, Zj = [
-		...Object.keys(Jj),
+	}, Qj = [
 		...Object.keys(Yj),
-		...Object.keys(Xj)
-	], Qj = {
+		...Object.keys(Xj),
+		...Object.keys(Zj)
+	], $j = {
 		id: "FiLKSampler",
 		register(e, t) {
 			sd(e, {
@@ -22204,14 +22210,14 @@ var Gj, Kj, qj, Jj, Yj, Xj, Zj, Qj, $j = r((() => {
 				}]
 			});
 			let n = e.prototype, r = (e, t, n = !1) => {
-				for (let r of Object.keys(Jj)) t[r] = ef(Q(e, r), "number", Jj[r], n);
-				for (let r of Object.keys(Yj)) t[r] = ef(Q(e, r), "string", Yj[r], n);
-				for (let r of Object.keys(Xj)) t[r] = ef(Q(e, r), "boolean", Xj[r], n);
+				for (let r of Object.keys(Yj)) t[r] = ef(Q(e, r), "number", Yj[r], n);
+				for (let r of Object.keys(Xj)) t[r] = ef(Q(e, r), "string", Xj[r], n);
+				for (let r of Object.keys(Zj)) t[r] = ef(Q(e, r), "boolean", Zj[r], n);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
 				r(n, a);
-				for (let e of Zj) Qd(n, e);
+				for (let e of Qj) Qd(n, e);
 				let o = Q(n, "control_after_generate");
 				for (let e of ["beforeQueued", "afterQueued"]) {
 					let t = o?.[e];
@@ -22228,12 +22234,12 @@ var Gj, Kj, qj, Jj, Yj, Xj, Zj, Qj, $j = r((() => {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filKSamplerState = s, eD(n, s), Jd(n, "fil_ksampler_view", Gj, {
+				}), n._filKSamplerState = s, eD(n, s), Jd(n, "fil_ksampler_view", Kj, {
 					state: s,
 					height: 240
-				}), qx(this, Kj);
+				}), qx(this, qj);
 				let c = globalThis.app?.canvas;
-				return IA(n, c), t;
+				return RA(n, c), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
@@ -22242,23 +22248,23 @@ var Gj, Kj, qj, Jj, Yj, Xj, Zj, Qj, $j = r((() => {
 				let o = !!e[0]?.[nD];
 				r(n, i.nodeState, o), tD(i, e[0]);
 				let s = n;
-				for (let [e, t] of qj) n.inputs?.some((t) => t.name === e) || s.addInput?.(e, t);
-				return n.outputs?.some((e) => e.name === "denoised_output") || s.addOutput?.("denoised_output", "LATENT"), qx(this, Kj), t;
+				for (let [e, t] of Jj) n.inputs?.some((t) => t.name === e) || s.addInput?.(e, t);
+				return n.outputs?.some((e) => e.name === "denoised_output") || s.addOutput?.("denoised_output", "LATENT"), qx(this, qj), t;
 			};
 			let o = e.prototype.onExecuted;
 			e.prototype.onExecuted = function(e, ...t) {
 				let n = e?.images;
-				return Array.isArray(n) && n.length && Wj(this), o?.call(this, e, ...t);
+				return Array.isArray(n) && n.length && Gj(this), o?.call(this, e, ...t);
 			};
 			let s = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), s?.apply(this, e);
-			}, Qx(n, Kj, "_filKSamplerState"), pf(e);
+			}, Qx(n, qj, "_filKSamplerState"), pf(e);
 		}
 	};
 }));
 ud(), Xd(), of(), sS(), mf(), rD();
-var eM = [
+var tM = [
 	"seed",
 	"control_after_generate",
 	"handoff_percent",
@@ -22277,7 +22283,7 @@ var eM = [
 	"preview_method",
 	"settings_mode",
 	"auto_profile"
-], tM = {
+], nM = {
 	seed: 0,
 	handoff_percent: 16.67,
 	stage1_steps: 52,
@@ -22286,7 +22292,7 @@ var eM = [
 	stage2_cfg: 1,
 	final_width: 0,
 	final_height: 0
-}, nM = { zero_negative_stage2: !1 }, rM = {
+}, rM = { zero_negative_stage2: !1 }, iM = {
 	control_after_generate: "randomize",
 	stage1_sampler_name: "euler",
 	stage1_scheduler: "simple",
@@ -22296,12 +22302,12 @@ var eM = [
 	preview_method: "auto",
 	settings_mode: "manual",
 	auto_profile: "maximum_detail"
-}, iM = [
-	...Object.keys(tM),
+}, aM = [
 	...Object.keys(nM),
-	...Object.keys(rM)
+	...Object.keys(rM),
+	...Object.keys(iM)
 ];
-function aM(e, t, n) {
+function oM(e, t, n) {
 	sd(e, {
 		minSize: [320, 260],
 		initialWidth: 320,
@@ -22310,14 +22316,14 @@ function aM(e, t, n) {
 		badges: n
 	});
 	let r = e.prototype, i = (e, t, n = !1) => {
-		for (let [r, i] of Object.entries(tM)) t[r] = ef(Q(e, r), "number", i, n);
-		for (let [r, i] of Object.entries(nM)) t[r] = ef(Q(e, r), "boolean", i, n);
-		for (let [r, i] of Object.entries(rM)) t[r] = ef(Q(e, r), "string", i, n);
+		for (let [r, i] of Object.entries(nM)) t[r] = ef(Q(e, r), "number", i, n);
+		for (let [r, i] of Object.entries(rM)) t[r] = ef(Q(e, r), "boolean", i, n);
+		for (let [r, i] of Object.entries(iM)) t[r] = ef(Q(e, r), "string", i, n);
 	}, a = r.onNodeCreated;
 	r.onNodeCreated = function(...e) {
 		let n = a?.apply(this, e), r = this, o = {};
 		i(r, o);
-		for (let e of iM) Qd(r, e);
+		for (let e of aM) Qd(r, e);
 		let s = {
 			nodeState: $d(r, o),
 			initialValues: { ...o },
@@ -22330,33 +22336,33 @@ function aM(e, t, n) {
 		}), r._filTwoStageSamplerState = s, eD(r, s), Jd(r, "fil_two_stage_sampler_view", t, {
 			state: s,
 			height: 340
-		}), qx(this, eM), n;
+		}), qx(this, tM), n;
 	};
 	let o = r.onConfigure;
 	r.onConfigure = function(...e) {
 		let t = o?.apply(this, e), n = this, r = n._filTwoStageSamplerState;
 		if (!r) return t;
 		let a = !!e[0]?.[nD];
-		return i(n, r.nodeState, a), tD(r, e[0]), qx(this, eM), t;
+		return i(n, r.nodeState, a), tD(r, e[0]), qx(this, tM), t;
 	};
 	let s = r.onRemoved;
 	r.onRemoved = function(...e) {
 		return Yd(this), s?.apply(this, e);
-	}, Qx(r, eM, "_filTwoStageSamplerState"), pf(e);
+	}, Qx(r, tM, "_filTwoStageSamplerState"), pf(e);
 }
 //#endregion
 //#region src/nodes2/nodes/two_stage_sampler_v2.ts
 Z();
-var oM = /* @__PURE__ */ B({ render: () => null }), sM = {
+var sM = /* @__PURE__ */ B({ render: () => null }), cM = {
 	id: "FiLTwoStageSamplerV2",
 	register(e) {
-		aM(e, oM, { badges: [{
+		oM(e, sM, { badges: [{
 			text: "two-stage",
 			color: "#7aa2f7",
 			text_color: "#0b0e14"
 		}] }.badges);
 	}
-}, cM = {
+}, lM = {
 	"+ Tag": "+ Тег",
 	"A file with this name already exists.": "Файл с таким именем уже существует.",
 	Accent: "Акцент",
@@ -22500,18 +22506,18 @@ var oM = /* @__PURE__ */ B({ render: () => null }), sM = {
 	"Zoom out": "Уменьшить",
 	forbidden: "Действие запрещено."
 };
-function lM(e, t) {
+function uM(e, t) {
 	if (t !== "ru") return e;
-	if (Object.hasOwn(cM, e)) return cM[e];
+	if (Object.hasOwn(lM, e)) return lM[e];
 	let n = /^Unknown filename tag (\{[a-z]+\})\.$/.exec(e);
 	if (n) return "Неизвестный тег имени файла " + n[1] + ".";
 	let r = /^(PNG|JPG|WEBP|JXL) encoder is unavailable on this server\.$/.exec(e);
 	return r ? "На сервере недоступен кодек " + r[1] + "." : e;
 }
 Z(), np(), dl(), mp();
-var uM = cl + "/save_image/";
-function dM(e, t, n, r) {
-	let { state: i } = cp(), a = (e) => lM(e, i.lang), o = e.attachShadow({ mode: "open" }), s = [], c = (e) => {
+var dM = cl + "/save_image/";
+function fM(e, t, n, r) {
+	let { state: i } = cp(), a = (e) => uM(e, i.lang), o = e.attachShadow({ mode: "open" }), s = [], c = (e) => {
 		let t = new ResizeObserver(e);
 		return s.push(t), t;
 	}, l = (e) => {
@@ -22882,7 +22888,7 @@ function dM(e, t, n, r) {
 		}
 	}
 	async function xe(e, t) {
-		let n = await Qf(uM + e, {
+		let n = await Qf(dM + e, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(t)
@@ -23223,7 +23229,7 @@ function dM(e, t, n, r) {
 			attributeFilter: ["aria-checked"]
 		});
 		b(!0);
-	})(), $f(uM + "formats").then(({ formats: e }) => {
+	})(), $f(dM + "formats").then(({ formats: e }) => {
 		for (let t of A) t.disabled = !e.includes(t.textContent);
 		I();
 	}).catch(() => {}), f("gallery").classList.add("empty");
@@ -23317,8 +23323,8 @@ function dM(e, t, n, r) {
 }
 //#endregion
 //#region src/components/nodes/SaveImagePanel.vue?vue&type=script&setup=true&lang.ts
-var fM, pM = r((() => {
-	Z(), fM = /*@__PURE__*/ B({
+var pM, mM = r((() => {
+	Z(), pM = /*@__PURE__*/ B({
 		__name: "SaveImagePanel",
 		props: { state: {} },
 		setup(e) {
@@ -23332,11 +23338,11 @@ var fM, pM = r((() => {
 			}, null, 512));
 		}
 	});
-})), mM = /* @__PURE__ */ i({ default: () => hM }), hM, gM = r((() => {
-	pM(), pM(), hM = fM;
+})), hM = /* @__PURE__ */ i({ default: () => gM }), gM, _M = r((() => {
+	mM(), mM(), gM = pM;
 }));
 Z(), Xd(), ud(), of();
-var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM = {
+var vM = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (_M(), hM))), yM = {
 	id: "FiLSaveImage",
 	register(e) {
 		sd(e, {
@@ -23357,12 +23363,12 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			let a = Qd(this, "settings");
 			if (!a) return r;
 			let o = /* @__PURE__ */ vt(this), s = Object.defineProperty({}, "mount", { value: (e) => {
-				let r = dM(e, this, a, () => this.setDirtyCanvas?.(!0, !0));
+				let r = fM(e, this, a, () => this.setDirtyCanvas?.(!0, !0));
 				return t.set(o, r), r.results(n.get(o)), n.delete(o), () => {
 					r.dispose(), t.delete(o);
 				};
 			} });
-			return Jd(this, "fil_save_panel", _M, {
+			return Jd(this, "fil_save_panel", vM, {
 				state: s,
 				height: 540,
 				growable: !0
@@ -23377,18 +23383,18 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			return n.delete(/* @__PURE__ */ vt(this)), Yd(this), s?.apply(this, e);
 		};
 	}
-}, yM, bM, xM, SM, CM, wM, TM, EM, DM, OM, kM = r((() => {
-	Z(), Lw(), mp(), su(), of(), lS(), VM(), yM = { class: "fil-hrf-root" }, bM = ["title"], xM = { class: "fil-hrf-role-badge" }, SM = {
+}, bM, xM, SM, CM, wM, TM, EM, DM, OM, kM, AM = r((() => {
+	Z(), Lw(), mp(), su(), of(), lS(), HM(), bM = { class: "fil-hrf-root" }, xM = ["title"], SM = { class: "fil-hrf-role-badge" }, CM = {
 		key: 0,
 		class: "fil-hrf-auto-note"
-	}, CM = { class: "fil-hrf-note-text" }, wM = {
+	}, wM = { class: "fil-hrf-note-text" }, TM = {
 		key: 3,
 		class: "fil-hrf-pixel-note"
-	}, TM = { class: "fil-hrf-note-text" }, EM = { class: "fil-iterations-row" }, DM = ["title"], OM = /*@__PURE__*/ B({
+	}, EM = { class: "fil-hrf-note-text" }, DM = { class: "fil-iterations-row" }, OM = ["title"], kM = /*@__PURE__*/ B({
 		__name: "HiResFix",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n, state: r } = cp(), { setFieldEl: i, isLinked: a } = cS(t.state, FM), o = X(() => a("seed"));
+			let t = e, { t: n, state: r } = cp(), { setFieldEl: i, isLinked: a } = cS(t.state, IM), o = X(() => a("seed"));
 			function s(e, n) {
 				return X({
 					get: () => {
@@ -23483,11 +23489,11 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			}
 			return qn(o, (e) => {
 				e && v.value !== "OFF" && (v.value = "OFF");
-			}, { immediate: !0 }), (e, r) => (H(), U("div", yM, [
+			}, { immediate: !0 }), (e, r) => (H(), U("div", bM, [
 				G("div", {
 					class: "fil-hrf-role-bar",
 					title: z(n)("hrf_role_script_tt", "Configures upscale passes and passes the script into FiL KSampler's script input.")
-				}, [G("span", xM, "⚡ " + I(z(n)("hrf_role_script", "Script module for FiL KSampler")), 1)], 8, bM),
+				}, [G("span", SM, "⚡ " + I(z(n)("hrf_role_script", "Script module for FiL KSampler")), 1)], 8, xM),
 				Y(z(Ep), {
 					class: "fil-hrf-upscale-type",
 					options: [
@@ -23505,7 +23511,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"label",
 					"title"
 				]),
-				j.value ? (H(), U("div", SM, [r[14] ||= G("span", { class: "fil-hrf-note-icon" }, "ℹ️", -1), G("span", CM, I(z(n)("hrf_auto_mode_note", "Ideogram 4.6 upscales once in pixel space when Iterations is above 0. Connect a VAE. Without a pixel model, Auto uses Lanczos. Other models use latent upscale.")), 1)])) : q("", !0),
+				j.value ? (H(), U("div", CM, [r[14] ||= G("span", { class: "fil-hrf-note-icon" }, "ℹ️", -1), G("span", wM, I(z(n)("hrf_auto_mode_note", "Ideogram 4.6 upscales once in pixel space when Iterations is above 0. Connect a VAE. Without a pixel model, Auto uses Lanczos. Other models use latent upscale.")), 1)])) : q("", !0),
 				ee.value ? (H(), W(z(E_), {
 					key: 1,
 					options: D,
@@ -23550,7 +23556,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"disabled",
 					"title"
 				]),
-				z(p) === "pixel" ? (H(), U("div", wM, [r[15] ||= G("span", { class: "fil-hrf-note-icon" }, "ℹ️", -1), G("span", TM, I(z(n)("hrf_pixel_mode_note", "Pure model upscale (no diffusion pass). Switch to \"both\" to enable denoise & re-sampling.")), 1)])) : q("", !0),
+				z(p) === "pixel" ? (H(), U("div", TM, [r[15] ||= G("span", { class: "fil-hrf-note-icon" }, "ℹ️", -1), G("span", EM, I(z(n)("hrf_pixel_mode_note", "Pure model upscale (no diffusion pass). Switch to \"both\" to enable denoise & re-sampling.")), 1)])) : q("", !0),
 				N.value ? (H(), U(J, { key: 4 }, [
 					Y(z(A_), {
 						ref: (e) => z(i)("denoise", e),
@@ -23586,7 +23592,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 						"label",
 						"title"
 					]),
-					G("div", EM, [Y(z(a_), {
+					G("div", DM, [Y(z(a_), {
 						modelValue: z(x),
 						"onUpdate:modelValue": r[5] ||= (e) => /* @__PURE__ */ L(x) ? x.value = e : null,
 						min: 0,
@@ -23603,7 +23609,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 						key: 0,
 						class: "fil-effective-scale-badge",
 						title: z(n)("hrf_total_scale_tt", "Total cumulative upscale ratio across passes")
-					}, " ⚡ " + I(te.value) + "x " + I(z(n)("hrf_total_scale", "Total")), 9, DM)) : q("", !0)]),
+					}, " ⚡ " + I(te.value) + "x " + I(z(n)("hrf_total_scale", "Total")), 9, OM)) : q("", !0)]),
 					G("div", {
 						class: "fil-seed-source-wrap",
 						ref: (e) => {
@@ -23742,36 +23748,36 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			]));
 		}
 	});
-})), AM = r((() => {})), jM = /* @__PURE__ */ i({ default: () => MM }), MM, NM = r((() => {
-	kM(), kM(), AM(), bd(), MM = /*#__PURE__*/ yd(OM, [["__scopeId", "data-v-d5f713af"]]);
-})), PM, FM, IM, LM, RM, zM, BM, VM = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), PM = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (NM(), jM))), FM = [
+})), jM = r((() => {})), MM = /* @__PURE__ */ i({ default: () => NM }), NM, PM = r((() => {
+	AM(), AM(), jM(), bd(), NM = /*#__PURE__*/ yd(kM, [["__scopeId", "data-v-d5f713af"]]);
+})), FM, IM, LM, RM, zM, BM, VM, HM = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), FM = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (PM(), MM))), IM = [
 		"upscale_by",
 		"denoise",
 		"hires_steps",
 		"seed"
-	], IM = {
+	], LM = {
 		upscale_by: 1.25,
 		denoise: .56,
 		iterations: 1,
 		strength: 1,
 		seed: 0,
 		hires_steps: 12
-	}, LM = {
+	}, RM = {
 		upscale_type: "auto",
 		hires_ckpt_name: "(use same)",
 		latent_upscaler: "nearest-exact",
 		pixel_upscaler: "",
 		control_net_name: "",
 		preprocessor: "none"
-	}, RM = {
+	}, zM = {
 		use_same_seed: !0,
 		use_controlnet: !1
-	}, zM = [
-		...Object.keys(IM),
+	}, BM = [
 		...Object.keys(LM),
-		...Object.keys(RM)
-	], BM = {
+		...Object.keys(RM),
+		...Object.keys(zM)
+	], VM = {
 		id: "FiLHighResFix",
 		register(e, t) {
 			sd(e, {
@@ -23786,14 +23792,14 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(IM)) t[n] = ef(Q(e, n), "number", IM[n]);
-				for (let n of Object.keys(LM)) t[n] = ef(Q(e, n), "string", LM[n]);
-				for (let n of Object.keys(RM)) t[n] = ef(Q(e, n), "boolean", RM[n]);
+				for (let n of Object.keys(LM)) t[n] = ef(Q(e, n), "number", LM[n]);
+				for (let n of Object.keys(RM)) t[n] = ef(Q(e, n), "string", RM[n]);
+				for (let n of Object.keys(zM)) t[n] = ef(Q(e, n), "boolean", zM[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
 				r(n, a);
-				for (let e of zM) Qd(n, e);
+				for (let e of BM) Qd(n, e);
 				let o = Qd(n, "control_after_generate");
 				o && (o.value = "fixed"), a.seed_mode = "random";
 				let s = {
@@ -23806,28 +23812,28 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filHiResFixState = s, Jd(n, "fil_hiresfix_view", PM, {
+				}), n._filHiResFixState = s, Jd(n, "fil_hiresfix_view", FM, {
 					state: s,
 					height: 250
-				}), qx(this, FM), t;
+				}), qx(this, IM), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filHiResFixState;
-				return i ? (r(n, i.nodeState), qx(this, FM), t) : t;
+				return i ? (r(n, i.nodeState), qx(this, IM), t) : t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, FM, "_filHiResFixState"), pf(e);
+			}, Qx(n, IM, "_filHiResFixState"), pf(e);
 		}
 	};
-})), HM, UM, WM, GM = r((() => {
-	Z(), Lw(), mp(), of(), lS(), rN(), HM = { class: "fil-nsc-root" }, UM = { class: "fil-nsc-seed" }, WM = /*@__PURE__*/ B({
+})), UM, WM, GM, KM = r((() => {
+	Z(), Lw(), mp(), of(), lS(), iN(), UM = { class: "fil-nsc-root" }, WM = { class: "fil-nsc-seed" }, GM = /*@__PURE__*/ B({
 		__name: "NoiseControlPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, n = 2 ** 53 - 1, { t: r } = cp(), i = X(() => r("nscp_seed", "🌱 Variation seed")), { setFieldEl: a, isLinked: o } = cS(t.state, ZM), s = (e, t) => o(e) ? r("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
+			let t = e, n = 2 ** 53 - 1, { t: r } = cp(), i = X(() => r("nscp_seed", "🌱 Variation seed")), { setFieldEl: a, isLinked: o } = cS(t.state, QM), s = (e, t) => o(e) ? r("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
 			function c(e, n) {
 				return X({
 					get: () => {
@@ -23873,7 +23879,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 				cpu: "🖥️ CPU",
 				gpu: "🎮 GPU"
 			};
-			return (e, t) => (H(), U("div", HM, [
+			return (e, t) => (H(), U("div", UM, [
 				Y(z(Ep), {
 					modelValue: z(f),
 					"onUpdate:modelValue": t[0] ||= (e) => /* @__PURE__ */ L(f) ? f.value = e : null,
@@ -23901,7 +23907,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"title"
 				]),
 				z(p) === "ON" ? (H(), U(J, { key: 0 }, [
-					G("div", UM, [G("span", null, I(i.value), 1), Y(z(a_), {
+					G("div", WM, [G("span", null, I(i.value), 1), Y(z(a_), {
 						ref: (e) => z(a)("seed", e),
 						modelValue: z(m),
 						"onUpdate:modelValue": t[2] ||= (e) => /* @__PURE__ */ L(m) ? m.value = e : null,
@@ -23958,24 +23964,24 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			]));
 		}
 	});
-})), KM = r((() => {})), qM = /* @__PURE__ */ i({ default: () => JM }), JM, YM = r((() => {
-	GM(), GM(), KM(), bd(), JM = /*#__PURE__*/ yd(WM, [["__scopeId", "data-v-b4ae027f"]]);
-})), XM, ZM, QM, $M, eN, tN, nN, rN = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), XM = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (YM(), qM))), ZM = [
+})), qM = r((() => {})), JM = /* @__PURE__ */ i({ default: () => YM }), YM, XM = r((() => {
+	KM(), KM(), qM(), bd(), YM = /*#__PURE__*/ yd(GM, [["__scopeId", "data-v-b4ae027f"]]);
+})), ZM, QM, $M, eN, tN, nN, rN, iN = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), ZM = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (XM(), JM))), QM = [
 		"add_seed_noise",
 		"seed",
 		"weight"
-	], QM = {
+	], $M = {
 		seed: 0,
 		weight: .5
-	}, $M = {
+	}, eN = {
 		rng_source: "cpu",
 		control_after_generate: "randomize"
-	}, eN = { add_seed_noise: !0 }, tN = [
-		...Object.keys(QM),
+	}, tN = { add_seed_noise: !0 }, nN = [
 		...Object.keys($M),
-		...Object.keys(eN)
-	], nN = {
+		...Object.keys(eN),
+		...Object.keys(tN)
+	], rN = {
 		id: "FiLNoiseControl",
 		register(e, t) {
 			sd(e, {
@@ -23990,14 +23996,14 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(QM)) t[n] = ef(Q(e, n), "number", QM[n]);
-				for (let n of Object.keys($M)) t[n] = ef(Q(e, n), "string", $M[n]);
-				for (let n of Object.keys(eN)) t[n] = ef(Q(e, n), "boolean", eN[n]);
+				for (let n of Object.keys($M)) t[n] = ef(Q(e, n), "number", $M[n]);
+				for (let n of Object.keys(eN)) t[n] = ef(Q(e, n), "string", eN[n]);
+				for (let n of Object.keys(tN)) t[n] = ef(Q(e, n), "boolean", tN[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
 				r(n, a);
-				for (let e of tN) Qd(n, e);
+				for (let e of nN) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
@@ -24007,31 +24013,31 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filNoiseControlState = o, Jd(n, "fil_noise_control_view", XM, {
+				}), n._filNoiseControlState = o, Jd(n, "fil_noise_control_view", ZM, {
 					state: o,
 					height: 120
-				}), qx(this, ZM), t;
+				}), qx(this, QM), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filNoiseControlState;
-				return i ? (r(n, i.nodeState), qx(this, ZM), t) : t;
+				return i ? (r(n, i.nodeState), qx(this, QM), t) : t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, ZM, "_filNoiseControlState"), pf(e);
+			}, Qx(n, QM, "_filNoiseControlState"), pf(e);
 		}
 	};
-})), iN, aN, oN, sN = r((() => {
-	Z(), u(), Lw(), mp(), of(), lS(), gN(), iN = { class: "fil-idc-root" }, aN = {
+})), aN, oN, sN, cN = r((() => {
+	Z(), u(), Lw(), mp(), of(), lS(), _N(), aN = { class: "fil-idc-root" }, oN = {
 		key: 0,
 		class: "fil-idc-hint"
-	}, oN = /*@__PURE__*/ B({
+	}, sN = /*@__PURE__*/ B({
 		__name: "ImageDecomposerPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, pN);
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, mN);
 			function a(e, n) {
 				return X({
 					get: () => String(t.state.nodeState[e] ?? t.state.initialValues[e] ?? n),
@@ -24048,7 +24054,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 				en: n("pda_lang_en", "🇬🇧 English"),
 				ru: n("pda_lang_ru", "🇷🇺 Russian")
 			})), f = X(() => (t.state.ui.linkVersion, c(/* @__PURE__ */ vt(t.state.node), "image"))), p = X(() => !f.value && !s.value.trim() && !i("prompt"));
-			return (e, t) => (H(), U("div", iN, [
+			return (e, t) => (H(), U("div", aN, [
 				Y(z(Av), {
 					ref: (e) => z(r)("prompt", e),
 					modelValue: z(s),
@@ -24063,7 +24069,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"placeholder",
 					"title"
 				]),
-				p.value ? (H(), U("p", aN, I(z(n)("idcp_needs_input", "Connect an image or type a prompt — the node needs one of the two.")), 1)) : q("", !0),
+				p.value ? (H(), U("p", oN, I(z(n)("idcp_needs_input", "Connect an image or type a prompt — the node needs one of the two.")), 1)) : q("", !0),
 				Y(z(Ep), {
 					modelValue: z(l),
 					"onUpdate:modelValue": t[1] ||= (e) => /* @__PURE__ */ L(l) ? l.value = e : null,
@@ -24081,13 +24087,13 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			]));
 		}
 	});
-})), cN = r((() => {})), lN = /* @__PURE__ */ i({ default: () => uN }), uN, dN = r((() => {
-	sN(), sN(), cN(), bd(), uN = /*#__PURE__*/ yd(oN, [["__scopeId", "data-v-4f921d39"]]);
-})), fN, pN, mN, hN, gN = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), fN = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dN(), lN))), pN = ["prompt"], mN = {
+})), lN = r((() => {})), uN = /* @__PURE__ */ i({ default: () => dN }), dN, fN = r((() => {
+	cN(), cN(), lN(), bd(), dN = /*#__PURE__*/ yd(sN, [["__scopeId", "data-v-4f921d39"]]);
+})), pN, mN, hN, gN, _N = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), pN = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (fN(), uN))), mN = ["prompt"], hN = {
 		prompt: "",
 		language: "en"
-	}, hN = {
+	}, gN = {
 		id: "FiLImageDecomposer",
 		register(e, t) {
 			sd(e, {
@@ -24102,12 +24108,12 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(mN)) t[n] = ef(Q(e, n), "string", mN[n]);
+				for (let n of Object.keys(hN)) t[n] = ef(Q(e, n), "string", hN[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
 				r(n, a);
-				for (let e of Object.keys(mN)) Qd(n, e);
+				for (let e of Object.keys(hN)) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
@@ -24117,28 +24123,28 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filDecomposerState = o, Jd(n, "fil_decomposer_view", fN, {
+				}), n._filDecomposerState = o, Jd(n, "fil_decomposer_view", pN, {
 					state: o,
 					height: 180
-				}), qx(this, pN), t;
+				}), qx(this, mN), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filDecomposerState;
-				return i ? (r(n, i.nodeState), qx(this, pN), t) : t;
+				return i ? (r(n, i.nodeState), qx(this, mN), t) : t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, pN, "_filDecomposerState"), pf(e);
+			}, Qx(n, mN, "_filDecomposerState"), pf(e);
 		}
 	};
-})), _N, vN, yN, bN, xN, SN, CN, wN, TN = r((() => {
-	Z(), u(), Lw(), of(), tk(), mp(), lS(), FN(), _N = { class: "fil-style-mixer-root" }, vN = { class: "fil-sm-style-row" }, yN = ["title"], bN = { class: "fil-sm-style-row" }, xN = ["title"], SN = { class: "fil-sm-style-row" }, CN = ["title"], wN = /*@__PURE__*/ B({
+})), vN, yN, bN, xN, SN, CN, wN, TN, EN = r((() => {
+	Z(), u(), Lw(), of(), tk(), mp(), lS(), IN(), vN = { class: "fil-style-mixer-root" }, yN = { class: "fil-sm-style-row" }, bN = ["title"], xN = { class: "fil-sm-style-row" }, SN = ["title"], CN = { class: "fil-sm-style-row" }, wN = ["title"], TN = /*@__PURE__*/ B({
 		__name: "StyleMixer",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, MN), a = ek.FiLStyleMixer, o = a?.inputs.required.find((e) => e.name === "fusion_mode") || a?.inputs.optional.find((e) => e.name === "fusion_mode"), s = X(() => o?.values?.length ? o.values : ["Weighted Stack (Fast)"]), l = X(() => ({
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, NN), a = ek.FiLStyleMixer, o = a?.inputs.required.find((e) => e.name === "fusion_mode") || a?.inputs.optional.find((e) => e.name === "fusion_mode"), s = X(() => o?.values?.length ? o.values : ["Weighted Stack (Fast)"]), l = X(() => ({
 				"Weighted Stack (Fast)": n("sm_fusion_fast", "Fast"),
 				"Smart LLM Fusion (Gen-Mix)": n("sm_fusion_smart", "Smart Fusion")
 			}));
@@ -24192,7 +24198,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			function se(e, n) {
 				t.state.ui[`collapsed_${e}`] = n;
 			}
-			return (e, t) => (H(), U("div", _N, [
+			return (e, t) => (H(), U("div", vN, [
 				Y(z(Av), {
 					ref: (e) => z(r)("base_prompt", e),
 					modelValue: z(f),
@@ -24234,7 +24240,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"onUpdate:modelValue": t[3] ||= (e) => se("style1", e)
 				}, null, 8, ["title", "model-value"]),
 				oe("style1") ? q("", !0) : (H(), U(J, { key: 1 }, [
-					G("div", vN, [Y(z(Fp), {
+					G("div", yN, [Y(z(Fp), {
 						variant: "full",
 						label: re(z(p), z(n)("sm_style_1", "Style 1")),
 						onClick: t[4] ||= (e) => A.value = !0
@@ -24244,7 +24250,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 						class: "fil-sm-clear-btn",
 						title: z(n)("sm_clear_style", "Clear style"),
 						onClick: t[5] ||= sc((e) => p.value = "(None)", ["stop"])
-					}, " ✕ ", 8, yN)) : q("", !0)]),
+					}, " ✕ ", 8, bN)) : q("", !0)]),
 					Y(z(A_), {
 						modelValue: z(m),
 						"onUpdate:modelValue": t[6] ||= (e) => /* @__PURE__ */ L(m) ? m.value = e : null,
@@ -24276,7 +24282,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"onUpdate:modelValue": t[9] ||= (e) => se("style2", e)
 				}, null, 8, ["title", "model-value"]),
 				oe("style2") ? q("", !0) : (H(), U(J, { key: 2 }, [
-					G("div", bN, [Y(z(Fp), {
+					G("div", xN, [Y(z(Fp), {
 						variant: "full",
 						label: re(z(h), z(n)("sm_style_2", "Style 2")),
 						onClick: t[10] ||= (e) => j.value = !0
@@ -24286,7 +24292,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 						class: "fil-sm-clear-btn",
 						title: z(n)("sm_clear_style", "Clear style"),
 						onClick: t[11] ||= sc((e) => h.value = "(None)", ["stop"])
-					}, " ✕ ", 8, xN)) : q("", !0)]),
+					}, " ✕ ", 8, SN)) : q("", !0)]),
 					Y(z(A_), {
 						modelValue: z(g),
 						"onUpdate:modelValue": t[12] ||= (e) => /* @__PURE__ */ L(g) ? g.value = e : null,
@@ -24318,7 +24324,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 					"onUpdate:modelValue": t[15] ||= (e) => se("style3", e)
 				}, null, 8, ["title", "model-value"]),
 				oe("style3") ? q("", !0) : (H(), U(J, { key: 3 }, [
-					G("div", SN, [Y(z(Fp), {
+					G("div", CN, [Y(z(Fp), {
 						variant: "full",
 						label: re(z(_), z(n)("sm_style_3", "Style 3")),
 						onClick: t[16] ||= (e) => ee.value = !0
@@ -24328,7 +24334,7 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 						class: "fil-sm-clear-btn",
 						title: z(n)("sm_clear_style", "Clear style"),
 						onClick: t[17] ||= sc((e) => _.value = "(None)", ["stop"])
-					}, " ✕ ", 8, CN)) : q("", !0)]),
+					}, " ✕ ", 8, wN)) : q("", !0)]),
 					Y(z(A_), {
 						modelValue: z(v),
 						"onUpdate:modelValue": t[18] ||= (e) => /* @__PURE__ */ L(v) ? v.value = e : null,
@@ -24455,12 +24461,12 @@ var _M = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (gM(), mM))), vM 
 			]));
 		}
 	});
-})), EN = r((() => {})), DN = /* @__PURE__ */ i({ default: () => ON }), ON, kN = r((() => {
-	TN(), TN(), EN(), bd(), ON = /*#__PURE__*/ yd(wN, [["__scopeId", "data-v-5c0e550b"]]);
+})), DN = r((() => {})), ON = /* @__PURE__ */ i({ default: () => kN }), kN, AN = r((() => {
+	EN(), EN(), DN(), bd(), kN = /*#__PURE__*/ yd(TN, [["__scopeId", "data-v-5c0e550b"]]);
 }));
 //#endregion
 //#region src/nodes2/nodes/style_mixer.ts
-function AN(e) {
+function jN(e) {
 	if (!e) return;
 	let t = e._filStyleMixerState;
 	if (t?.ui && (t.ui.slotVersion = (t.ui.slotVersion ?? 0) + 1), !e._allInputs && Array.isArray(e.inputs) && (e._allInputs = [...e.inputs]), !e._allInputs) return;
@@ -24485,8 +24491,8 @@ function AN(e) {
 	}
 	typeof e.setDirtyCanvas == "function" && e.setDirtyCanvas(!0, !0);
 }
-var jN, MN, NN, PN, FN = r((() => {
-	u(), Z(), ud(), Xd(), of(), rD(), sS(), mf(), jN = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (kN(), DN))), MN = ["base_prompt"], NN = [
+var MN, NN, PN, FN, IN = r((() => {
+	u(), Z(), ud(), Xd(), of(), rD(), sS(), mf(), MN = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (AN(), ON))), NN = ["base_prompt"], PN = [
 		"base_prompt",
 		"fusion_mode",
 		"img_weight_1",
@@ -24503,7 +24509,7 @@ var jN, MN, NN, PN, FN = r((() => {
 		"weight_2",
 		"style_3",
 		"weight_3"
-	], PN = {
+	], FN = {
 		id: "FiLStyleMixer",
 		register(e, t) {
 			sd(e, {
@@ -24520,7 +24526,7 @@ var jN, MN, NN, PN, FN = r((() => {
 			let n = e.prototype, r = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = r?.apply(this, e), n = this, i = {}, a = {};
-				for (let e of NN) {
+				for (let e of PN) {
 					let t = Q(n, e);
 					if (!t) continue;
 					let r = e.includes("weight") ? "number" : "string", o = ef(t, r, r === "number" ? .5 : e === "base_prompt" ? "" : "(None)");
@@ -24537,17 +24543,17 @@ var jN, MN, NN, PN, FN = r((() => {
 					configurable: !0
 				});
 				let s = /* @__PURE__ */ ut(o);
-				return n._filStyleMixerState = s, eD(n, s), Jd(n, "fil_style_mixer_view", jN, {
+				return n._filStyleMixerState = s, eD(n, s), Jd(n, "fil_style_mixer_view", MN, {
 					state: s,
 					height: 480
-				}), AN(this), qx(this, MN), t;
+				}), jN(this), qx(this, NN), t;
 			};
 			let i = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = i?.apply(this, e), n = this, r = n._filStyleMixerState;
 				if (r) {
 					let t = !!e[0]?.[nD];
-					for (let e of NN) {
+					for (let e of PN) {
 						let i = Q(n, e);
 						if (!i) continue;
 						let a = e.includes("weight") ? "number" : "string", o = a === "number" ? .5 : "(None)";
@@ -24555,7 +24561,7 @@ var jN, MN, NN, PN, FN = r((() => {
 					}
 					tD(r, e[0]);
 				}
-				return AN(this), qx(this, MN), t;
+				return jN(this), qx(this, NN), t;
 			};
 			let a = n.onConnectionsChange;
 			n.onConnectionsChange = function(e, t, n, r, i) {
@@ -24566,39 +24572,39 @@ var jN, MN, NN, PN, FN = r((() => {
 					r,
 					i
 				]), s = i?.name ?? this.inputs?.[Number(t)]?.name;
-				return (e === 1 || e?.name === "input") && /^image_[1-4]$/.test(s ?? "") && AN(this), qx(this, MN), o;
+				return (e === 1 || e?.name === "input") && /^image_[1-4]$/.test(s ?? "") && jN(this), qx(this, NN), o;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, MN, "_filStyleMixerState"), pf(e);
+			}, Qx(n, NN, "_filStyleMixerState"), pf(e);
 		}
 	};
-})), IN, LN, RN, zN, BN, VN, HN, UN, WN, GN = r((() => {
-	Z(), tk(), Lw(), mp(), of(), lS(), tP(), IN = { class: "fil-cnr-root" }, LN = {
+})), LN, RN, zN, BN, VN, HN, UN, WN, GN, KN = r((() => {
+	Z(), tk(), Lw(), mp(), of(), lS(), nP(), LN = { class: "fil-cnr-root" }, RN = {
 		key: 0,
 		class: "fil-cr-note"
-	}, RN = {
-		key: 0,
-		class: "fil-cr-controls"
 	}, zN = {
-		key: 1,
+		key: 0,
 		class: "fil-cr-controls"
 	}, BN = {
+		key: 1,
+		class: "fil-cr-controls"
+	}, VN = {
 		key: 0,
 		class: "fil-cr-note"
-	}, VN = {
+	}, HN = {
 		key: 2,
 		class: "fil-cr-controls"
-	}, HN = {
+	}, UN = {
 		key: 1,
 		class: "fil-cr-note",
 		role: "status"
-	}, UN = { class: "fil-cr-outputs" }, WN = /*@__PURE__*/ B({
+	}, WN = { class: "fil-cr-outputs" }, GN = /*@__PURE__*/ B({
 		__name: "CinemaRig",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, ZN, ["config"]), a = ek.FiLCinemaRig.inputs, o = [...a.required, ...a.optional];
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, QN, ["config"]), a = ek.FiLCinemaRig.inputs, o = [...a.required, ...a.optional];
 			function s(e) {
 				return o.find((t) => t.name === e)?.default;
 			}
@@ -24642,7 +24648,7 @@ var jN, MN, NN, PN, FN = r((() => {
 				["aperture", _.value],
 				["camera_movement", b.value]
 			].some(([e, t]) => t !== s(e) && t !== "Auto / Neutral") ? n("cr_camera_overrides", "Custom values") : n("cr_from_preset", "Style only") : m.value), ie = X(() => te.value && !i("config") ? n("cr_provider_missing_short", "Connect provider") : ee.value[E.value]);
-			return (e, t) => (H(), U("div", IN, [
+			return (e, t) => (H(), U("div", LN, [
 				Y(z(Ep), {
 					modelValue: z(f),
 					"onUpdate:modelValue": t[0] ||= (e) => /* @__PURE__ */ L(f) ? f.value = e : null,
@@ -24660,7 +24666,7 @@ var jN, MN, NN, PN, FN = r((() => {
 				G("div", {
 					ref: (e) => z(r)("scene_prompt", e),
 					class: "fil-cr-scene"
-				}, [M.value ? (H(), U("p", LN, I(z(n)("cr_scene_reshoot_tt", "Send the reference image and rigged_prompt to your image-editing node. Scene text is ignored in this mode.")), 1)) : (H(), W(z(Av), {
+				}, [M.value ? (H(), U("p", RN, I(z(n)("cr_scene_reshoot_tt", "Send the reference image and rigged_prompt to your image-editing node. Scene text is ignored in this mode.")), 1)) : (H(), W(z(Av), {
 					key: 1,
 					modelValue: z(d),
 					"onUpdate:modelValue": t[1] ||= (e) => /* @__PURE__ */ L(d) ? d.value = e : null,
@@ -24695,7 +24701,7 @@ var jN, MN, NN, PN, FN = r((() => {
 					"onUpdate:modelValue": t[3] ||= (e) => D.value = e,
 					title: z(n)("cr_section_shot", "Framing & light")
 				}, null, 8, ["modelValue", "title"]),
-				D.value ? q("", !0) : (H(), U("div", RN, [
+				D.value ? q("", !0) : (H(), U("div", zN, [
 					Y(z(E_), {
 						modelValue: z(y),
 						"onUpdate:modelValue": t[4] ||= (e) => /* @__PURE__ */ L(y) ? y.value = e : null,
@@ -24749,7 +24755,7 @@ var jN, MN, NN, PN, FN = r((() => {
 					"title",
 					"summary"
 				]),
-				O.value ? q("", !0) : (H(), U("div", zN, [
+				O.value ? q("", !0) : (H(), U("div", BN, [
 					Y(z(Ep), {
 						modelValue: z(p),
 						"onUpdate:modelValue": t[8] ||= (e) => /* @__PURE__ */ L(p) ? p.value = e : null,
@@ -24764,7 +24770,7 @@ var jN, MN, NN, PN, FN = r((() => {
 						"label",
 						"title"
 					]),
-					N.value ? (H(), U("p", BN, I(z(n)("cr_preset_note", "Style only leaves that setting to the director style. Custom values still apply.")), 1)) : q("", !0),
+					N.value ? (H(), U("p", VN, I(z(n)("cr_preset_note", "Style only leaves that setting to the director style. Custom values still apply.")), 1)) : q("", !0),
 					Y(z(E_), {
 						modelValue: z(m),
 						"onUpdate:modelValue": t[9] ||= (e) => /* @__PURE__ */ L(m) ? m.value = e : null,
@@ -24870,7 +24876,7 @@ var jN, MN, NN, PN, FN = r((() => {
 					"title",
 					"summary"
 				]),
-				k.value ? q("", !0) : (H(), U("div", VN, [
+				k.value ? q("", !0) : (H(), U("div", HN, [
 					Y(z(qf), {
 						modelValue: z(T),
 						"onUpdate:modelValue": t[16] ||= (e) => /* @__PURE__ */ L(T) ? T.value = e : null,
@@ -24912,16 +24918,16 @@ var jN, MN, NN, PN, FN = r((() => {
 						"label",
 						"title"
 					]),
-					te.value ? (H(), U("p", HN, I(z(i)("config") ? z(n)("cr_provider_connected", "Provider connected. Only the visual treatment is sent for rewriting.") : z(n)("cr_provider_missing", "Connect Provider Loader → config to rewrite the visual treatment. Until then, the direct prompt is used.")), 1)) : q("", !0)
+					te.value ? (H(), U("p", UN, I(z(i)("config") ? z(n)("cr_provider_connected", "Provider connected. Only the visual treatment is sent for rewriting.") : z(n)("cr_provider_missing", "Connect Provider Loader → config to rewrite the visual treatment. Until then, the direct prompt is used.")), 1)) : q("", !0)
 				])),
-				G("dl", UN, [G("div", null, [t[19] ||= G("dt", null, "rigged_prompt", -1), G("dd", null, I(M.value ? z(n)("cr_output_edit", "Editing instructions") : z(n)("cr_output_prompt", "Full shot prompt")), 1)]), G("div", null, [t[20] ||= G("dt", null, "rig_overlay", -1), G("dd", null, I(z(n)("cr_output_overlay", "Camera treatment only")), 1)])])
+				G("dl", WN, [G("div", null, [t[19] ||= G("dt", null, "rigged_prompt", -1), G("dd", null, I(M.value ? z(n)("cr_output_edit", "Editing instructions") : z(n)("cr_output_prompt", "Full shot prompt")), 1)]), G("div", null, [t[20] ||= G("dt", null, "rig_overlay", -1), G("dd", null, I(z(n)("cr_output_overlay", "Camera treatment only")), 1)])])
 			]));
 		}
 	});
-})), KN = r((() => {})), qN = /* @__PURE__ */ i({ default: () => JN }), JN, YN = r((() => {
-	GN(), GN(), KN(), bd(), JN = /*#__PURE__*/ yd(WN, [["__scopeId", "data-v-63a006bc"]]);
-})), XN, ZN, QN, $N, eP, tP = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), XN = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (YN(), qN))), ZN = ["scene_prompt"], QN = {
+})), qN = r((() => {})), JN = /* @__PURE__ */ i({ default: () => YN }), YN, XN = r((() => {
+	KN(), KN(), qN(), bd(), YN = /*#__PURE__*/ yd(GN, [["__scopeId", "data-v-63a006bc"]]);
+})), ZN, QN, $N, eP, tP, nP = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), ZN = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (XN(), JN))), QN = ["scene_prompt"], $N = {
 		scene_prompt: "",
 		mode: "Original Shot",
 		setup_mode: "Director Preset",
@@ -24937,7 +24943,7 @@ var jN, MN, NN, PN, FN = r((() => {
 		director_preset: "Custom Rig",
 		color_grading: "Teal & Orange (Blockbuster)",
 		polish_mode: "Deterministic (Fast)"
-	}, $N = { enable_grading: !0 }, eP = {
+	}, eP = { enable_grading: !0 }, tP = {
 		id: "FiLCinemaRig",
 		register(e, t) {
 			sd(e, {
@@ -24952,13 +24958,13 @@ var jN, MN, NN, PN, FN = r((() => {
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(QN)) t[n] = ef(Q(e, n), "string", QN[n]);
-				for (let n of Object.keys($N)) t[n] = ef(Q(e, n), "boolean", $N[n]);
+				for (let n of Object.keys($N)) t[n] = ef(Q(e, n), "string", $N[n]);
+				for (let n of Object.keys(eP)) t[n] = ef(Q(e, n), "boolean", eP[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
 				r(n, a);
-				for (let e of [...Object.keys(QN), ...Object.keys($N)]) Qd(n, e);
+				for (let e of [...Object.keys($N), ...Object.keys(eP)]) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
@@ -24968,31 +24974,31 @@ var jN, MN, NN, PN, FN = r((() => {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filCinemaRigState = o, Jd(n, "fil_cinema_rig_view", XN, {
+				}), n._filCinemaRigState = o, Jd(n, "fil_cinema_rig_view", ZN, {
 					state: o,
 					height: 380
-				}), qx(this, ZN), t;
+				}), qx(this, QN), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filCinemaRigState;
-				return i ? (r(n, i.nodeState), qx(this, ZN), t) : t;
+				return i ? (r(n, i.nodeState), qx(this, QN), t) : t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, ZN, "_filCinemaRigState"), pf(e);
+			}, Qx(n, QN, "_filCinemaRigState"), pf(e);
 		}
 	};
-})), nP, rP, iP, aP, oP, sP, cP, lP, uP, dP, fP, pP, mP, hP, gP, _P = r((() => {
-	Z(), u(), Lw(), of(), tk(), mp(), lS(), EP(), nP = { class: "fil-color-wizard-root" }, rP = {
+})), rP, iP, aP, oP, sP, cP, lP, uP, dP, fP, pP, mP, hP, gP, _P, vP = r((() => {
+	Z(), u(), Lw(), of(), tk(), mp(), lS(), DP(), rP = { class: "fil-color-wizard-root" }, iP = {
 		key: 0,
 		class: "fil-cw-status-bar"
-	}, iP = ["title"], aP = ["title"], oP = { class: "fil-cw-presets-block" }, sP = { class: "fil-cw-presets-title" }, cP = { class: "fil-cw-presets-grid" }, lP = ["title"], uP = ["title"], dP = ["title"], fP = ["title"], pP = { class: "fil-cw-adjust-header" }, mP = ["title"], hP = { class: "fil-cw-slider-group" }, gP = /*@__PURE__*/ B({
+	}, aP = ["title"], oP = ["title"], sP = { class: "fil-cw-presets-block" }, cP = { class: "fil-cw-presets-title" }, lP = { class: "fil-cw-presets-grid" }, uP = ["title"], dP = ["title"], fP = ["title"], pP = ["title"], mP = { class: "fil-cw-adjust-header" }, hP = ["title"], gP = { class: "fil-cw-slider-group" }, _P = /*@__PURE__*/ B({
 		__name: "ColorWizard",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, CP), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t, o = ek.FiLColorWizard, s = o?.inputs.required.find((e) => e.name === "method") || o?.inputs.optional.find((e) => e.name === "method"), l = X(() => (s?.values?.length ? s.values : ["Full Auto"]).map((e) => ({ value: e })));
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, wP), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t, o = ek.FiLColorWizard, s = o?.inputs.required.find((e) => e.name === "method") || o?.inputs.optional.find((e) => e.name === "method"), l = X(() => (s?.values?.length ? s.values : ["Full Auto"]).map((e) => ({ value: e })));
 			function u(e, n) {
 				return X({
 					get: () => t.state.nodeState[e] ?? n,
@@ -25020,41 +25026,41 @@ var jN, MN, NN, PN, FN = r((() => {
 			function C(e, n) {
 				t.state.ui[`collapsed_${e}`] = n;
 			}
-			return (e, t) => (H(), U("div", nP, [
-				v.value || y.value ? (H(), U("div", rP, [v.value ? (H(), U("span", {
+			return (e, t) => (H(), U("div", rP, [
+				v.value || y.value ? (H(), U("div", iP, [v.value ? (H(), U("span", {
 					key: 0,
 					class: "fil-cw-status-badge",
 					title: z(n)("tt_cw_reference", "Reference image connected")
-				}, " 🟢 " + I(z(n)("cw_connected_ref", "Ref Image")), 9, iP)) : q("", !0), y.value ? (H(), U("span", {
+				}, " 🟢 " + I(z(n)("cw_connected_ref", "Ref Image")), 9, aP)) : q("", !0), y.value ? (H(), U("span", {
 					key: 1,
 					class: "fil-cw-status-badge",
 					title: z(n)("tt_cw_wb_mask", "WB mask connected")
-				}, " 🟢 " + I(z(n)("cw_connected_wb", "WB Mask")), 9, aP)) : q("", !0)])) : q("", !0),
-				G("div", oP, [G("div", sP, I(z(n)("cw_presets", "⚡ Quick Presets")), 1), G("div", cP, [
+				}, " 🟢 " + I(z(n)("cw_connected_wb", "WB Mask")), 9, oP)) : q("", !0)])) : q("", !0),
+				G("div", sP, [G("div", cP, I(z(n)("cw_presets", "⚡ Quick Presets")), 1), G("div", lP, [
 					G("button", {
 						type: "button",
 						class: "fil-cw-preset-btn warm",
 						title: z(n)("cw_preset_warm_tt", "Warm Sunny Tone"),
 						onClick: t[0] ||= (e) => x("warm")
-					}, I(z(n)("cw_preset_warm", "☀️ Warm Sun")), 9, lP),
+					}, I(z(n)("cw_preset_warm", "☀️ Warm Sun")), 9, uP),
 					G("button", {
 						type: "button",
 						class: "fil-cw-preset-btn cool",
 						title: z(n)("cw_preset_cool_tt", "Cool Sci-Fi Cyberpunk Tone"),
 						onClick: t[1] ||= (e) => x("cool")
-					}, I(z(n)("cw_preset_cool", "🧊 Cool Sci-Fi")), 9, uP),
+					}, I(z(n)("cw_preset_cool", "🧊 Cool Sci-Fi")), 9, dP),
 					G("button", {
 						type: "button",
 						class: "fil-cw-preset-btn skin",
 						title: z(n)("cw_preset_skin_tt", "Natural Skin Preservation"),
 						onClick: t[2] ||= (e) => x("skin")
-					}, I(z(n)("cw_preset_skin", "👤 Skin Protect")), 9, dP),
+					}, I(z(n)("cw_preset_skin", "👤 Skin Protect")), 9, fP),
 					G("button", {
 						type: "button",
 						class: "fil-cw-preset-btn contrast",
 						title: z(n)("cw_preset_contrast_tt", "Punchy LAB Contrast"),
 						onClick: t[3] ||= (e) => x("contrast")
-					}, I(z(n)("cw_preset_contrast", "⚡ Contrast")), 9, fP)
+					}, I(z(n)("cw_preset_contrast", "⚡ Contrast")), 9, pP)
 				])]),
 				Y(z(zf), {
 					title: z(n)("cw_section_method", "⚙️ Method"),
@@ -25072,7 +25078,7 @@ var jN, MN, NN, PN, FN = r((() => {
 					"options",
 					"title"
 				])),
-				G("div", pP, [Y(z(zf), {
+				G("div", mP, [Y(z(zf), {
 					title: z(n)("cw_section_adjust", "🎛️ Adjustments"),
 					"model-value": S("adjust"),
 					"onUpdate:modelValue": t[6] ||= (e) => C("adjust", e)
@@ -25082,8 +25088,8 @@ var jN, MN, NN, PN, FN = r((() => {
 					class: "fil-cw-reset-btn",
 					title: z(n)("cw_reset_tt", "Reset sliders to default values"),
 					onClick: b
-				}, I(z(n)("cw_reset", "↺ Reset")), 9, mP))]),
-				S("adjust") ? q("", !0) : (H(), U(J, { key: 2 }, [G("div", hP, [
+				}, I(z(n)("cw_reset", "↺ Reset")), 9, hP))]),
+				S("adjust") ? q("", !0) : (H(), U(J, { key: 2 }, [G("div", gP, [
 					Y(z(A_), {
 						ref: (e) => z(r)("strength", e),
 						modelValue: z(f),
@@ -25166,22 +25172,22 @@ var jN, MN, NN, PN, FN = r((() => {
 			]));
 		}
 	});
-})), vP = r((() => {})), yP = /* @__PURE__ */ i({ default: () => bP }), bP, xP = r((() => {
-	_P(), _P(), vP(), bd(), bP = /*#__PURE__*/ yd(gP, [["__scopeId", "data-v-0dcdac79"]]);
-})), SP, CP, wP, TP, EP = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), SP = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (xP(), yP))), CP = [
+})), yP = r((() => {})), bP = /* @__PURE__ */ i({ default: () => xP }), xP, SP = r((() => {
+	vP(), vP(), yP(), bd(), xP = /*#__PURE__*/ yd(_P, [["__scopeId", "data-v-0dcdac79"]]);
+})), CP, wP, TP, EP, DP = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), CP = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (SP(), bP))), wP = [
 		"strength",
 		"saturate",
 		"temperature",
 		"tint"
-	], wP = [
+	], TP = [
 		"method",
 		"strength",
 		"saturate",
 		"temperature",
 		"tint",
 		"preserve_skin"
-	], TP = {
+	], EP = {
 		id: "FiLColorWizard",
 		register(e, t) {
 			sd(e, {
@@ -25198,7 +25204,7 @@ var jN, MN, NN, PN, FN = r((() => {
 			let n = e.prototype, r = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = r?.apply(this, e), n = this, i = {}, a = {};
-				for (let e of wP) {
+				for (let e of TP) {
 					let t = Q(n, e);
 					if (!t) continue;
 					let r = e === "preserve_skin" ? "boolean" : e === "method" ? "string" : "number", o = ef(t, r, r === "boolean" ? !1 : r === "number" ? 0 : "Full Auto");
@@ -25215,37 +25221,37 @@ var jN, MN, NN, PN, FN = r((() => {
 					configurable: !0
 				});
 				let s = /* @__PURE__ */ ut(o);
-				return n._filColorWizardState = s, Jd(n, "fil_color_wizard_view", SP, {
+				return n._filColorWizardState = s, Jd(n, "fil_color_wizard_view", CP, {
 					state: s,
 					height: 320
-				}), qx(this, CP), t;
+				}), qx(this, wP), t;
 			};
 			let i = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = i?.apply(this, e), n = this, r = n._filColorWizardState;
-				if (r) for (let e of wP) {
+				if (r) for (let e of TP) {
 					let t = Q(n, e);
 					if (!t) continue;
 					let i = e === "preserve_skin" ? "boolean" : e === "method" ? "string" : "number", a = i === "boolean" ? !1 : i === "number" ? 0 : "Full Auto";
 					r.nodeState[e] = ef(t, i, a);
 				}
-				return qx(this, CP), t;
+				return qx(this, wP), t;
 			};
 			let a = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), a?.apply(this, e);
-			}, Qx(n, CP, "_filColorWizardState"), pf(e);
+			}, Qx(n, wP, "_filColorWizardState"), pf(e);
 		}
 	};
-})), DP, OP, kP, AP, jP, MP, NP = r((() => {
-	Z(), vp(), of(), mp(), DP = { class: "fil-switch-panel" }, OP = [
+})), OP, kP, AP, jP, MP, NP, PP = r((() => {
+	Z(), vp(), of(), mp(), OP = { class: "fil-switch-panel" }, kP = [
 		"aria-pressed",
 		"title",
 		"aria-label"
-	], kP = {
+	], AP = {
 		viewBox: "0 0 24 24",
 		"aria-hidden": "true"
-	}, AP = ["d"], jP = { class: "fil-switch-text" }, MP = /*@__PURE__*/ B({
+	}, jP = ["d"], MP = { class: "fil-switch-text" }, NP = /*@__PURE__*/ B({
 		__name: "Switch",
 		props: { state: {} },
 		setup(e) {
@@ -25264,7 +25270,7 @@ var jN, MN, NN, PN, FN = r((() => {
 				if (e === void 0) return;
 				let t = !!e, r = n.state.node ? Q(n.state.node, "enable") : null;
 				r && !!r.value !== t && (r.value = t);
-			}), (e, n) => (H(), U("div", DP, [G("button", {
+			}), (e, n) => (H(), U("div", OP, [G("button", {
 				type: "button",
 				class: m(["fil-switch-btn", {
 					"is-on": a.value,
@@ -25275,7 +25281,7 @@ var jN, MN, NN, PN, FN = r((() => {
 				"aria-label": i.value,
 				onClick: o
 			}, [
-				(H(), U("svg", kP, [
+				(H(), U("svg", AP, [
 					n[0] ||= G("circle", {
 						cx: "4",
 						cy: "13",
@@ -25286,22 +25292,22 @@ var jN, MN, NN, PN, FN = r((() => {
 						cy: "13",
 						r: "2"
 					}, null, -1),
-					G("path", { d: a.value ? "M6 13h12" : "M6 12l10-7" }, null, 8, AP)
+					G("path", { d: a.value ? "M6 13h12" : "M6 12l10-7" }, null, 8, jP)
 				])),
-				G("span", jP, I(a.value ? z(t)("ON", "ВКЛ") : z(t)("OFF", "ВЫКЛ")), 1),
+				G("span", MP, I(a.value ? z(t)("ON", "ВКЛ") : z(t)("OFF", "ВЫКЛ")), 1),
 				n[2] ||= G("span", {
 					class: "fil-signal-track",
 					"aria-hidden": "true"
 				}, null, -1)
-			], 10, OP)]));
+			], 10, kP)]));
 		}
 	});
-})), PP = r((() => {})), FP = /* @__PURE__ */ i({ default: () => IP }), IP, LP = r((() => {
-	NP(), NP(), PP(), bd(), IP = /*#__PURE__*/ yd(MP, [["__scopeId", "data-v-2acad7c2"]]);
+})), FP = r((() => {})), IP = /* @__PURE__ */ i({ default: () => LP }), LP, RP = r((() => {
+	PP(), PP(), FP(), bd(), LP = /*#__PURE__*/ yd(NP, [["__scopeId", "data-v-2acad7c2"]]);
 }));
 u(), Z(), ud(), Xd(), of(), mf();
-var RP = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (LP(), FP)));
-function zP(e) {
+var zP = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (RP(), IP)));
+function BP(e) {
 	if (!e.inputs?.[0] || !e.outputs?.[0]) return;
 	let t = e.inputs.find((e) => e.name === "input") ?? e.inputs[0], n = e.outputs[0], r = s(e, t), i = e.graph;
 	if (r != null && i) {
@@ -25314,7 +25320,7 @@ function zP(e) {
 	}
 	n.type = "*", n.label = "output", t.label = "input", delete n.color_on, delete n.color_off, e.graph?.setDirtyCanvas?.(!0, !0);
 }
-var BP = {
+var VP = {
 	id: "FiLSignalSwitch",
 	register(e, t) {
 		sd(e, {
@@ -25341,74 +25347,74 @@ var BP = {
 				value: n,
 				enumerable: !1,
 				configurable: !0
-			}), n._filSwitchState = o, Jd(n, "fil_switch_view", RP, {
+			}), n._filSwitchState = o, Jd(n, "fil_switch_view", zP, {
 				state: o,
 				height: 46
-			}), zP(n), t;
+			}), BP(n), t;
 		};
 		let i = n.onConfigure;
 		n.onConfigure = function(...e) {
 			let t = i?.apply(this, e), n = this, r = n._filSwitchState;
-			return r && (r.nodeState.enable = ef(Q(n, "enable"), "boolean", !0)), zP(n), t;
+			return r && (r.nodeState.enable = ef(Q(n, "enable"), "boolean", !0)), BP(n), t;
 		};
 		let a = n.onConnectionsChange;
 		n.onConnectionsChange = function(...e) {
 			let t = a?.apply(this, e);
-			return zP(this), t;
+			return BP(this), t;
 		};
 		let o = n.onRemoved;
 		n.onRemoved = function(...e) {
 			return Yd(this), o?.apply(this, e);
 		}, pf(e);
 	}
-}, VP, HP, UP, WP, GP, KP, qP, JP, YP, XP, ZP, QP, $P, eF, tF, nF, rF, iF, aF, oF, sF, cF, lF, uF, dF, fF, pF, mF, hF = r((() => {
-	Z(), u(), Lw(), mp(), lS(), tk(), NF(), VP = ["data-socket-rows"], HP = { key: 0 }, UP = { key: 1 }, WP = { key: 2 }, GP = { key: 3 }, KP = { key: 4 }, qP = { key: 5 }, JP = { class: "fil-ds-group" }, YP = {
+}, HP, UP, WP, GP, KP, qP, JP, YP, XP, ZP, QP, $P, eF, tF, nF, rF, iF, aF, oF, sF, cF, lF, uF, dF, fF, pF, mF, hF, gF = r((() => {
+	Z(), u(), Lw(), mp(), lS(), tk(), PF(), HP = ["data-socket-rows"], UP = { key: 0 }, WP = { key: 1 }, GP = { key: 2 }, KP = { key: 3 }, qP = { key: 4 }, JP = { key: 5 }, YP = { class: "fil-ds-group" }, XP = {
 		key: 0,
-		class: "fil-ds-hint"
-	}, XP = {
-		key: 1,
 		class: "fil-ds-hint"
 	}, ZP = {
-		key: 2,
+		key: 1,
 		class: "fil-ds-hint"
 	}, QP = {
+		key: 2,
+		class: "fil-ds-hint"
+	}, $P = {
 		key: 0,
 		class: "fil-ds-hint"
-	}, $P = { class: "fil-ds-settings" }, eF = {
+	}, eF = { class: "fil-ds-settings" }, tF = {
 		key: 0,
 		class: "fil-ds-group"
-	}, tF = { class: "fil-ds-group" }, nF = {
+	}, nF = { class: "fil-ds-group" }, rF = {
 		key: 1,
 		class: "fil-ds-card fil-ds-result is-ready",
 		"aria-live": "polite"
-	}, rF = ["title"], iF = { key: 0 }, aF = {
+	}, iF = ["title"], aF = { key: 0 }, oF = {
 		key: 0,
 		class: "fil-ds-warning"
-	}, oF = {
+	}, sF = {
 		key: 1,
 		class: "fil-ds-warning"
-	}, sF = {
+	}, cF = {
 		key: 2,
 		class: "fil-ds-warning"
-	}, cF = {
+	}, lF = {
 		key: 3,
 		class: "fil-ds-warning"
-	}, lF = {
+	}, uF = {
 		key: 2,
 		class: "fil-ds-card fil-ds-error",
 		role: "status"
-	}, uF = {
+	}, dF = {
 		key: 3,
 		class: "fil-ds-hint"
-	}, dF = ["title"], fF = {
+	}, fF = ["title"], pF = {
 		key: 4,
 		class: "fil-ds-card fil-ds-error",
 		role: "status"
-	}, pF = { class: "fil-ds-actions" }, mF = /*@__PURE__*/ B({
+	}, mF = { class: "fil-ds-actions" }, hF = /*@__PURE__*/ B({
 		__name: "DatasetForge",
 		props: { state: {} },
 		setup(e) {
-			let { t } = cp(), { setFieldEl: n, isLinked: r } = cS(e.state, DF), i = (e, n) => r(e) ? t("fld_linked_tt", "Driven by the connected input. Disconnect it to edit here.") : n;
+			let { t } = cp(), { setFieldEl: n, isLinked: r } = cS(e.state, OF), i = (e, n) => r(e) ? t("fld_linked_tt", "Driven by the connected input. Disconnect it to edit here.") : n;
 			function a(t, n) {
 				return X({
 					get: () => e.state.nodeState[t] ?? e.state.initialValues[t] ?? n,
@@ -25454,7 +25460,7 @@ var BP = {
 				"class_token",
 				"repeats"
 			].some(r)), oe = X(() => {
-				let e = /* @__PURE__ */ new Set(["dataset_name", ...DF.filter(r)]);
+				let e = /* @__PURE__ */ new Set(["dataset_name", ...OF.filter(r)]);
 				if (N.value === "manual" && e.add("captions"), N.value === "auto" && !j.value) for (let t of [
 					"caption_instruction",
 					"dont_caption",
@@ -25466,7 +25472,7 @@ var BP = {
 				if (f.value === "flat") return `datasets/${e}/`;
 				let t = [l.value, u.value].map((e) => e.replace(/[^A-Za-z0-9._ -]+/g, "").trim().replace(/\s{2,}/g, " ")).filter(Boolean).join(" ") || "concept";
 				return `datasets/${e}/img/${p.value}_${t}/`;
-			}), ce = e.state.runtime, le = X(() => !!(ce && ce.backendReady !== !1)), ue = X(() => ce?.resultKey === xF(e.state) ? ce?.result : void 0), F = X(() => ue.value?.status === "checked" || ue.value?.status === "saved" ? ue.value : void 0), de = X(() => N.value === "auto" && !ne.value), fe = X(() => N.value === "manual" && !M.value && !r("captions")), pe = X(() => F.value?.status === "checked" && !de.value && !fe.value), me = X(() => {
+			}), ce = e.state.runtime, le = X(() => !!(ce && ce.backendReady !== !1)), ue = X(() => ce?.resultKey === SF(e.state) ? ce?.result : void 0), F = X(() => ue.value?.status === "checked" || ue.value?.status === "saved" ? ue.value : void 0), de = X(() => N.value === "auto" && !ne.value), fe = X(() => N.value === "manual" && !M.value && !r("captions")), pe = X(() => F.value?.status === "checked" && !de.value && !fe.value), me = X(() => {
 				let e = F.value;
 				return e ? e.status === "saved" ? t("dsf_saved_count", "Saved images: {frames} · Total in dataset: {total}").replace("{frames}", String(e.frames)).replace("{total}", String(e.total)) : e.source === "auto" ? t("dsf_auto_pending", "Automatic captions will be generated on Save.") : e.manual_deferred ? t("dsf_manual_pending", "Captions from the connected input will be read on Save.") : t("dsf_check_done", "Image sizes and destination checked. No files written.") : "";
 			}), he = X(() => ce?.action === "save" ? t("dsf_saving", "Saving…") : pe.value && F.value ? t("dsf_save_count", "Save images ({count})").replace("{count}", String(F.value.frames)) : t("dsf_save", "Save"));
@@ -25480,8 +25486,8 @@ var BP = {
 				G("div", {
 					class: m(["fil-ds-card", { "is-ready": P.value }]),
 					"aria-live": "polite"
-				}, [F.value ? (H(), U("strong", HP, I(z(t)("dsf_image_count", "Images: {count}").replace("{count}", String(F.value.frames))), 1)) : P.value ? (H(), U("strong", UP, I(z(t)("dsf_images_connected", "Images connected")), 1)) : (H(), U("strong", WP, I(z(t)("dsf_connect_images", "Connect images")), 1)), F.value ? (H(), U("p", GP, [ie() ? (H(), U(J, { key: 0 }, [K(I(ie()) + " · ", 1)], 64)) : q("", !0), K(" " + I(z(t)("dsf_sizes", "Sizes after crop")) + " · " + I(F.value.sizes.join(", ")), 1)])) : P.value ? (H(), U("p", KP, I(z(t)("dsf_check_hint", "Check shows the sizes and destination without generating captions.")), 1)) : (H(), U("p", qP, I(z(t)("dsf_input_hint", "Connect an IMAGE batch or Load Image (from Folder) to image.")), 1))], 2),
-				G("div", JP, [
+				}, [F.value ? (H(), U("strong", UP, I(z(t)("dsf_image_count", "Images: {count}").replace("{count}", String(F.value.frames))), 1)) : P.value ? (H(), U("strong", WP, I(z(t)("dsf_images_connected", "Images connected")), 1)) : (H(), U("strong", GP, I(z(t)("dsf_connect_images", "Connect images")), 1)), F.value ? (H(), U("p", KP, [ie() ? (H(), U(J, { key: 0 }, [K(I(ie()) + " · ", 1)], 64)) : q("", !0), K(" " + I(z(t)("dsf_sizes", "Sizes after crop")) + " · " + I(F.value.sizes.join(", ")), 1)])) : P.value ? (H(), U("p", qP, I(z(t)("dsf_check_hint", "Check shows the sizes and destination without generating captions.")), 1)) : (H(), U("p", JP, I(z(t)("dsf_input_hint", "Connect an IMAGE batch or Load Image (from Folder) to image.")), 1))], 2),
+				G("div", YP, [
 					Y(z(Ep), {
 						class: "fil-ds-caption-source",
 						modelValue: N.value,
@@ -25502,7 +25508,7 @@ var BP = {
 						"label",
 						"option-labels"
 					]),
-					de.value ? (H(), U("p", YP, I(z(t)("dsf_provider_needed", "Connect Provider Loader to config for automatic captions.")), 1)) : N.value === "auto" ? (H(), U("p", XP, I(z(t)("dsf_provider_linked", "Provider Loader connected")) + " · " + I(z(v).toUpperCase()), 1)) : N.value === "trigger" ? (H(), U("p", ZP, I(z(t)("dsf_trigger_hint", "Captions use the trigger and class. Leave both blank to export images only.")), 1)) : q("", !0),
+					de.value ? (H(), U("p", XP, I(z(t)("dsf_provider_needed", "Connect Provider Loader to config for automatic captions.")), 1)) : N.value === "auto" ? (H(), U("p", ZP, I(z(t)("dsf_provider_linked", "Provider Loader connected")) + " · " + I(z(v).toUpperCase()), 1)) : N.value === "trigger" ? (H(), U("p", QP, I(z(t)("dsf_trigger_hint", "Captions use the trigger and class. Leave both blank to export images only.")), 1)) : q("", !0),
 					N.value === "manual" ? (H(), U(J, { key: 3 }, [Y(z(Av), {
 						ref: (e) => z(n)("captions", e),
 						disabled: z(r)("captions"),
@@ -25518,9 +25524,9 @@ var BP = {
 						"title",
 						"label",
 						"placeholder"
-					]), z(r)("captions") ? (H(), U("p", QP, I(z(t)("dsf_manual_linked", "Using captions from the connected input.")), 1)) : q("", !0)], 64)) : q("", !0)
+					]), z(r)("captions") ? (H(), U("p", $P, I(z(t)("dsf_manual_linked", "Using captions from the connected input.")), 1)) : q("", !0)], 64)) : q("", !0)
 				]),
-				G("div", $P, [Y(z(Rv), {
+				G("div", eF, [Y(z(Rv), {
 					ref: (e) => z(n)("dataset_name", e),
 					disabled: z(r)("dataset_name"),
 					modelValue: z(s),
@@ -25546,7 +25552,7 @@ var BP = {
 					"label",
 					"title"
 				])]),
-				N.value === "auto" ? (H(), U("div", eF, [Y(z(zf), {
+				N.value === "auto" ? (H(), U("div", tF, [Y(z(zf), {
 					modelValue: z(j),
 					"onUpdate:modelValue": a[4] ||= (e) => /* @__PURE__ */ L(j) ? j.value = e : null,
 					title: z(t)("dsf_caption_settings", "Caption settings")
@@ -25647,7 +25653,7 @@ var BP = {
 						"title"
 					])
 				], 64))])) : q("", !0),
-				G("div", tF, [Y(z(zf), {
+				G("div", nF, [Y(z(zf), {
 					modelValue: z(A),
 					"onUpdate:modelValue": a[11] ||= (e) => /* @__PURE__ */ L(A) ? A.value = e : null,
 					title: z(t)("dsf_format_settings", "Format, crop and advanced"),
@@ -25818,7 +25824,7 @@ var BP = {
 						"title"
 					])
 				], 64))]),
-				F.value && !z(ce)?.issue ? (H(), U("div", nF, [
+				F.value && !z(ce)?.issue ? (H(), U("div", rF, [
 					G("strong", null, I(F.value.status === "saved" ? z(t)("dsf_saved", "Dataset saved") : pe.value ? z(t)("dsf_ready", "Ready to save") : z(t)("dsf_checked", "Check complete")), 1),
 					G("p", null, I(me.value), 1),
 					G("code", {
@@ -25826,19 +25832,19 @@ var BP = {
 						title: F.value.path
 					}, [(H(!0), U(J, null, V(F.value.path.split("/"), (e, t) => (H(), U(J, { key: t }, [
 						K(I(t ? "/" : ""), 1),
-						t ? (H(), U("wbr", iF)) : q("", !0),
+						t ? (H(), U("wbr", aF)) : q("", !0),
 						K(I(e), 1)
-					], 64))), 128))], 8, rF),
-					F.value.status === "checked" && F.value.removed ? (H(), U("p", aF, I(z(t)("dsf_replacing", "Existing image and caption files to replace: {count}").replace("{count}", String(F.value.removed))), 1)) : q("", !0),
-					F.value.upscaled ? (H(), U("p", oF, I(z(t)("dsf_upscaled", "Images enlarged to fit their bucket: {count}").replace("{count}", String(F.value.upscaled))), 1)) : q("", !0),
-					F.value.source === "manual" && F.value.manual_count > 1 && F.value.manual_count !== F.value.frames ? (H(), U("p", sF, I(z(t)("dsf_caption_count", "Captions: {captions} for {frames} images. Captions are matched by order.").replace("{captions}", String(F.value.manual_count)).replace("{frames}", String(F.value.frames))), 1)) : q("", !0),
-					F.value.missing_captions ? (H(), U("p", cF, I(z(t)("dsf_missing_captions", "Images without a description: {count}").replace("{count}", String(F.value.missing_captions))), 1)) : q("", !0)
-				])) : ue.value?.status === "error" || z(ce)?.issue ? (H(), U("div", lF, I(ue.value?.status === "error" ? ue.value.message : z(ce)?.issue === "queue" ? z(t)("dsf_queue_error", "Could not queue Dataset Forge. Check the ComfyUI queue and try again.") : z(ce)?.issue === "cancelled" ? z(t)("dsf_cancelled", "Run cancelled.") : z(ce)?.issue === "inputs" ? z(t)("dsf_inputs_changed", "Inputs changed. Check again before saving.") : z(ce)?.issue === "linked_mode" ? z(t)("dsf_linked_mode", "Disconnect the dry_run link to use these buttons.") : z(t)("dsf_execution_error", "Dataset Forge stopped. See the ComfyUI execution error for details.")), 1)) : P.value && !ae.value ? (H(), U("p", uF, [G("code", {
+					], 64))), 128))], 8, iF),
+					F.value.status === "checked" && F.value.removed ? (H(), U("p", oF, I(z(t)("dsf_replacing", "Existing image and caption files to replace: {count}").replace("{count}", String(F.value.removed))), 1)) : q("", !0),
+					F.value.upscaled ? (H(), U("p", sF, I(z(t)("dsf_upscaled", "Images enlarged to fit their bucket: {count}").replace("{count}", String(F.value.upscaled))), 1)) : q("", !0),
+					F.value.source === "manual" && F.value.manual_count > 1 && F.value.manual_count !== F.value.frames ? (H(), U("p", cF, I(z(t)("dsf_caption_count", "Captions: {captions} for {frames} images. Captions are matched by order.").replace("{captions}", String(F.value.manual_count)).replace("{frames}", String(F.value.frames))), 1)) : q("", !0),
+					F.value.missing_captions ? (H(), U("p", lF, I(z(t)("dsf_missing_captions", "Images without a description: {count}").replace("{count}", String(F.value.missing_captions))), 1)) : q("", !0)
+				])) : ue.value?.status === "error" || z(ce)?.issue ? (H(), U("div", uF, I(ue.value?.status === "error" ? ue.value.message : z(ce)?.issue === "queue" ? z(t)("dsf_queue_error", "Could not queue Dataset Forge. Check the ComfyUI queue and try again.") : z(ce)?.issue === "cancelled" ? z(t)("dsf_cancelled", "Run cancelled.") : z(ce)?.issue === "inputs" ? z(t)("dsf_inputs_changed", "Inputs changed. Check again before saving.") : z(ce)?.issue === "linked_mode" ? z(t)("dsf_linked_mode", "Disconnect the dry_run link to use these buttons.") : z(t)("dsf_execution_error", "Dataset Forge stopped. See the ComfyUI execution error for details.")), 1)) : P.value && !ae.value ? (H(), U("p", dF, [G("code", {
 					class: "fil-ds-path",
 					title: se.value
-				}, I(se.value), 9, dF)])) : q("", !0),
-				z(ce)?.backendReady === !1 ? (H(), U("p", fF, I(z(t)("dsf_restart", "Restart ComfyUI and refresh this tab to activate the updated Dataset Forge.")), 1)) : q("", !0),
-				G("div", pF, [Y(z(Fp), {
+				}, I(se.value), 9, fF)])) : q("", !0),
+				z(ce)?.backendReady === !1 ? (H(), U("p", pF, I(z(t)("dsf_restart", "Restart ComfyUI and refresh this tab to activate the updated Dataset Forge.")), 1)) : q("", !0),
+				G("div", mF, [Y(z(Fp), {
 					label: z(ce)?.action === "check" ? z(t)("dsf_checking", "Checking…") : z(t)("dsf_check", "Check"),
 					disabled: !le.value || !P.value || !!z(ce)?.action,
 					title: z(t)("ds_dry_run", ""),
@@ -25853,15 +25859,15 @@ var BP = {
 					disabled: !le.value || !pe.value || !!z(ce)?.action,
 					onClick: a[24] ||= (e) => ge("save")
 				}, null, 8, ["label", "disabled"])])
-			], 8, VP));
+			], 8, HP));
 		}
 	});
-})), gF = r((() => {})), _F = r((() => {})), vF = /* @__PURE__ */ i({ default: () => yF }), yF, bF = r((() => {
-	hF(), hF(), gF(), _F(), bd(), yF = /*#__PURE__*/ yd(mF, [["__scopeId", "data-v-971fbfd7"]]);
+})), _F = r((() => {})), vF = r((() => {})), yF = /* @__PURE__ */ i({ default: () => bF }), bF, xF = r((() => {
+	gF(), gF(), _F(), vF(), bd(), bF = /*#__PURE__*/ yd(hF, [["__scopeId", "data-v-971fbfd7"]]);
 }));
 //#endregion
 //#region src/nodes2/nodes/dataset.ts
-function xF(e) {
+function SF(e) {
 	let t = { ...e.nodeState };
 	delete t.dry_run;
 	let n = /* @__PURE__ */ vt(e.node), r = n?.inputs?.map((e, t) => {
@@ -25881,29 +25887,29 @@ function xF(e) {
 		r
 	]);
 }
-function SF(e, t) {
+function CF(e, t) {
 	if (e === t) return [];
 	for (let n of e?._nodes ?? []) {
 		let e = n.subgraph;
 		if (!e || n.id == null) continue;
-		let r = SF(e, t);
+		let r = CF(e, t);
 		if (r) return [String(n.id), ...r];
 	}
 }
-function CF(e) {
-	for (let t of e.widgets || []) t.name !== OF && Zd(t);
-}
 function wF(e) {
+	for (let t of e.widgets || []) t.name !== kF && Zd(t);
+}
+function TF(e) {
 	let t = Q(e, "control_after_generate");
 	t && (t.value = "fixed");
 }
-function TF(e, t) {
-	for (let [n, r] of Object.entries(kF)) e[n] = ef(Q(t, n), "string", r, n === "caption_source");
-	for (let [n, r] of Object.entries(AF)) e[n] = ef(Q(t, n), "number", r);
-	for (let [n, r] of Object.entries(jF)) e[n] = ef(Q(t, n), "boolean", r);
+function EF(e, t) {
+	for (let [n, r] of Object.entries(AF)) e[n] = ef(Q(t, n), "string", r, n === "caption_source");
+	for (let [n, r] of Object.entries(jF)) e[n] = ef(Q(t, n), "number", r);
+	for (let [n, r] of Object.entries(MF)) e[n] = ef(Q(t, n), "boolean", r);
 }
-var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
-	u(), Z(), ud(), Xd(), of(), sS(), mf(), EF = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (bF(), vF))), DF = [
+var DF, OF, kF, AF, jF, MF, NF, PF = r((() => {
+	u(), Z(), ud(), Xd(), of(), sS(), mf(), DF = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (xF(), yF))), OF = [
 		"dataset_name",
 		"trigger_word",
 		"class_token",
@@ -25912,7 +25918,7 @@ var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
 		"dont_caption",
 		"seed",
 		"repeats"
-	], OF = "fil_dataset_forge_view", kF = {
+	], kF = "fil_dataset_forge_view", AF = {
 		dataset_name: "my_lora",
 		trigger_word: "",
 		class_token: "",
@@ -25928,13 +25934,13 @@ var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
 		caption_extension: ".txt",
 		image_format: "png",
 		caption_source: "legacy"
-	}, AF = {
+	}, jF = {
 		repeats: 10,
 		caption_max_words: 60,
 		bucket_step: 64,
 		jpg_quality: 95,
 		seed: -1
-	}, jF = { dry_run: !1 }, MF = {
+	}, MF = { dry_run: !1 }, NF = {
 		id: "FiLDatasetForge",
 		register(e, t) {
 			sd(e, {
@@ -25951,7 +25957,7 @@ var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
 			let n = e.prototype, r = /* @__PURE__ */ new WeakMap(), i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = {};
-				TF(n, this), wF(this), CF(this);
+				EF(n, this), TF(this), wF(this);
 				let a = {
 					nodeState: $d(this, n),
 					initialValues: { ...n },
@@ -25969,7 +25975,7 @@ var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
 					backendReady: !!Q(this, "caption_source"),
 					queue: async (e) => {
 						if (s.action || !s.backendReady) return;
-						let t = window.app, n = this.graph && SF(t?.rootGraph ?? t?.graph, this.graph);
+						let t = window.app, n = this.graph && CF(t?.rootGraph ?? t?.graph, this.graph);
 						if (!t?.queuePrompt || t.processingQueue || !n || this.id == null) {
 							s.issue = "queue";
 							return;
@@ -25978,7 +25984,7 @@ var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
 							s.issue = "linked_mode";
 							return;
 						}
-						let r = xF(a);
+						let r = SF(a);
 						if (e === "save" && (s.result?.status !== "checked" || s.resultKey !== r)) {
 							s.result = void 0, s.issue = "inputs";
 							return;
@@ -26005,40 +26011,40 @@ var EF, DF, OF, kF, AF, jF, MF, NF = r((() => {
 					s.action && (t?.node_id === o.target || t?.current_outputs?.includes(o.target)) && (s.action = void 0, s.issue = "execution", o.submittedKey = void 0);
 				}, l), c?.addEventListener("execution_interrupted", () => {
 					s.action && (s.action = void 0, s.issue = "cancelled", o.submittedKey = void 0);
-				}, l), Jd(this, OF, EF, {
+				}, l), Jd(this, kF, DF, {
 					state: a,
 					height: 240
-				}), qx(this, DF), t;
+				}), qx(this, OF), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = r.get(this)?.state;
-				return n ? (TF(n.nodeState, this), wF(this), CF(this), qx(this, DF), t) : t;
+				return n ? (EF(n.nodeState, this), TF(this), wF(this), qx(this, OF), t) : t;
 			};
 			let o = n.onExecuted;
 			n.onExecuted = function(e, ...t) {
 				let n = o?.apply(this, [e, ...t]), i = r.get(this), a = e?.fil_dataset?.[0];
 				if (i?.state.runtime && a) {
 					let e = i.state.runtime;
-					e.result = a, e.resultKey = i.submittedKey ?? xF(i.state), e.action = void 0, e.issue = void 0, i.submittedKey = void 0;
+					e.result = a, e.resultKey = i.submittedKey ?? SF(i.state), e.action = void 0, e.issue = void 0, i.submittedKey = void 0;
 				}
 				return n;
 			};
 			let s = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return r.get(this)?.events.abort(), r.delete(this), Yd(this), s?.apply(this, e);
-			}, Qx(n, DF, "_filDatasetForgeState"), pf(e);
+			}, Qx(n, OF, "_filDatasetForgeState"), pf(e);
 		}
 	};
 }));
 //#endregion
 //#region src/stores/wirelessMemory.ts
-function PF(e) {
+function FF(e) {
 	return e.trim().replace(/\s+/g, " ").toLowerCase();
 }
-function FF() {
+function IF() {
 	try {
-		let e = localStorage.getItem(UF);
+		let e = localStorage.getItem(WF);
 		if (!e) return {};
 		let t = JSON.parse(e);
 		if (!t || typeof t != "object" || Array.isArray(t)) return {};
@@ -26049,79 +26055,79 @@ function FF() {
 		return {};
 	}
 }
-function IF() {
+function LF() {
 	try {
-		localStorage.setItem(UF, JSON.stringify(WF.value));
+		localStorage.setItem(WF, JSON.stringify(GF.value));
 	} catch {}
 }
-function LF(e) {
-	return WF.value[PF(e)];
-}
 function RF(e) {
+	return GF.value[FF(e)];
+}
+function zF(e) {
 	if (e.length === 0) return;
-	let t = { ...WF.value };
+	let t = { ...GF.value };
 	for (let { channelName: n, inputName: r } of e) {
-		let e = PF(n);
+		let e = FF(n);
 		!e || !r.trim() || (delete t[e], t[e] = r);
 	}
 	let n = Object.keys(t);
 	if (n.length > 64) for (let e of n.slice(0, n.length - 64)) delete t[e];
-	WF.value = t, IF();
+	GF.value = t, LF();
 }
-function zF() {
+function BF() {
 	try {
-		let e = localStorage.getItem(GF);
+		let e = localStorage.getItem(KF);
 		return typeof e == "string" && e ? e : null;
 	} catch {
 		return null;
 	}
 }
-function BF() {
+function VF() {
 	try {
-		KF.value == null ? localStorage.removeItem(GF) : localStorage.setItem(GF, KF.value);
+		qF.value == null ? localStorage.removeItem(KF) : localStorage.setItem(KF, qF.value);
 	} catch {}
 }
-function VF(e) {
-	KF.value = e, BF();
+function HF(e) {
+	qF.value = e, VF();
 }
-function HF() {
-	return KF.value;
+function UF() {
+	return qF.value;
 }
-var UF, WF, GF, KF, qF = r((() => {
-	Z(), UF = "fil_wireless_pairs", WF = /* @__PURE__ */ R(FF()), GF = "fil_wireless_naming", KF = /* @__PURE__ */ R(zF());
-})), JF, YF, XF, ZF, QF, $F, eI, tI, nI, rI, iI, aI, oI, sI, cI, lI, uI, dI, fI, pI, mI, hI, gI, _I, vI, yI, bI, xI, SI, CI, wI, TI, EI = r((() => {
-	Z(), u(), vp(), mp(), Ip(), Sf(), jf(), Jf(), qF(), su(), rC(), JF = { class: "fil-channel-panel" }, YF = {
+var WF, GF, KF, qF, JF = r((() => {
+	Z(), WF = "fil_wireless_pairs", GF = /* @__PURE__ */ R(IF()), KF = "fil_wireless_naming", qF = /* @__PURE__ */ R(BF());
+})), YF, XF, ZF, QF, $F, eI, tI, nI, rI, iI, aI, oI, sI, cI, lI, uI, dI, fI, pI, mI, hI, gI, _I, vI, yI, bI, xI, SI, CI, wI, TI, EI, DI = r((() => {
+	Z(), u(), vp(), mp(), Ip(), Sf(), jf(), Jf(), JF(), su(), rC(), YF = { class: "fil-channel-panel" }, XF = {
 		key: 0,
 		class: "fil-channel-empty-box"
-	}, XF = { class: "fil-channel-empty-text" }, ZF = ["title"], QF = ["title"], $F = [
+	}, ZF = { class: "fil-channel-empty-text" }, QF = ["title"], $F = ["title"], eI = [
 		"title",
 		"aria-label",
 		"onClick"
-	], eI = [
+	], tI = [
 		"disabled",
 		"title",
 		"aria-label",
 		"onClick"
-	], tI = ["title"], nI = {
+	], nI = ["title"], rI = {
 		key: 0,
 		class: "fil-channel-origin"
-	}, rI = {
+	}, iI = {
 		key: 1,
 		class: "fil-channel-filter-bar"
-	}, iI = { class: "fil-channel-search-box" }, aI = ["placeholder"], oI = { class: "fil-channel-filter-chips" }, sI = {
+	}, aI = { class: "fil-channel-search-box" }, oI = ["placeholder"], sI = { class: "fil-channel-filter-chips" }, cI = {
 		key: 2,
 		class: "fil-channel-empty"
-	}, cI = {
+	}, lI = {
 		key: 3,
 		class: "fil-channel-empty"
-	}, lI = {
+	}, uI = {
 		key: 4,
 		class: "fil-channel-targets"
-	}, uI = { class: "fil-channel-target-text" }, dI = { class: "fil-channel-target-heading" }, fI = { class: "fil-channel-target-node" }, pI = { class: "fil-channel-target-input" }, mI = { class: "fil-channel-target-reason" }, hI = { class: "fil-channel-empty" }, gI = { class: "fil-channel-cluster" }, _I = ["title"], vI = { class: "fil-channel-cluster-options" }, yI = [
+	}, dI = { class: "fil-channel-target-text" }, fI = { class: "fil-channel-target-heading" }, pI = { class: "fil-channel-target-node" }, mI = { class: "fil-channel-target-input" }, hI = { class: "fil-channel-target-reason" }, gI = { class: "fil-channel-empty" }, _I = { class: "fil-channel-cluster" }, vI = ["title"], yI = { class: "fil-channel-cluster-options" }, bI = [
 		"disabled",
 		"title",
 		"onClick"
-	], bI = { class: "fil-channel-chip-name" }, xI = { class: "fil-channel-cluster-footer" }, SI = { class: "fil-channel-empty" }, CI = { class: "fil-channel-naming-actions" }, wI = 500, TI = /*@__PURE__*/ B({
+	], xI = { class: "fil-channel-chip-name" }, SI = { class: "fil-channel-cluster-footer" }, CI = { class: "fil-channel-empty" }, wI = { class: "fil-channel-naming-actions" }, TI = 500, EI = /*@__PURE__*/ B({
 		__name: "ChannelPanel",
 		props: { state: {} },
 		setup(e) {
@@ -26153,7 +26159,7 @@ var UF, WF, GF, KF, qF = r((() => {
 			}
 			let s;
 			wa(() => {
-				a(), t.state.ui.refresh = a, s = window.setInterval(a, wI);
+				a(), t.state.ui.refresh = a, s = window.setInterval(a, TI);
 			}), Oa(() => {
 				s !== void 0 && window.clearInterval(s), t.state.ui.refresh === a && delete t.state.ui.refresh;
 			});
@@ -26289,7 +26295,7 @@ var UF, WF, GF, KF, qF = r((() => {
 				});
 				let a = /* @__PURE__ */ new Set();
 				for (let e of oe.value) {
-					let t = LF(e.name);
+					let t = RF(e.name);
 					if (!t) continue;
 					let r = i.find((e) => e.inputName === t && !e.chosen);
 					!r || a.has(e.name) || _y(n, r.inputName, e.name) || String(e.origin_id) !== String(n.id) && (r.chosen = k(e), a.add(e.name));
@@ -26326,7 +26332,7 @@ var UF, WF, GF, KF, qF = r((() => {
 						channel: t
 					}] : [];
 				});
-				t.length !== 0 && (Yb(e, t), RF(t), ne.value = !1, a(), h());
+				t.length !== 0 && (Yb(e, t), zF(t), ne.value = !1, a(), h());
 			}
 			let me = /* @__PURE__ */ R(!1), he = /* @__PURE__ */ R(null), ge = /* @__PURE__ */ R(null), _e = X(() => n("channel_ask_hint", "Name it once — the answer is saved in the workflow and decides which sampler input the channel feeds."));
 			function ve(e) {
@@ -26345,21 +26351,21 @@ var UF, WF, GF, KF, qF = r((() => {
 					let a = u.value.find((e) => e.slotIndex === i);
 					if (!a || a.type !== "CONDITIONING") continue;
 					let o = e.inputs?.[i];
-					o && Ny(e, o) && ve(a) && (he.value = i, ge.value = HF(), me.value = !0);
+					o && Ny(e, o) && ve(a) && (he.value = i, ge.value = UF(), me.value = !0);
 				}
 				e._filPendingNamingChecks = n;
 			}
 			function be(e) {
 				let t = r(), n = he.value;
-				if (me.value = !1, he.value = null, e && VF(e), t && n != null && e) {
+				if (me.value = !1, he.value = null, e && HF(e), t && n != null && e) {
 					let r = t.inputs?.[n];
 					r && Fy(t, r, e) && Rb(), t._filPendingAmbiguityChecks &&= t._filPendingAmbiguityChecks.filter((e) => e !== n);
 				}
 				a(), h();
 			}
 			let xe = /* @__PURE__ */ bt([]), Se = hp(), Ce = X(() => n("channel_panel_empty", "Plug something in — every wired input becomes its own channel.")), we = X(() => n("channel_panel_gear", "Choose where this channel goes")), Te = X(() => n("channel_targets_none", "Nothing in the graph has a free input of this type.")), Ee = X(() => n("channel_cluster_hint", "Several inputs of one type on this node. Pick a channel for each — nothing is connected until you confirm.")), De = X(() => n("channel_cluster_connect", "Connect"));
-			return (e, t) => (H(), U("div", JF, [
-				i.value?.disabled || !u.value.length ? (H(), U("div", YF, [t[13] ||= G("span", { class: "fil-channel-empty-icon" }, "📡", -1), G("span", XF, I(i.value?.disabled ? z(n)("channel_disabled", "Wireless channels are disabled") : Ce.value), 1)])) : q("", !0),
+			return (e, t) => (H(), U("div", YF, [
+				i.value?.disabled || !u.value.length ? (H(), U("div", XF, [t[13] ||= G("span", { class: "fil-channel-empty-icon" }, "📡", -1), G("span", ZF, I(i.value?.disabled ? z(n)("channel_disabled", "Wireless channels are disabled") : Ce.value), 1)])) : q("", !0),
 				(H(!0), U(J, null, V(u.value, (e) => (H(), U("div", {
 					key: `${e.slotIndex}:${e.name}`,
 					class: "fil-channel-row",
@@ -26380,12 +26386,12 @@ var UF, WF, GF, KF, qF = r((() => {
 						key: 1,
 						class: "fil-channel-name",
 						title: p(e)
-					}, I(e.name), 9, ZF)),
+					}, I(e.name), 9, QF)),
 					i.value?.disabled ? q("", !0) : (H(), U("span", {
 						key: 2,
 						class: "fil-channel-count",
 						title: z(Se)("Receivers", "Получатели")
-					}, [t[14] ||= Ei("<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" data-v-3be71680><path d=\"M5 6v9q0 3 3 3h8M5 10h11\" data-v-3be71680></path><circle cx=\"5\" cy=\"4\" r=\"2\" data-v-3be71680></circle><circle cx=\"18\" cy=\"10\" r=\"2\" data-v-3be71680></circle><circle cx=\"18\" cy=\"18\" r=\"2\" data-v-3be71680></circle></svg>", 1), K(" " + I(d(e.name)), 1)], 8, QF)),
+					}, [t[14] ||= Ei("<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" data-v-3be71680><path d=\"M5 6v9q0 3 3 3h8M5 10h11\" data-v-3be71680></path><circle cx=\"5\" cy=\"4\" r=\"2\" data-v-3be71680></circle><circle cx=\"18\" cy=\"10\" r=\"2\" data-v-3be71680></circle><circle cx=\"18\" cy=\"18\" r=\"2\" data-v-3be71680></circle></svg>", 1), K(" " + I(d(e.name)), 1)], 8, $F)),
 					_.value === e.slotIndex ? q("", !0) : (H(), U("button", {
 						key: 3,
 						type: "button",
@@ -26396,7 +26402,7 @@ var UF, WF, GF, KF, qF = r((() => {
 					}, [Y($, {
 						name: "pencil",
 						size: 14
-					})], 8, $F)),
+					})], 8, eI)),
 					G("button", {
 						type: "button",
 						class: "fil-channel-gear",
@@ -26407,7 +26413,7 @@ var UF, WF, GF, KF, qF = r((() => {
 					}, [Y($, {
 						name: "gear",
 						size: 14
-					})], 8, eI)
+					})], 8, tI)
 				], 4))), 128)),
 				(H(!0), U(J, null, V(xe.value, (e, n) => (H(), U("div", {
 					key: e,
@@ -26417,7 +26423,7 @@ var UF, WF, GF, KF, qF = r((() => {
 				}, [t[15] ||= G("svg", {
 					viewBox: "0 0 16 16",
 					"aria-hidden": "true"
-				}, [G("path", { d: "M8 2v12M2 8h12" })], -1), K(" " + I(xe.value.length > 1 ? z(Se)("Channel", "Канал") + " " + (n + 1) : z(Se)("Connect channel", "Подключить канал")), 1)], 12, tI))), 128)),
+				}, [G("path", { d: "M8 2v12M2 8h12" })], -1), K(" " + I(xe.value.length > 1 ? z(Se)("Channel", "Канал") + " " + (n + 1) : z(Se)("Connect channel", "Подключить канал")), 1)], 12, nI))), 128)),
 				Y(Af, {
 					open: C.value,
 					"onUpdate:open": t[6] ||= (e) => C.value = e,
@@ -26425,8 +26431,8 @@ var UF, WF, GF, KF, qF = r((() => {
 					width: "460px"
 				}, {
 					default: zn(() => [
-						w.value ? (H(), U("p", nI, I(p(w.value)), 1)) : q("", !0),
-						T.value.length > 0 ? (H(), U("div", rI, [G("div", iI, [
+						w.value ? (H(), U("p", rI, I(p(w.value)), 1)) : q("", !0),
+						T.value.length > 0 ? (H(), U("div", iI, [G("div", aI, [
 							Y($, {
 								name: "search",
 								size: 13,
@@ -26437,14 +26443,14 @@ var UF, WF, GF, KF, qF = r((() => {
 								type: "text",
 								class: "fil-channel-search-input",
 								placeholder: z(n)("channel_search_placeholder", "Search nodes or inputs...")
-							}, null, 8, aI), [[rc, E.value]]),
+							}, null, 8, oI), [[rc, E.value]]),
 							E.value ? (H(), U("button", {
 								key: 0,
 								type: "button",
 								class: "fil-channel-search-clear",
 								onClick: t[2] ||= (e) => E.value = ""
 							}, " ✕ ")) : q("", !0)
-						]), G("div", oI, [
+						]), G("div", sI, [
 							G("button", {
 								type: "button",
 								class: m(["fil-channel-filter-chip", { active: D.value === "all" }]),
@@ -26461,10 +26467,10 @@ var UF, WF, GF, KF, qF = r((() => {
 								onClick: t[5] ||= (e) => D.value = "available"
 							}, I(z(n)("channel_filter_available", "Available")), 3)
 						])])) : q("", !0),
-						T.value.length === 0 ? (H(), U("p", sI, I(Te.value), 1)) : O.value.length === 0 ? (H(), U("p", cI, I(z(n)("channel_search_no_match", "No matching nodes found for this filter.")), 1)) : (H(), U("ul", lI, [(H(!0), U(J, null, V(O.value, (e) => (H(), U("li", {
+						T.value.length === 0 ? (H(), U("p", cI, I(Te.value), 1)) : O.value.length === 0 ? (H(), U("p", lI, I(z(n)("channel_search_no_match", "No matching nodes found for this filter.")), 1)) : (H(), U("ul", uI, [(H(!0), U(J, null, V(O.value, (e) => (H(), U("li", {
 							key: `${e.nodeId}:${e.inputName}`,
 							class: "fil-channel-target"
-						}, [G("span", uI, [G("span", dI, [G("span", fI, I(e.title), 1), G("span", pI, I(e.inputLabel), 1)]), G("span", mI, I(P(e)), 1)]), e.state === "wired" ? (H(), W(qf, {
+						}, [G("span", dI, [G("span", fI, [G("span", pI, I(e.title), 1), G("span", mI, I(e.inputLabel), 1)]), G("span", hI, I(P(e)), 1)]), e.state === "wired" ? (H(), W(qf, {
 							key: 0,
 							bare: "",
 							title: te.value,
@@ -26486,14 +26492,14 @@ var UF, WF, GF, KF, qF = r((() => {
 					width: "460px"
 				}, {
 					default: zn(() => [
-						G("p", hI, I(Ee.value), 1),
-						G("div", gI, [(H(!0), U(J, null, V(ae.value, (e) => (H(), U("div", {
+						G("p", gI, I(Ee.value), 1),
+						G("div", _I, [(H(!0), U(J, null, V(ae.value, (e) => (H(), U("div", {
 							key: e.inputName,
 							class: "fil-channel-cluster-row"
 						}, [G("span", {
 							class: "fil-channel-cluster-input",
 							title: e.inputName
-						}, I(e.inputLabel), 9, _I), G("div", vI, [(H(!0), U(J, null, V(oe.value, (t) => (H(), U("button", {
+						}, I(e.inputLabel), 9, vI), G("div", yI, [(H(!0), U(J, null, V(oe.value, (t) => (H(), U("button", {
 							key: t.name,
 							type: "button",
 							class: m(["fil-channel-chip", { "is-chosen": de(e, t) === "chosen" }]),
@@ -26504,8 +26510,8 @@ var UF, WF, GF, KF, qF = r((() => {
 						}, [G("span", {
 							class: "fil-channel-dot",
 							style: f({ background: z(_x)(t) })
-						}, null, 4), G("span", bI, I(t.name), 1)], 14, yI))), 128))])]))), 128))]),
-						G("div", xI, [Y(Fp, {
+						}, null, 4), G("span", xI, I(t.name), 1)], 14, bI))), 128))])]))), 128))]),
+						G("div", SI, [Y(Fp, {
 							variant: "accent",
 							label: De.value,
 							disabled: !ce.value,
@@ -26521,7 +26527,7 @@ var UF, WF, GF, KF, qF = r((() => {
 					width: "380px",
 					onClose: t[12] ||= (e) => he.value = null
 				}, {
-					default: zn(() => [G("p", SI, I(_e.value), 1), G("div", CI, [
+					default: zn(() => [G("p", CI, I(_e.value), 1), G("div", wI, [
 						Y(Fp, {
 							variant: "accent",
 							class: m({ "is-suggested": ge.value === "positive" }),
@@ -26544,26 +26550,26 @@ var UF, WF, GF, KF, qF = r((() => {
 			]));
 		}
 	});
-})), DI = r((() => {})), OI = /* @__PURE__ */ i({ default: () => kI }), kI, AI = r((() => {
-	EI(), EI(), DI(), bd(), kI = /*#__PURE__*/ yd(TI, [["__scopeId", "data-v-3be71680"]]);
+})), OI = r((() => {})), kI = /* @__PURE__ */ i({ default: () => AI }), AI, jI = r((() => {
+	DI(), DI(), OI(), bd(), AI = /*#__PURE__*/ yd(EI, [["__scopeId", "data-v-3be71680"]]);
 }));
 Z(), ud(), Xd(), mf(), rC();
-var jI = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (AI(), OI)));
-function MI(e) {
+var MI = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (jI(), kI)));
+function NI(e) {
 	typeof requestAnimationFrame == "function" ? requestAnimationFrame(e) : setTimeout(e, 0);
 }
-function NI(e) {
+function PI(e) {
 	return (e._filCompactionDepth ?? 0) > 0;
 }
-function PI(e) {
-	e._filCompactionDepth = (e._filCompactionDepth ?? 0) + 1, e._filCompactionBefore ??= zy(e), MI(() => MI(() => FI(e)));
-}
 function FI(e) {
-	if (e._filCompactionDepth = Math.max(0, (e._filCompactionDepth ?? 1) - 1), NI(e)) return;
+	e._filCompactionDepth = (e._filCompactionDepth ?? 0) + 1, e._filCompactionBefore ??= zy(e), NI(() => NI(() => II(e)));
+}
+function II(e) {
+	if (e._filCompactionDepth = Math.max(0, (e._filCompactionDepth ?? 1) - 1), PI(e)) return;
 	let t = e._filCompactionBefore;
 	e._filCompactionBefore = void 0, t && (By(e, t) && Rb(), e._filChannelState?.ui?.refresh?.());
 }
-var II = {
+var LI = {
 	id: "FiLChannel",
 	register(e, t) {
 		sd(e, {
@@ -26588,7 +26594,7 @@ var II = {
 				value: this,
 				enumerable: !1,
 				configurable: !0
-			}), Jd(this, "fil_channel_view", jI, {
+			}), Jd(this, "fil_channel_view", MI, {
 				state: n,
 				height: 40
 			}), this._filChannelState = n, t;
@@ -26598,7 +26604,7 @@ var II = {
 			let t = i?.apply(this, e), n = this;
 			Rb();
 			let [r, a, o] = e;
-			return r === 1 && o === !1 && !pb() && PI(n), r === 1 && o === !0 && typeof a == "number" && !pb() && !NI(n) && ((n._filPendingAmbiguityChecks ??= []).push(a), (n._filPendingNamingChecks ??= []).push(a)), n._filChannelState?.ui?.refresh?.(), t;
+			return r === 1 && o === !1 && !pb() && FI(n), r === 1 && o === !0 && typeof a == "number" && !pb() && !PI(n) && ((n._filPendingAmbiguityChecks ??= []).push(a), (n._filPendingNamingChecks ??= []).push(a)), n._filChannelState?.ui?.refresh?.(), t;
 		};
 		let a = n.onRemoved;
 		n.onRemoved = function(...e) {
@@ -26608,7 +26614,7 @@ var II = {
 };
 //#endregion
 //#region src/nodes2/socketBand.ts
-function LI(e) {
+function RI(e) {
 	let t = globalThis.app?.canvas, n = t?.canvas, r = t?.ds;
 	if (!n || !r || !r.scale) return null;
 	let i = n.getBoundingClientRect(), a = e.getBoundingClientRect();
@@ -26620,42 +26626,42 @@ function LI(e) {
 		right: o(a.right)
 	};
 }
-function RI(e) {
-	let t = e.classList.contains(GI);
-	e.classList.add(GI), e.setAttribute(KI, "");
+function zI(e) {
+	let t = e.classList.contains(KI);
+	e.classList.add(KI), e.setAttribute(qI, "");
 	let n = e.style.width;
 	e.style.width = "max-content";
 	let r = e.offsetWidth;
-	return e.style.width = n, e.removeAttribute(KI), t || e.classList.remove(GI), r;
+	return e.style.width = n, e.removeAttribute(qI), t || e.classList.remove(KI), r;
 }
-function zI(e) {
+function BI(e) {
 	let t = globalThis.LiteGraph, n = document.createElement("canvas").getContext("2d");
 	return n ? (n.font = `normal ${t?.NODE_SUBTEXT_SIZE ?? 12}px ${t?.NODE_FONT ?? "Arial"}`, Math.ceil(n.measureText(e).width)) : e.length * 7;
 }
-function BI(e, t, n) {
+function VI(e, t, n) {
 	let r = e.getConnectionPos?.(t, n);
 	return r ? r[1] : null;
 }
-function VI(e, t, n, r = 0, i = Infinity) {
+function HI(e, t, n, r = 0, i = Infinity) {
 	if (Gd() || !e?.getConnectionPos || !e.pos || !e.size) return null;
 	let a = e.outputs ?? [];
 	if (!a.length) return null;
-	let o = BI(e, !1, 0);
+	let o = VI(e, !1, 0);
 	if (o == null) return null;
 	let s = globalThis.LiteGraph?.NODE_SLOT_HEIGHT ?? 20;
 	if (r > 0 && r >= a.length) return null;
 	let c = o - s / 2 + r * s + Math.max(0, (s - n) / 2), l = c + n, u = (e) => e + s / 2 > c && e - s / 2 < l, d = 0;
 	(e.inputs ?? []).filter((e) => !e.widget).forEach((t, n) => {
-		let r = BI(e, !0, n);
-		r == null || !u(r) || (d = Math.max(d, zI(t.name ?? "")));
+		let r = VI(e, !0, n);
+		r == null || !u(r) || (d = Math.max(d, BI(t.name ?? "")));
 	});
 	let f = 0;
 	a.forEach((t, n) => {
-		let r = BI(e, !1, n);
-		r == null || !u(r) || (f = Math.max(f, zI(t.name ?? "")));
+		let r = VI(e, !1, n);
+		r == null || !u(r) || (f = Math.max(f, BI(t.name ?? "")));
 	});
-	let p = BI(e, !0, 0) == null ? e.pos[0] : e.pos[0] + 10, m = e.pos[0] + e.size[0] - 10, h = p + UI + d + HI - t.left, g = t.right - t.left - h - (t.right - (m - UI - f - HI)), _ = Math.min(g, i);
-	if (_ < WI) return null;
+	let p = VI(e, !0, 0) == null ? e.pos[0] : e.pos[0] + 10, m = e.pos[0] + e.size[0] - 10, h = p + WI + d + UI - t.left, g = t.right - t.left - h - (t.right - (m - WI - f - UI)), _ = Math.min(g, i);
+	if (_ < GI) return null;
 	let v = Math.max(0, g - _), y = Math.round(Math.max(0, h + v / 2)), b = Math.round(_), x = Math.max(0, Math.round(t.right - t.left) - y - b);
 	return {
 		top: Math.round(c - t.top),
@@ -26664,26 +26670,26 @@ function VI(e, t, n, r = 0, i = Infinity) {
 		width: b
 	};
 }
-var HI, UI, WI, GI, KI, qI = r((() => {
-	qd(), HI = 8, UI = 10, WI = 120, GI = "floated", KI = "data-band-measure";
+var UI, WI, GI, KI, qI, JI = r((() => {
+	qd(), UI = 8, WI = 10, GI = 120, KI = "floated", qI = "data-band-measure";
 }));
 //#endregion
 //#region src/composables/useSocketBand.ts
-function JI(e, t, n = {}) {
+function YI(e, t, n = {}) {
 	let r = /* @__PURE__ */ R(null), i = null;
 	function a() {
 		let i = e();
 		!t.value || !i || (r.value = null, An(() => {
 			let e = t.value, a = e?.parentElement;
 			if (!e || !a) return;
-			let o = LI(a);
+			let o = RI(a);
 			if (!o) return;
-			let s = globalThis.app?.canvas?.ds?.scale || 1, c = e.getBoundingClientRect().height / s, l = VI(i, o, c, 0, n.maxWidth ?? Infinity);
+			let s = globalThis.app?.canvas?.ds?.scale || 1, c = e.getBoundingClientRect().height / s, l = HI(i, o, c, 0, n.maxWidth ?? Infinity);
 			if (!l) {
 				r.value = null;
 				return;
 			}
-			let u = RI(e), d = u > l.width ? l.width / u : 1, f = { left: `${l.left}px` };
+			let u = zI(e), d = u > l.width ? l.width / u : 1, f = { left: `${l.left}px` };
 			d < 1 ? (f.width = `${Math.ceil(u)}px`, f.right = "auto", f.transform = `scale(${d.toFixed(4)})`, f.transformOrigin = "left top") : f.right = `${l.right}px`, f.top = `${Math.min(l.top, -c * d)}px`, r.value = f;
 		}));
 	}
@@ -26704,10 +26710,10 @@ function JI(e, t, n = {}) {
 		measure: a
 	};
 }
-var YI = r((() => {
-	Z(), qI();
-})), XI, ZI, QI, $I, eL, tL = r((() => {
-	Z(), Lw(), mp(), XI = ["title", "draggable"], ZI = ["title", "aria-label"], QI = ["title"], $I = ["title"], eL = /*@__PURE__*/ B({
+var XI = r((() => {
+	Z(), JI();
+})), ZI, QI, $I, eL, tL, nL = r((() => {
+	Z(), Lw(), mp(), ZI = ["title", "draggable"], QI = ["title", "aria-label"], $I = ["title"], eL = ["title"], tL = /*@__PURE__*/ B({
 		__name: "CyclerRow",
 		props: {
 			item: {},
@@ -26757,7 +26763,7 @@ var YI = r((() => {
 				}, [Y(z($), {
 					name: "grip",
 					size: 12
-				})], 40, XI),
+				})], 40, ZI),
 				G("button", {
 					class: "fil-row-info-btn",
 					title: z(t)("cycler_row_info", "Model information"),
@@ -26767,7 +26773,7 @@ var YI = r((() => {
 				}, [Y(z($), {
 					name: "info",
 					size: 14
-				})], 40, ZI),
+				})], 40, QI),
 				e.missing ? (H(), U("span", {
 					key: 0,
 					class: "fil-missing-badge",
@@ -26775,7 +26781,7 @@ var YI = r((() => {
 				}, [Y(z($), {
 					name: "warning",
 					size: 13
-				})], 8, QI)) : q("", !0),
+				})], 8, $I)) : q("", !0),
 				G("div", {
 					class: "fil-cycler-select-wrap",
 					title: e.item.name || z(t)("cycler_select_model", "Select model...")
@@ -26800,7 +26806,7 @@ var YI = r((() => {
 					"title",
 					"preview-mode",
 					"placeholder"
-				])], 8, $I),
+				])], 8, eL),
 				Y(z(qf), {
 					"model-value": e.item.enabled ? "ON" : "OFF",
 					bare: "",
@@ -26809,10 +26815,10 @@ var YI = r((() => {
 			], 34));
 		}
 	});
-})), nL = r((() => {})), rL, iL = r((() => {
-	tL(), tL(), nL(), bd(), rL = /*#__PURE__*/ yd(eL, [["__scopeId", "data-v-47475043"]]);
-})), aL, oL, sL, cL = r((() => {
-	Z(), Lw(), mp(), aL = ["disabled"], oL = ["disabled"], sL = /*@__PURE__*/ B({
+})), rL = r((() => {})), iL, aL = r((() => {
+	nL(), nL(), rL(), bd(), iL = /*#__PURE__*/ yd(tL, [["__scopeId", "data-v-47475043"]]);
+})), oL, sL, cL, lL = r((() => {
+	Z(), Lw(), mp(), oL = ["disabled"], sL = ["disabled"], cL = /*@__PURE__*/ B({
 		__name: "CyclerRowMenu",
 		props: {
 			x: {},
@@ -26863,7 +26869,7 @@ var YI = r((() => {
 					class: "fil-row-menu-icon",
 					name: "arrowUp",
 					size: 12
-				}), K(" " + I(z(n)("cycler_row_up", "Move up")), 1)], 8, aL),
+				}), K(" " + I(z(n)("cycler_row_up", "Move up")), 1)], 8, oL),
 				G("button", {
 					class: "fil-row-menu-item",
 					disabled: e.index >= e.total - 1,
@@ -26872,7 +26878,7 @@ var YI = r((() => {
 					class: "fil-row-menu-icon",
 					name: "arrowDown",
 					size: 12
-				}), K(" " + I(z(n)("cycler_row_down", "Move down")), 1)], 8, oL),
+				}), K(" " + I(z(n)("cycler_row_down", "Move down")), 1)], 8, sL),
 				G("button", {
 					class: "fil-row-menu-item",
 					onClick: r[3] ||= (e) => i(() => t.$emit("duplicate"))
@@ -26900,10 +26906,10 @@ var YI = r((() => {
 			], 36)], 32));
 		}
 	});
-})), lL = r((() => {})), uL, dL = r((() => {
-	cL(), cL(), lL(), bd(), uL = /*#__PURE__*/ yd(sL, [["__scopeId", "data-v-6645a2bc"]]);
-})), fL, pL, mL, hL, gL, _L, vL, yL, bL, xL, SL, CL, wL, TL = r((() => {
-	Z(), Lw(), mp(), fL = { class: "fil-band-line" }, pL = { class: "fil-band-source" }, mL = ["title", "aria-label"], hL = { class: "fil-band-line" }, gL = ["title"], _L = ["title"], vL = ["title", "aria-label"], yL = ["title"], bL = { class: "fil-band-line" }, xL = ["title"], SL = ["title"], CL = ["title", "disabled"], wL = /*@__PURE__*/ B({
+})), uL = r((() => {})), dL, fL = r((() => {
+	lL(), lL(), uL(), bd(), dL = /*#__PURE__*/ yd(cL, [["__scopeId", "data-v-6645a2bc"]]);
+})), pL, mL, hL, gL, _L, vL, yL, bL, xL, SL, CL, wL, TL, EL = r((() => {
+	Z(), Lw(), mp(), pL = { class: "fil-band-line" }, mL = { class: "fil-band-source" }, hL = ["title", "aria-label"], gL = { class: "fil-band-line" }, _L = ["title"], vL = ["title"], yL = ["title", "aria-label"], bL = ["title"], xL = { class: "fil-band-line" }, SL = ["title"], CL = ["title"], wL = ["title", "disabled"], TL = /*@__PURE__*/ B({
 		__name: "CyclerToolbar",
 		props: {
 			sourceMode: {},
@@ -26952,7 +26958,7 @@ var YI = r((() => {
 				class: m(["fil-cycler-actions-bar", { floated: !!e.bandStyle }]),
 				style: f(e.bandStyle ?? void 0)
 			}, [
-				G("div", fL, [G("div", pL, [Y(z(Ep), {
+				G("div", pL, [G("div", mL, [Y(z(Ep), {
 					"model-value": e.sourceMode,
 					options: ["Diffusion Models", "Checkpoints"],
 					"option-labels": r.value,
@@ -26966,8 +26972,8 @@ var YI = r((() => {
 				}, [Y(z($), {
 					name: "repeat",
 					size: 14
-				})], 42, mL)]),
-				G("div", hL, [
+				})], 42, hL)]),
+				G("div", gL, [
 					G("div", {
 						class: "fil-sort-select-wrap",
 						title: z(n)("cycler_sort", "Sort order of the queue")
@@ -26980,7 +26986,7 @@ var YI = r((() => {
 						"model-value",
 						"options",
 						"option-labels"
-					])], 8, gL),
+					])], 8, _L),
 					G("div", {
 						class: "fil-cycler-mode-select",
 						title: z(n)("cycler_mode", "Mode")
@@ -26993,7 +26999,7 @@ var YI = r((() => {
 						"model-value",
 						"options",
 						"option-labels"
-					])], 8, _L),
+					])], 8, vL),
 					G("button", {
 						type: "button",
 						class: "fil-action-link fil-cycler-reset-btn",
@@ -27003,14 +27009,14 @@ var YI = r((() => {
 					}, [Y(z($), {
 						name: "undo",
 						size: 12
-					})], 8, vL),
+					})], 8, yL),
 					G("button", {
 						class: "fil-action-link danger",
 						title: z(n)("cycler_clear_hint", "Remove every model from the queue"),
 						onClick: s[6] ||= (e) => t.$emit("clear")
-					}, I(z(n)("cycler_clear", "Clear")), 9, yL)
+					}, I(z(n)("cycler_clear", "Clear")), 9, bL)
 				]),
-				G("div", bL, [
+				G("div", xL, [
 					G("button", {
 						class: "fil-band-add",
 						onClick: s[7] ||= (e) => t.$emit("add")
@@ -27019,13 +27025,13 @@ var YI = r((() => {
 						class: "fil-action-link fil-cycler-populate-btn",
 						title: z(n)("cycler_add_all_hint", "Fill the queue with every model in the folder"),
 						onClick: s[8] ||= (e) => t.$emit("populate")
-					}, I(z(n)("cycler_add_all", "Add All")), 9, xL),
+					}, I(z(n)("cycler_add_all", "Add All")), 9, SL),
 					e.totalCount ? (H(), U("button", {
 						key: 0,
 						class: "fil-stack-count",
 						title: e.enabledCount === e.totalCount ? z(n)("cycler_disable_all", "Switch every model off") : z(n)("cycler_enable_all", "Switch every model on"),
 						onClick: s[9] ||= (e) => t.$emit("toggle-all")
-					}, [G("span", { class: m(["fil-stack-switch", { on: e.enabledCount > 0 }]) }, null, 2), K(" " + I(e.enabledCount) + " / " + I(e.totalCount), 1)], 8, SL)) : q("", !0),
+					}, [G("span", { class: m(["fil-stack-switch", { on: e.enabledCount > 0 }]) }, null, 2), K(" " + I(e.enabledCount) + " / " + I(e.totalCount), 1)], 8, CL)) : q("", !0),
 					G("button", {
 						class: "fil-action-link fil-cycler-queue-btn",
 						title: z(n)("cycler_run_all_hint", "Queue each enabled model once in list order"),
@@ -27034,57 +27040,57 @@ var YI = r((() => {
 					}, [Y(z($), {
 						name: "play",
 						size: 11
-					}), K(" " + I(z(n)("cycler_run_all", "Run All")) + " (" + I(e.activeCount) + ") ", 1)], 8, CL)
+					}), K(" " + I(z(n)("cycler_run_all", "Run All")) + " (" + I(e.activeCount) + ") ", 1)], 8, wL)
 				])
 			], 6));
 		}
 	});
-})), EL = r((() => {})), DL, OL = r((() => {
-	TL(), TL(), EL(), bd(), DL = /*#__PURE__*/ yd(wL, [["__scopeId", "data-v-722b3d23"]]);
+})), DL = r((() => {})), OL, kL = r((() => {
+	EL(), EL(), DL(), bd(), OL = /*#__PURE__*/ yd(TL, [["__scopeId", "data-v-722b3d23"]]);
 }));
 //#endregion
 //#region src/components/nodes/modelCycler/types.ts
-function kL(e) {
+function AL(e) {
 	return e === "Diffusion Models" ? "diffusion_models" : "checkpoints";
 }
-var AL = r((() => {})), jL, ML, NL, PL, FL, IL, LL, RL, zL, BL, VL, HL, UL, WL, GL, KL, qL, JL, YL, XL, ZL, QL, $L, eR, tR, nR, rR, iR, aR, oR, sR, cR, lR, uR, dR, fR, pR, mR, hR, gR = r((() => {
-	Z(), dl(), Lw(), AL(), jL = {
+var jL = r((() => {})), ML, NL, PL, FL, IL, LL, RL, zL, BL, VL, HL, UL, WL, GL, KL, qL, JL, YL, XL, ZL, QL, $L, eR, tR, nR, rR, iR, aR, oR, sR, cR, lR, uR, dR, fR, pR, mR, hR, gR, _R = r((() => {
+	Z(), dl(), Lw(), jL(), ML = {
 		key: 0,
 		class: "fil-info-modal-content"
-	}, ML = {
+	}, NL = {
 		key: 0,
 		class: "fil-copy-toast"
-	}, NL = { class: "fil-info-preview-wrap" }, PL = ["src"], FL = {
+	}, PL = { class: "fil-info-preview-wrap" }, FL = ["src"], IL = {
 		key: 1,
 		class: "fil-info-status busy"
-	}, IL = {
+	}, LL = {
 		key: 2,
 		class: "fil-info-status"
-	}, LL = {
+	}, RL = {
 		key: 3,
 		class: "fil-info-status warn"
-	}, RL = {
+	}, zL = {
 		key: 4,
 		class: "fil-info-title-block"
-	}, zL = {
+	}, BL = {
 		key: 0,
 		class: "model-meta-title"
-	}, BL = { class: "model-meta-sub" }, VL = {
+	}, VL = { class: "model-meta-sub" }, HL = {
 		key: 0,
 		class: "meta-creator"
-	}, HL = {
+	}, UL = {
 		key: 1,
 		class: "meta-stat"
-	}, UL = {
+	}, WL = {
 		key: 2,
 		class: "meta-stat"
-	}, WL = { class: "fil-info-grid" }, GL = { class: "fil-info-card" }, KL = { class: "fil-info-card-val" }, qL = { class: "fil-info-card" }, JL = { class: "fil-info-card-val highlight" }, YL = { class: "fil-info-card" }, XL = { class: "fil-info-card-val" }, ZL = { class: "fil-info-card" }, QL = { class: "fil-info-card-val" }, $L = { class: "fil-info-card" }, eR = { class: "fil-info-card-val" }, tR = { class: "fil-info-card" }, nR = { class: "fil-info-card-val" }, rR = {
+	}, GL = { class: "fil-info-grid" }, KL = { class: "fil-info-card" }, qL = { class: "fil-info-card-val" }, JL = { class: "fil-info-card" }, YL = { class: "fil-info-card-val highlight" }, XL = { class: "fil-info-card" }, ZL = { class: "fil-info-card-val" }, QL = { class: "fil-info-card" }, $L = { class: "fil-info-card-val" }, eR = { class: "fil-info-card" }, tR = { class: "fil-info-card-val" }, nR = { class: "fil-info-card" }, rR = { class: "fil-info-card-val" }, iR = {
 		key: 5,
 		class: "fil-info-field full"
-	}, iR = { class: "fil-info-header-row" }, aR = { class: "fil-info-tags-list" }, oR = {
+	}, aR = { class: "fil-info-header-row" }, oR = { class: "fil-info-tags-list" }, sR = {
 		key: 6,
 		class: "fil-info-field full"
-	}, sR = { class: "fil-info-prompts-list" }, cR = { class: "prompt-num" }, lR = { class: "prompt-text" }, uR = ["onClick"], dR = { class: "fil-info-field full" }, fR = { class: "fil-info-val highlight" }, pR = { class: "fil-info-field full" }, mR = { class: "fil-info-code" }, hR = /*@__PURE__*/ B({
+	}, cR = { class: "fil-info-prompts-list" }, lR = { class: "prompt-num" }, uR = { class: "prompt-text" }, dR = ["onClick"], fR = { class: "fil-info-field full" }, pR = { class: "fil-info-val highlight" }, mR = { class: "fil-info-field full" }, hR = { class: "fil-info-code" }, gR = /*@__PURE__*/ B({
 		__name: "ModelInfoModal",
 		props: {
 			open: { type: Boolean },
@@ -27095,7 +27101,7 @@ var AL = r((() => {})), jL, ML, NL, PL, FL, IL, LL, RL, zL, BL, VL, HL, UL, WL, 
 		emits: ["update:open", "copy"],
 		setup(e) {
 			function t(e) {
-				return `${cl}/model_preview?mode=${kL(e.mode)}&path=${encodeURIComponent(e.fullName)}`;
+				return `${cl}/model_preview?mode=${AL(e.mode)}&path=${encodeURIComponent(e.fullName)}`;
 			}
 			function n(e) {
 				e.target.style.display = "none";
@@ -27107,45 +27113,45 @@ var AL = r((() => {})), jL, ML, NL, PL, FL, IL, LL, RL, zL, BL, VL, HL, UL, WL, 
 				resizable: "",
 				"onUpdate:open": i[1] ||= (e) => r.$emit("update:open", e)
 			}, {
-				default: zn(() => [e.detail ? (H(), U("div", jL, [
-					e.copyMessage ? (H(), U("div", ML, I(e.copyMessage), 1)) : q("", !0),
-					G("div", NL, [G("img", {
+				default: zn(() => [e.detail ? (H(), U("div", ML, [
+					e.copyMessage ? (H(), U("div", NL, I(e.copyMessage), 1)) : q("", !0),
+					G("div", PL, [G("img", {
 						src: t(e.detail),
 						class: "fil-info-preview-img",
 						alt: "Model Preview Thumbnail",
 						onError: n
-					}, null, 40, PL)]),
-					e.detail.isLoading ? (H(), U("div", FL, [...i[2] ||= [G("span", { class: "fil-info-spinner" }, null, -1), K(" Looking this model up on Civitai… ", -1)]])) : e.detail.civitai_status === "not_found" ? (H(), U("div", IL, " Not on Civitai — everything below is read from the file itself. ")) : e.detail.civitai_status === "offline" ? (H(), U("div", LL, " Civitai could not be reached. Showing what the file itself says. ")) : q("", !0),
-					e.detail.model_title || e.detail.creator ? (H(), U("div", RL, [e.detail.model_title ? (H(), U("div", zL, I(e.detail.model_title), 1)) : q("", !0), G("div", BL, [
-						e.detail.creator ? (H(), U("span", VL, [i[3] ||= K("By ", -1), G("b", null, I(e.detail.creator), 1)])) : q("", !0),
-						e.detail.download_count ? (H(), U("span", HL, " 📥 " + I(e.detail.download_count.toLocaleString()), 1)) : q("", !0),
-						e.detail.thumbs_up ? (H(), U("span", UL, " 👍 " + I(e.detail.thumbs_up.toLocaleString()), 1)) : q("", !0)
+					}, null, 40, FL)]),
+					e.detail.isLoading ? (H(), U("div", IL, [...i[2] ||= [G("span", { class: "fil-info-spinner" }, null, -1), K(" Looking this model up on Civitai… ", -1)]])) : e.detail.civitai_status === "not_found" ? (H(), U("div", LL, " Not on Civitai — everything below is read from the file itself. ")) : e.detail.civitai_status === "offline" ? (H(), U("div", RL, " Civitai could not be reached. Showing what the file itself says. ")) : q("", !0),
+					e.detail.model_title || e.detail.creator ? (H(), U("div", zL, [e.detail.model_title ? (H(), U("div", BL, I(e.detail.model_title), 1)) : q("", !0), G("div", VL, [
+						e.detail.creator ? (H(), U("span", HL, [i[3] ||= K("By ", -1), G("b", null, I(e.detail.creator), 1)])) : q("", !0),
+						e.detail.download_count ? (H(), U("span", UL, " 📥 " + I(e.detail.download_count.toLocaleString()), 1)) : q("", !0),
+						e.detail.thumbs_up ? (H(), U("span", WL, " 👍 " + I(e.detail.thumbs_up.toLocaleString()), 1)) : q("", !0)
 					])])) : q("", !0),
-					G("div", WL, [
-						G("div", GL, [i[4] ||= G("span", { class: "fil-info-card-label" }, "Position", -1), G("span", KL, "#" + I(e.detail.index) + " of " + I(e.total), 1)]),
-						G("div", qL, [i[5] ||= G("span", { class: "fil-info-card-label" }, "Architecture / Base", -1), G("span", JL, I(e.detail.arch || e.detail.base_model || "Detecting..."), 1)]),
-						G("div", YL, [i[6] ||= G("span", { class: "fil-info-card-label" }, "File Size", -1), G("span", XL, I(e.detail.size_str || "Reading..."), 1)]),
-						G("div", ZL, [i[7] ||= G("span", { class: "fil-info-card-label" }, "Precision", -1), G("span", QL, I(e.detail.precision || "Unknown"), 1)]),
-						G("div", $L, [i[8] ||= G("span", { class: "fil-info-card-label" }, "Category", -1), G("span", eR, I(e.detail.mode), 1)]),
-						G("div", tR, [i[9] ||= G("span", { class: "fil-info-card-label" }, "Modified Date", -1), G("span", nR, I(e.detail.mtime_str || "Unknown"), 1)])
+					G("div", GL, [
+						G("div", KL, [i[4] ||= G("span", { class: "fil-info-card-label" }, "Position", -1), G("span", qL, "#" + I(e.detail.index) + " of " + I(e.total), 1)]),
+						G("div", JL, [i[5] ||= G("span", { class: "fil-info-card-label" }, "Architecture / Base", -1), G("span", YL, I(e.detail.arch || e.detail.base_model || "Detecting..."), 1)]),
+						G("div", XL, [i[6] ||= G("span", { class: "fil-info-card-label" }, "File Size", -1), G("span", ZL, I(e.detail.size_str || "Reading..."), 1)]),
+						G("div", QL, [i[7] ||= G("span", { class: "fil-info-card-label" }, "Precision", -1), G("span", $L, I(e.detail.precision || "Unknown"), 1)]),
+						G("div", eR, [i[8] ||= G("span", { class: "fil-info-card-label" }, "Category", -1), G("span", tR, I(e.detail.mode), 1)]),
+						G("div", nR, [i[9] ||= G("span", { class: "fil-info-card-label" }, "Modified Date", -1), G("span", rR, I(e.detail.mtime_str || "Unknown"), 1)])
 					]),
-					e.detail.trained_words?.length ? (H(), U("div", rR, [G("div", iR, [i[11] ||= G("span", { class: "fil-info-label" }, "Trained Trigger Words:", -1), G("button", {
+					e.detail.trained_words?.length ? (H(), U("div", iR, [G("div", aR, [i[11] ||= G("span", { class: "fil-info-label" }, "Trained Trigger Words:", -1), G("button", {
 						class: "fil-copy-mini-btn",
 						title: "Copy All Triggers to Clipboard",
 						onClick: i[0] ||= (t) => r.$emit("copy", e.detail.trained_words.join(", "), "Trigger Words")
 					}, [Y(z($), {
 						name: "copy",
 						size: 11
-					}), i[10] ||= K(" Copy Triggers ", -1)])]), G("div", aR, [(H(!0), U(J, null, V(e.detail.trained_words, (e) => (H(), U("span", {
+					}), i[10] ||= K(" Copy Triggers ", -1)])]), G("div", oR, [(H(!0), U(J, null, V(e.detail.trained_words, (e) => (H(), U("span", {
 						key: e,
 						class: "fil-info-tag"
 					}, I(e), 1))), 128))])])) : q("", !0),
-					e.detail.sample_prompts?.length ? (H(), U("div", oR, [i[13] ||= G("span", { class: "fil-info-label" }, "Civitai Sample Test Prompts:", -1), G("div", sR, [(H(!0), U(J, null, V(e.detail.sample_prompts, (e, t) => (H(), U("div", {
+					e.detail.sample_prompts?.length ? (H(), U("div", sR, [i[13] ||= G("span", { class: "fil-info-label" }, "Civitai Sample Test Prompts:", -1), G("div", cR, [(H(!0), U(J, null, V(e.detail.sample_prompts, (e, t) => (H(), U("div", {
 						key: t,
 						class: "fil-info-prompt-item"
 					}, [
-						G("span", cR, "#" + I(t + 1), 1),
-						G("span", lR, I(e), 1),
+						G("span", lR, "#" + I(t + 1), 1),
+						G("span", uR, I(e), 1),
 						G("button", {
 							class: "fil-copy-mini-btn",
 							title: "Copy Prompt",
@@ -27153,21 +27159,21 @@ var AL = r((() => {})), jL, ML, NL, PL, FL, IL, LL, RL, zL, BL, VL, HL, UL, WL, 
 						}, [Y(z($), {
 							name: "copy",
 							size: 11
-						}), i[12] ||= K(" Copy ", -1)], 8, uR)
+						}), i[12] ||= K(" Copy ", -1)], 8, dR)
 					]))), 128))])])) : q("", !0),
-					G("div", dR, [i[14] ||= G("span", { class: "fil-info-label" }, "Clean Model Name (Watermark Output):", -1), G("span", fR, I(e.detail.cleanName), 1)]),
-					G("div", pR, [i[15] ||= G("span", { class: "fil-info-label" }, "Full Relative File Path:", -1), G("code", mR, I(e.detail.fullName), 1)])
+					G("div", fR, [i[14] ||= G("span", { class: "fil-info-label" }, "Clean Model Name (Watermark Output):", -1), G("span", pR, I(e.detail.cleanName), 1)]),
+					G("div", mR, [i[15] ||= G("span", { class: "fil-info-label" }, "Full Relative File Path:", -1), G("code", hR, I(e.detail.fullName), 1)])
 				])) : q("", !0)]),
 				_: 1
 			}, 8, ["open", "title"]));
 		}
 	});
-})), _R = r((() => {})), vR, yR = r((() => {
-	gR(), gR(), _R(), bd(), vR = /*#__PURE__*/ yd(hR, [["__scopeId", "data-v-0d9d6782"]]);
+})), vR = r((() => {})), yR, bR = r((() => {
+	_R(), _R(), vR(), bd(), yR = /*#__PURE__*/ yd(gR, [["__scopeId", "data-v-0d9d6782"]]);
 }));
 //#endregion
 //#region src/components/nodes/modelCycler/useModelInfo.ts
-function bR(e) {
+function xR(e) {
 	let t = /* @__PURE__ */ R(!1), n = /* @__PURE__ */ R(null), r = /* @__PURE__ */ R(""), i = 0;
 	function a(e) {
 		let t = e.replace(/\\/g, "/").split("/"), n = t[t.length - 1] || "", r = n.lastIndexOf(".");
@@ -27188,7 +27194,7 @@ function bR(e) {
 			mode: e.value,
 			isLoading: !0
 		}, t.value = !0, r.value = "";
-		let p = await $f(`${cl}/model_info?mode=${kL(e.value)}&fetch=1&path=${encodeURIComponent(l)}`).catch(() => null);
+		let p = await $f(`${cl}/model_info?mode=${AL(e.value)}&fetch=1&path=${encodeURIComponent(l)}`).catch(() => null);
 		if (c !== i || !t.value || !n.value) return;
 		let m = {
 			...n.value,
@@ -27226,40 +27232,40 @@ function bR(e) {
 		copy: s
 	};
 }
-var xR = r((() => {
-	Z(), np(), dl(), AL();
+var SR = r((() => {
+	Z(), np(), dl(), jL();
 }));
 //#endregion
 //#region src/nodes2/loraNames.ts
-function SR(e) {
+function CR(e) {
 	let t = e.replace(/\\/g, "/").split("/").filter(Boolean);
 	if (!t.length) return [];
 	let n = t[t.length - 1], r = n.toLowerCase();
-	for (let e of TR) if (r.endsWith(e)) {
+	for (let e of ER) if (r.endsWith(e)) {
 		n = n.slice(0, -e.length);
 		break;
 	}
 	return [...t.slice(0, -1), n];
 }
-function CR(e, t) {
+function wR(e, t) {
 	return e.slice(Math.max(0, e.length - t)).join("\\");
 }
-function wR(e) {
-	let t = e.map(SR), n = t.map(() => 1), r = Math.max(1, ...t.map((e) => e.length));
+function TR(e) {
+	let t = e.map(CR), n = t.map(() => 1), r = Math.max(1, ...t.map((e) => e.length));
 	for (let i = 0; i < r; i += 1) {
 		let r = /* @__PURE__ */ new Map();
 		t.forEach((e, t) => {
-			let i = CR(e, n[t]).toLowerCase(), a = r.get(i);
+			let i = wR(e, n[t]).toLowerCase(), a = r.get(i);
 			a ? a.push(t) : r.set(i, [t]);
 		});
 		let i = !1;
 		for (let a of r.values()) if (!(a.length < 2) && !(new Set(a.map((t) => e[t].toLowerCase())).size < 2)) for (let e of a) n[e] < t[e].length && (n[e] += 1, i = !0);
 		if (!i) break;
 	}
-	return t.map((t, r) => CR(t, n[r]) || e[r]);
+	return t.map((t, r) => wR(t, n[r]) || e[r]);
 }
-var TR, ER = r((() => {
-	TR = [
+var ER, DR = r((() => {
+	ER = [
 		".safetensors",
 		".ckpt",
 		".bin",
@@ -27271,28 +27277,28 @@ var TR, ER = r((() => {
 }));
 //#endregion
 //#region src/components/nodes/modelCycler/useModelQueue.ts
-function DR(e) {
+function OR(e) {
 	return e.includes("Z-A") ? "name_desc" : e.includes("Size") ? "size_desc" : e.includes("Active") ? "enabled_first" : "name_asc";
 }
-function OR(e) {
+function kR(e) {
 	return (e.replace(/\\/g, "/").split("/").pop() ?? e).replace(/\.(safetensors|ckpt|pt|pth|bin|onnx|gguf|sft)$/i, "");
 }
-function kR(e) {
+function AR(e) {
 	return e.split("\n").map((e) => e.trim()).filter(Boolean).map((e, t) => ({
 		id: `item_${t}_${Date.now()}`,
 		name: e.replace(/^#\s*/, ""),
 		enabled: !e.startsWith("#")
 	})).filter((e) => e.name);
 }
-function AR(e, t) {
+function jR(e, t) {
 	return e.map((e, n) => ({
 		id: `item_${t}_${n}_${Date.now()}`,
 		name: e.replace(/^#\s*/, ""),
 		enabled: !e.startsWith("#")
 	}));
 }
-function jR(e, t) {
-	let n = /* @__PURE__ */ R([]), r = X(() => kL(t.value)), i = /* @__PURE__ */ R([]), a = 0, o = 0, s, c = /* @__PURE__ */ R(""), l = /* @__PURE__ */ R(!1), u = /* @__PURE__ */ R(NR[0]), d = /* @__PURE__ */ R(null), f = /* @__PURE__ */ R(null), p = String(e.nodeState.model_list ?? "");
+function MR(e, t) {
+	let n = /* @__PURE__ */ R([]), r = X(() => AL(t.value)), i = /* @__PURE__ */ R([]), a = 0, o = 0, s, c = /* @__PURE__ */ R(""), l = /* @__PURE__ */ R(!1), u = /* @__PURE__ */ R(PR[0]), d = /* @__PURE__ */ R(null), f = /* @__PURE__ */ R(null), p = String(e.nodeState.model_list ?? "");
 	function m() {
 		let t = n.value.filter((e) => e.name.trim()).map((e) => e.enabled ? e.name : `# ${e.name}`).join("\n") || "#";
 		p = t, e.nodeState.model_list = t;
@@ -27301,14 +27307,14 @@ function jR(e, t) {
 	}
 	let h = X(() => i.value.map((e) => ({
 		value: e,
-		label: OR(e)
-	}))), g = X(() => wR(n.value.map((e) => e.name))), _ = X(() => {
+		label: kR(e)
+	}))), g = X(() => TR(n.value.map((e) => e.name))), _ = X(() => {
 		let e = c.value.trim().toLowerCase(), t = n.value.map((e, t) => ({
 			item: e,
 			originalIndex: t
 		}));
 		return e ? t.filter(({ item: t }) => t.name.toLowerCase().includes(e)) : t;
-	}), v = X(() => n.value.filter((e) => e.enabled && e.name.trim()).length), y = X(() => n.value.filter((e) => e.enabled).length), b = X(() => n.value.length > MR);
+	}), v = X(() => n.value.filter((e) => e.enabled && e.name.trim()).length), y = X(() => n.value.filter((e) => e.enabled).length), b = X(() => n.value.length > NR);
 	qn(b, (e) => {
 		e || (c.value = "");
 	});
@@ -27343,12 +27349,12 @@ function jR(e, t) {
 	}
 	function E() {
 		let t = String(e.nodeState.model_list ?? "");
-		p = t, t && (n.value = kR(t)), qn(() => String(e.nodeState.model_list ?? ""), (e) => {
-			e !== p && (p = e, n.value = e ? kR(e) : []);
+		p = t, t && (n.value = AR(t)), qn(() => String(e.nodeState.model_list ?? ""), (e) => {
+			e !== p && (p = e, n.value = e ? AR(e) : []);
 		});
 	}
 	function D(e, t = "r") {
-		n.value = AR(e, t), m();
+		n.value = jR(e, t), m();
 	}
 	function O() {
 		n.value.push({
@@ -27404,9 +27410,9 @@ function jR(e, t) {
 		let r = n.value.map((e) => e.enabled ? e.name : `# ${e.name}`);
 		try {
 			let n = await ep(`${cl}/sort_models`, {
-				mode: kL(t.value),
+				mode: AL(t.value),
 				models: r,
-				sort_by: DR(e)
+				sort_by: OR(e)
 			});
 			n?.sorted_models && D(n.sorted_models, "s");
 		} catch (e) {
@@ -27447,7 +27453,7 @@ function jR(e, t) {
 		enabledCount: y,
 		isRefreshing: l,
 		selectedSort: u,
-		sortOptions: NR,
+		sortOptions: PR,
 		draggedIndex: d,
 		dragOverIndex: f,
 		isModelMissing: S,
@@ -27473,27 +27479,27 @@ function jR(e, t) {
 		onDragEnd: ce
 	};
 }
-var MR, NR, PR = r((() => {
-	Z(), np(), dl(), of(), ER(), AL(), MR = 6, NR = [
+var NR, PR, FR = r((() => {
+	Z(), np(), dl(), of(), DR(), jL(), NR = 6, PR = [
 		"Name (A-Z)",
 		"Name (Z-A)",
 		"Size (Max to Min)",
 		"Active first"
 	];
-})), FR, IR, LR, RR, zR, BR, VR, HR, UR = r((() => {
-	Z(), vp(), Lw(), mp(), YI(), of(), Hx(), su(), iL(), dL(), OL(), yR(), AL(), xR(), PR(), FR = {
+})), IR, LR, RR, zR, BR, VR, HR, UR, WR = r((() => {
+	Z(), vp(), Lw(), mp(), XI(), of(), Hx(), su(), aL(), fL(), kL(), bR(), jL(), SR(), FR(), IR = {
 		key: 0,
 		class: "fil-cycler-now"
-	}, IR = { class: "fil-cycler-now-badge" }, LR = ["title"], RR = {
+	}, LR = { class: "fil-cycler-now-badge" }, RR = ["title"], zR = {
 		key: 1,
 		class: "fil-cycler-search-bar"
-	}, zR = {
+	}, BR = {
 		key: "empty",
 		class: "fil-cycler-empty"
-	}, BR = {
+	}, VR = {
 		key: 3,
 		class: "fil-cycler-adv-body"
-	}, VR = 400, HR = /*@__PURE__*/ B({
+	}, HR = 400, UR = /*@__PURE__*/ B({
 		__name: "ModelCyclerPanel",
 		props: { state: {} },
 		setup(e) {
@@ -27520,7 +27526,7 @@ var MR, NR, PR = r((() => {
 				"bf16",
 				"fp8_e4m3fn",
 				"fp8_e5m2"
-			], v = jR(n.state, a), y = bR(a), b = X(() => kL(a.value)), x = /* @__PURE__ */ R(null), S = /* @__PURE__ */ R(null), { bandStyle: C, measure: w } = JI(() => n.state.node, X(() => S.value?.el ?? null), { maxWidth: VR });
+			], v = MR(n.state, a), y = xR(a), b = X(() => AL(a.value)), x = /* @__PURE__ */ R(null), S = /* @__PURE__ */ R(null), { bandStyle: C, measure: w } = YI(() => n.state.node, X(() => S.value?.el ?? null), { maxWidth: HR });
 			qn(() => v.items.value.length > 0, () => w());
 			let T = /* @__PURE__ */ R(null);
 			wa(() => {
@@ -27570,7 +27576,7 @@ var MR, NR, PR = r((() => {
 				ref: x,
 				class: m(["fil-cycler-root", { "fil-band-open": !!z(C) || !!E.value }])
 			}, [
-				Y(DL, {
+				Y(OL, {
 					ref_key: "toolbar",
 					ref: S,
 					"source-mode": z(a),
@@ -27611,11 +27617,11 @@ var MR, NR, PR = r((() => {
 					"onAdd",
 					"onPopulate"
 				]),
-				T.value ? (H(), U("div", FR, [G("span", IR, I(T.value.position) + "/" + I(T.value.total), 1), G("span", {
+				T.value ? (H(), U("div", IR, [G("span", LR, I(T.value.position) + "/" + I(T.value.total), 1), G("span", {
 					class: "fil-cycler-now-text",
 					title: T.value.model_name
-				}, I(T.value.clean_name || T.value.model_name), 9, LR)])) : q("", !0),
-				z(v).showSearch.value ? (H(), U("div", RR, [Bn(G("input", {
+				}, I(T.value.clean_name || T.value.model_name), 9, RR)])) : q("", !0),
+				z(v).showSearch.value ? (H(), U("div", zR, [Bn(G("input", {
 					"onUpdate:modelValue": n[3] ||= (e) => z(v).searchFilter.value = e,
 					type: "search",
 					class: "fil-stack-search-input",
@@ -27629,7 +27635,7 @@ var MR, NR, PR = r((() => {
 					class: "fil-cycler-stack",
 					onWheel: n[5] ||= sc(() => {}, ["stop"])
 				}, {
-					default: zn(() => [z(v).items.value.length === 0 ? (H(), U("div", zR, [G("span", null, I(z(t)("No models in cycle — click + Add Model for one, or Add All for the whole folder.", "Список пуст. Добавь одну модель или все модели из папки.")), 1)])) : q("", !0), (H(!0), U(J, null, V(z(v).filteredItems.value, ({ item: e, originalIndex: t }) => (H(), W(rL, {
+					default: zn(() => [z(v).items.value.length === 0 ? (H(), U("div", BR, [G("span", null, I(z(t)("No models in cycle — click + Add Model for one, or Add All for the whole folder.", "Список пуст. Добавь одну модель или все модели из папки.")), 1)])) : q("", !0), (H(!0), U(J, null, V(z(v).filteredItems.value, ({ item: e, originalIndex: t }) => (H(), W(iL, {
 						key: e.id,
 						item: e,
 						"display-name": z(v).displayNames.value[t],
@@ -27675,7 +27681,7 @@ var MR, NR, PR = r((() => {
 					]))), 128))]),
 					_: 1
 				}),
-				E.value ? (H(), W(uL, {
+				E.value ? (H(), W(dL, {
 					key: 2,
 					x: E.value.x,
 					y: E.value.y,
@@ -27700,7 +27706,7 @@ var MR, NR, PR = r((() => {
 					"onUpdate:modelValue": n[12] ||= (e) => p.value = e,
 					title: z(r)("cycler_advanced", "Advanced Settings")
 				}, null, 8, ["modelValue", "title"]),
-				p.value ? q("", !0) : (H(), U("div", BR, [
+				p.value ? q("", !0) : (H(), U("div", VR, [
 					Y(z(a_), {
 						modelValue: z(d),
 						"onUpdate:modelValue": n[13] ||= (e) => /* @__PURE__ */ L(d) ? d.value = e : null,
@@ -27731,7 +27737,7 @@ var MR, NR, PR = r((() => {
 						"onUpdate:modelValue": n[17] ||= (e) => l.value = e === "ON"
 					}, null, 8, ["model-value", "label"])
 				])),
-				Y(vR, {
+				Y(yR, {
 					open: z(y).open.value,
 					detail: z(y).detail.value,
 					"copy-message": z(y).copyMessage.value,
@@ -27748,11 +27754,11 @@ var MR, NR, PR = r((() => {
 			], 2));
 		}
 	});
-})), WR = r((() => {})), GR = /* @__PURE__ */ i({ default: () => KR }), KR, qR = r((() => {
-	UR(), UR(), WR(), bd(), KR = /*#__PURE__*/ yd(HR, [["__scopeId", "data-v-ff1c468a"]]);
+})), GR = r((() => {})), KR = /* @__PURE__ */ i({ default: () => qR }), qR, JR = r((() => {
+	WR(), WR(), GR(), bd(), qR = /*#__PURE__*/ yd(UR, [["__scopeId", "data-v-ff1c468a"]]);
 }));
 Z(), ud(), Xd(), of(), mf();
-var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR = 460, XR = [
+var YR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (JR(), KR))), XR = 460, ZR = [
 	"source_mode",
 	"model_list",
 	"filter_pattern",
@@ -27765,16 +27771,16 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 	"weight_dtype",
 	"reset_token",
 	"batch_index"
-], ZR = {
+], QR = {
 	id: "FiLModelCycler",
 	register(e, t) {
 		sd(e, {
-			minSize: [YR, 120],
+			minSize: [XR, 120],
 			family: "tool",
 			description: "Automatically cycles through diffusion models or checkpoints."
 		});
 		let n = e.prototype, r = (e, t) => {
-			for (let n of XR) {
+			for (let n of ZR) {
 				let r = Q(e, n);
 				r && (t[n] = r.value);
 			}
@@ -27782,7 +27788,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 		n.onNodeCreated = function(...e) {
 			let t = i?.apply(this, e), n = this, a = {};
 			r(n, a);
-			for (let e of XR) Qd(n, e);
+			for (let e of ZR) Qd(n, e);
 			let o = {
 				nodeState: $d(n, a),
 				initialValues: { ...a },
@@ -27792,7 +27798,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 				value: n,
 				enumerable: !1,
 				configurable: !0
-			}), n._filCyclerState = o, Array.isArray(n.inputs) && (n.inputs = n.inputs.filter((e) => !!(e && e.name && e.name.trim()))), Jd(n, "fil_cycler_view", JR, {
+			}), n._filCyclerState = o, Array.isArray(n.inputs) && (n.inputs = n.inputs.filter((e) => !!(e && e.name && e.name.trim()))), Jd(n, "fil_cycler_view", YR, {
 				state: o,
 				height: 260
 			}), t;
@@ -27818,48 +27824,48 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 			return Yd(this), s?.apply(this, e);
 		}, pf(e);
 	}
-}, QR, $R, ez, tz, nz, rz, iz, az, oz, sz, cz, lz, uz, dz, fz, pz, mz, hz, gz, _z, vz, yz, bz, xz, Sz, Cz, wz, Tz, Ez, Dz, Oz, kz, Az, jz, Mz, Nz, Pz, Fz, Iz, Lz, Rz, zz, Bz, Vz, Hz, Uz, Wz, Gz, Kz, qz, Jz, Yz, Xz, Zz, Qz, $z, eB, tB, nB, rB, iB, aB, oB, sB = r((() => {
-	Z(), vp(), Lw(), of(), np(), dl(), YI(), ER(), tk(), QR = { class: "fil-band-line" }, $R = ["title"], ez = ["title", "aria-label"], tz = { class: "fil-band-line" }, nz = { class: "fil-sort-select-wrap" }, rz = { class: "fil-band-middle" }, iz = ["title"], az = ["title"], oz = ["title"], sz = ["title"], cz = { class: "fil-band-line" }, lz = ["title"], uz = {
+}, $R, ez, tz, nz, rz, iz, az, oz, sz, cz, lz, uz, dz, fz, pz, mz, hz, gz, _z, vz, yz, bz, xz, Sz, Cz, wz, Tz, Ez, Dz, Oz, kz, Az, jz, Mz, Nz, Pz, Fz, Iz, Lz, Rz, zz, Bz, Vz, Hz, Uz, Wz, Gz, Kz, qz, Jz, Yz, Xz, Zz, Qz, $z, eB, tB, nB, rB, iB, aB, oB, sB, cB = r((() => {
+	Z(), vp(), Lw(), of(), np(), dl(), XI(), DR(), tk(), $R = { class: "fil-band-line" }, ez = ["title"], tz = ["title", "aria-label"], nz = { class: "fil-band-line" }, rz = { class: "fil-sort-select-wrap" }, iz = { class: "fil-band-middle" }, az = ["title"], oz = ["title"], sz = ["title"], cz = ["title"], lz = { class: "fil-band-line" }, uz = ["title"], dz = {
 		key: 0,
 		class: "fil-cycler-search-bar"
-	}, dz = ["placeholder"], fz = {
+	}, fz = ["placeholder"], pz = {
 		key: "empty",
 		class: "fil-cycler-empty"
-	}, pz = [
+	}, mz = [
 		"onContextmenu",
 		"onDragover",
 		"onDragleave",
 		"onDrop"
-	], mz = { class: "fil-lora-line" }, hz = [
+	], hz = { class: "fil-lora-line" }, gz = [
 		"title",
 		"draggable",
 		"onDragstart"
-	], gz = [
+	], _z = [
 		"title",
 		"aria-label",
 		"onClick"
-	], _z = ["title"], vz = ["title"], yz = ["disabled"], bz = ["disabled"], xz = {
+	], vz = ["title"], yz = ["title"], bz = ["disabled"], xz = ["disabled"], Sz = {
 		key: 0,
 		class: "fil-info-modal-content"
-	}, Sz = {
+	}, Cz = {
 		key: 0,
 		class: "fil-info-status busy"
-	}, Cz = {
+	}, wz = {
 		key: 1,
 		class: "fil-info-status"
-	}, wz = {
+	}, Tz = {
 		key: 2,
 		class: "fil-info-status warn"
-	}, Tz = {
+	}, Ez = {
 		key: 3,
 		class: "fil-copy-toast"
-	}, Ez = { class: "fil-info-preview-wrap" }, Dz = ["src", "alt"], Oz = { class: "fil-info-grid" }, kz = { class: "fil-info-card" }, Az = { class: "fil-info-card-label" }, jz = { class: "fil-info-card-val" }, Mz = { class: "fil-info-card" }, Nz = { class: "fil-info-card-label" }, Pz = { class: "fil-info-card-val highlight" }, Fz = { class: "fil-info-card" }, Iz = { class: "fil-info-card-label" }, Lz = { class: "fil-info-card-val" }, Rz = { class: "fil-info-card" }, zz = { class: "fil-info-card-label" }, Bz = { class: "fil-info-card-val" }, Vz = { class: "fil-info-card" }, Hz = { class: "fil-info-card-label" }, Uz = { class: "fil-info-card-val" }, Wz = { class: "fil-info-card" }, Gz = { class: "fil-info-card-label" }, Kz = { class: "fil-info-card-val" }, qz = {
+	}, Dz = { class: "fil-info-preview-wrap" }, Oz = ["src", "alt"], kz = { class: "fil-info-grid" }, Az = { class: "fil-info-card" }, jz = { class: "fil-info-card-label" }, Mz = { class: "fil-info-card-val" }, Nz = { class: "fil-info-card" }, Pz = { class: "fil-info-card-label" }, Fz = { class: "fil-info-card-val highlight" }, Iz = { class: "fil-info-card" }, Lz = { class: "fil-info-card-label" }, Rz = { class: "fil-info-card-val" }, zz = { class: "fil-info-card" }, Bz = { class: "fil-info-card-label" }, Vz = { class: "fil-info-card-val" }, Hz = { class: "fil-info-card" }, Uz = { class: "fil-info-card-label" }, Wz = { class: "fil-info-card-val" }, Gz = { class: "fil-info-card" }, Kz = { class: "fil-info-card-label" }, qz = { class: "fil-info-card-val" }, Jz = {
 		key: 4,
 		class: "fil-info-field full"
-	}, Jz = { class: "fil-info-header-row" }, Yz = { class: "fil-info-label" }, Xz = { class: "fil-info-code highlight-code" }, Zz = {
+	}, Yz = { class: "fil-info-header-row" }, Xz = { class: "fil-info-label" }, Zz = { class: "fil-info-code highlight-code" }, Qz = {
 		key: 5,
 		class: "fil-info-field full"
-	}, Qz = { class: "fil-info-label" }, $z = { class: "fil-info-code flex-code" }, eB = ["onClick"], tB = { class: "fil-info-field full" }, nB = { class: "fil-info-label" }, rB = { class: "fil-info-code" }, iB = 400, aB = 6, oB = /*@__PURE__*/ B({
+	}, $z = { class: "fil-info-label" }, eB = { class: "fil-info-code flex-code" }, tB = ["onClick"], nB = { class: "fil-info-field full" }, rB = { class: "fil-info-label" }, iB = { class: "fil-info-code" }, aB = 400, oB = 6, sB = /*@__PURE__*/ B({
 		__name: "LoraLoaderPanel",
 		props: { state: {} },
 		setup(e) {
@@ -27888,7 +27894,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 			let v = X(() => s.value.map((e) => ({
 				value: e,
 				label: _(e)
-			}))), y = X(() => wR(c.value.map((e) => e.name))), b = X(() => c.value.filter((e) => e.enabled).length), x = X(() => {
+			}))), y = X(() => TR(c.value.map((e) => e.name))), b = X(() => c.value.filter((e) => e.enabled).length), x = X(() => {
 				let e = l.value.trim().toLowerCase();
 				return e ? c.value.map((e, t) => ({
 					item: e,
@@ -27897,7 +27903,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 					item: e,
 					originalIndex: t
 				}));
-			}), S = /* @__PURE__ */ R(null), { bandStyle: C } = JI(() => n.state.node, S, { maxWidth: iB }), w = X(() => c.value.length > aB);
+			}), S = /* @__PURE__ */ R(null), { bandStyle: C } = YI(() => n.state.node, S, { maxWidth: aB }), w = X(() => c.value.length > oB);
 			qn(w, (e) => {
 				e || (l.value = "");
 			});
@@ -28168,14 +28174,14 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 					class: m(["fil-cycler-actions-bar", { floated: !!z(C) }]),
 					style: f(z(C) ?? void 0)
 				}, [
-					G("div", QR, [G("button", {
+					G("div", $R, [G("button", {
 						class: "fil-action-link highlight",
 						title: z(t)("Copy all trigger words of active LoRAs to clipboard", "Скопировать триггеры активных LoRA"),
 						onClick: ie
 					}, [Y(z($), {
 						name: "copy",
 						size: 11
-					}), K(" " + I(z(t)("Triggers", "Триггеры")), 1)], 8, $R), G("button", {
+					}), K(" " + I(z(t)("Triggers", "Триггеры")), 1)], 8, ez), G("button", {
 						class: m(["fil-refresh-loras-btn", { spinning: te.value }]),
 						title: z(t)("Re-read the LoRA folder from disk", "Заново прочитать папку LoRA"),
 						"aria-label": z(t)("Refresh the LoRA list", "Обновить список LoRA"),
@@ -28184,9 +28190,9 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 					}, [Y(z($), {
 						name: "repeat",
 						size: 14
-					})], 42, ez)]),
-					G("div", tz, [
-						G("div", nz, [Y(z(E_), {
+					})], 42, tz)]),
+					G("div", nz, [
+						G("div", rz, [Y(z(E_), {
 							"model-value": le.value,
 							options: ue,
 							"option-labels": {
@@ -28196,30 +28202,30 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 							},
 							"onUpdate:modelValue": F
 						}, null, 8, ["model-value", "option-labels"])]),
-						G("div", rz, [
+						G("div", iz, [
 							G("button", {
 								class: "fil-action-link highlight",
 								title: z(t)("Reset every LoRA weight to 1.00", "Сбросить все веса LoRA до 1,00"),
 								onClick: re
-							}, "1.00", 8, iz),
+							}, "1.00", 8, az),
 							G("button", {
 								class: "fil-action-link",
 								title: z(t)("Switch every LoRA on", "Включить все LoRA"),
 								onClick: n[1] ||= (e) => ge(!0)
-							}, I(z(t)("ON", "Вкл")), 9, az),
+							}, I(z(t)("ON", "Вкл")), 9, oz),
 							G("button", {
 								class: "fil-action-link",
 								title: z(t)("Switch every LoRA off", "Выключить все LoRA"),
 								onClick: n[2] ||= (e) => ge(!1)
-							}, I(z(t)("OFF", "Выкл")), 9, oz)
+							}, I(z(t)("OFF", "Выкл")), 9, sz)
 						]),
 						G("button", {
 							class: "fil-action-link danger",
 							title: z(t)("Remove every LoRA from the stack", "Убрать все LoRA из списка"),
 							onClick: _e
-						}, I(z(t)("Clear", "Очистить")), 9, sz)
+						}, I(z(t)("Clear", "Очистить")), 9, cz)
 					]),
-					G("div", cz, [G("button", {
+					G("div", lz, [G("button", {
 						class: "fil-band-add",
 						onClick: ae
 					}, I(z(t)("+ Add LoRA", "+ Добавить LoRA")), 1), c.value.length ? (H(), U("button", {
@@ -28227,23 +28233,23 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						class: "fil-stack-count",
 						title: b.value === c.value.length ? z(t)("Switch every LoRA off", "Выключить все LoRA") : z(t)("Switch every LoRA on", "Включить все LoRA"),
 						onClick: n[3] ||= (e) => ge(b.value !== c.value.length)
-					}, [G("span", { class: m(["fil-stack-switch", { on: b.value > 0 }]) }, null, 2), K(" " + I(b.value) + " / " + I(c.value.length), 1)], 8, lz)) : q("", !0)])
+					}, [G("span", { class: m(["fil-stack-switch", { on: b.value > 0 }]) }, null, 2), K(" " + I(b.value) + " / " + I(c.value.length), 1)], 8, uz)) : q("", !0)])
 				], 6),
-				w.value ? (H(), U("div", uz, [Bn(G("input", {
+				w.value ? (H(), U("div", dz, [Bn(G("input", {
 					"onUpdate:modelValue": n[4] ||= (e) => l.value = e,
 					type: "search",
 					class: "fil-stack-search-input",
 					placeholder: z(t)("Filter LoRA list...", "Фильтр LoRA…"),
 					spellcheck: "false",
 					onKeydown: n[5] ||= sc(() => {}, ["stop"])
-				}, null, 40, dz), [[rc, l.value]])])) : q("", !0),
+				}, null, 40, fz), [[rc, l.value]])])) : q("", !0),
 				Y(ec, {
 					name: "fil-stack-list",
 					tag: "div",
 					class: "fil-cycler-stack",
 					onWheel: n[11] ||= sc(() => {}, ["stop"])
 				}, {
-					default: zn(() => [c.value.length === 0 ? (H(), U("div", fz, [G("span", null, [
+					default: zn(() => [c.value.length === 0 ? (H(), U("div", pz, [G("span", null, [
 						K(I(z(t)("No LoRAs in stack — click", "Список пуст. Нажми")) + " ", 1),
 						G("b", null, I(z(t)("+ Add LoRA", "+ Добавить LoRA")), 1),
 						K(" " + I(z(t)("to build your stack.", "для выбора моделей.")), 1)
@@ -28261,7 +28267,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						onDragleave: (e) => pe(r),
 						onDrop: (e) => me(r, e),
 						onDragend: he
-					}, [G("div", mz, [
+					}, [G("div", hz, [
 						G("div", {
 							class: "fil-drag-handle",
 							title: z(t)("Drag handle to reorder item", "Перетащи для изменения порядка"),
@@ -28270,7 +28276,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						}, [Y(z($), {
 							name: "grip",
 							size: 12
-						})], 40, hz),
+						})], 40, gz),
 						G("button", {
 							class: "fil-row-info-btn",
 							title: z(t)("LoRA information", "Сведения о LoRA"),
@@ -28280,7 +28286,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						}, [Y(z($), {
 							name: "info",
 							size: 14
-						})], 40, gz),
+						})], 40, _z),
 						M(e.name) ? (H(), U("span", {
 							key: 0,
 							class: "fil-missing-badge",
@@ -28288,7 +28294,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						}, [Y(z($), {
 							name: "warning",
 							size: 13
-						})], 8, _z)) : q("", !0),
+						})], 8, vz)) : q("", !0),
 						G("div", {
 							class: "fil-cycler-select-wrap",
 							title: e.name || z(t)("Select LoRA", "Выбери LoRA")
@@ -28314,7 +28320,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 							"placeholder",
 							"onClose",
 							"onUpdate:modelValue"
-						])], 8, vz),
+						])], 8, yz),
 						e.enabled && e.name.trim() ? (H(), U("div", {
 							key: 1,
 							class: m(["fil-weight-cell", { "has-invalid-weight": e.invalidSm !== void 0 }])
@@ -28363,7 +28369,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						"step",
 						"title",
 						"onUpdate:modelValue"
-					])], 2)], 32)) : q("", !0)], 42, pz))), 128))]),
+					])], 2)], 32)) : q("", !0)], 42, mz))), 128))]),
 					_: 1
 				}),
 				Te.value ? (H(), U("div", {
@@ -28396,7 +28402,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						class: "fil-row-menu-icon",
 						name: "arrowUp",
 						size: 12
-					}), K(" " + I(z(t)("Move up", "Выше")), 1)], 8, yz),
+					}), K(" " + I(z(t)("Move up", "Выше")), 1)], 8, bz),
 					G("button", {
 						class: "fil-row-menu-item",
 						disabled: Te.value.index >= c.value.length - 1,
@@ -28405,7 +28411,7 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 						class: "fil-row-menu-icon",
 						name: "arrowDown",
 						size: 12
-					}), K(" " + I(z(t)("Move down", "Ниже")), 1)], 8, bz),
+					}), K(" " + I(z(t)("Move down", "Ниже")), 1)], 8, xz),
 					G("button", {
 						class: "fil-row-menu-item",
 						onClick: n[15] ||= (e) => Oe(() => Ae(Te.value.index))
@@ -28446,68 +28452,68 @@ var JR = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qR(), GR))), YR 
 					width: "520px",
 					resizable: ""
 				}, {
-					default: zn(() => [h.value ? (H(), U("div", xz, [
-						h.value.isLoading ? (H(), U("div", Sz, [n[25] ||= G("span", { class: "fil-info-spinner" }, null, -1), K(" " + I(z(t)("Looking this LoRA up on Civitai…", "Поиск LoRA на Civitai…")), 1)])) : h.value.civitai_status === "not_found" ? (H(), U("div", Cz, I(z(t)("Not on Civitai — everything below is read from the file itself.", "На Civitai не найдено. Данные получены из файла.")), 1)) : h.value.civitai_status === "offline" ? (H(), U("div", wz, I(z(t)("Civitai could not be reached. Showing what the file itself says.", "Civitai недоступен. Данные получены из файла.")), 1)) : q("", !0),
-						g.value ? (H(), U("div", Tz, I(g.value), 1)) : q("", !0),
-						G("div", Ez, [G("img", {
+					default: zn(() => [h.value ? (H(), U("div", Sz, [
+						h.value.isLoading ? (H(), U("div", Cz, [n[25] ||= G("span", { class: "fil-info-spinner" }, null, -1), K(" " + I(z(t)("Looking this LoRA up on Civitai…", "Поиск LoRA на Civitai…")), 1)])) : h.value.civitai_status === "not_found" ? (H(), U("div", wz, I(z(t)("Not on Civitai — everything below is read from the file itself.", "На Civitai не найдено. Данные получены из файла.")), 1)) : h.value.civitai_status === "offline" ? (H(), U("div", Tz, I(z(t)("Civitai could not be reached. Showing what the file itself says.", "Civitai недоступен. Данные получены из файла.")), 1)) : q("", !0),
+						g.value ? (H(), U("div", Ez, I(g.value), 1)) : q("", !0),
+						G("div", Dz, [G("img", {
 							src: `${z(cl)}/model_preview?mode=loras&path=${encodeURIComponent(h.value.fullName)}`,
 							class: "fil-info-preview-img",
 							alt: z(t)("LoRA Preview Thumbnail", "Миниатюра LoRA"),
 							onError: n[21] ||= (e) => e.target.style.display = "none"
-						}, null, 40, Dz)]),
-						G("div", Oz, [
-							G("div", kz, [G("span", Az, I(z(t)("Stack Index", "Позиция в списке")), 1), G("span", jz, "#" + I(h.value.index) + " " + I(z(t)("of", "из")) + " " + I(c.value.length), 1)]),
-							G("div", Mz, [G("span", Nz, I(z(t)("Architecture / Base", "Архитектура / База")), 1), G("span", Pz, I(h.value.base_model || h.value.arch || z(t)("LoRA Adapter", "Адаптер LoRA")), 1)]),
-							G("div", Fz, [G("span", Iz, I(z(t)("File Size", "Размер файла")), 1), G("span", Lz, I(h.value.size_str || z(t)("Reading...", "Чтение…")), 1)]),
-							G("div", Rz, [G("span", zz, I(z(t)("Precision", "Точность")), 1), G("span", Bz, I(h.value.precision || "FP16"), 1)]),
-							G("div", Vz, [G("span", Hz, I(z(t)("Modified Date", "Дата изменения")), 1), G("span", Uz, I(h.value.mtime_str || z(t)("N/A", "Нет данных")), 1)]),
-							G("div", Wz, [G("span", Gz, I(z(t)("Author & Stats", "Автор и статистика")), 1), G("span", Kz, [K(I(h.value.creator || "Civitai Community") + " ", 1), h.value.download_count ? (H(), U(J, { key: 0 }, [K(" (📥 " + I(h.value.download_count) + ")", 1)], 64)) : q("", !0)])])
+						}, null, 40, Oz)]),
+						G("div", kz, [
+							G("div", Az, [G("span", jz, I(z(t)("Stack Index", "Позиция в списке")), 1), G("span", Mz, "#" + I(h.value.index) + " " + I(z(t)("of", "из")) + " " + I(c.value.length), 1)]),
+							G("div", Nz, [G("span", Pz, I(z(t)("Architecture / Base", "Архитектура / База")), 1), G("span", Fz, I(h.value.base_model || h.value.arch || z(t)("LoRA Adapter", "Адаптер LoRA")), 1)]),
+							G("div", Iz, [G("span", Lz, I(z(t)("File Size", "Размер файла")), 1), G("span", Rz, I(h.value.size_str || z(t)("Reading...", "Чтение…")), 1)]),
+							G("div", zz, [G("span", Bz, I(z(t)("Precision", "Точность")), 1), G("span", Vz, I(h.value.precision || "FP16"), 1)]),
+							G("div", Hz, [G("span", Uz, I(z(t)("Modified Date", "Дата изменения")), 1), G("span", Wz, I(h.value.mtime_str || z(t)("N/A", "Нет данных")), 1)]),
+							G("div", Gz, [G("span", Kz, I(z(t)("Author & Stats", "Автор и статистика")), 1), G("span", qz, [K(I(h.value.creator || "Civitai Community") + " ", 1), h.value.download_count ? (H(), U(J, { key: 0 }, [K(" (📥 " + I(h.value.download_count) + ")", 1)], 64)) : q("", !0)])])
 						]),
-						h.value.trigger_words ? (H(), U("div", qz, [G("div", Jz, [G("span", Yz, I(z(t)("Trigger Words:", "Триггеры:")), 1), G("button", {
+						h.value.trigger_words ? (H(), U("div", Jz, [G("div", Yz, [G("span", Xz, I(z(t)("Trigger Words:", "Триггеры:")), 1), G("button", {
 							class: "fil-copy-mini-btn",
 							onClick: n[22] ||= (e) => ce(h.value.trigger_words || "", z(t)("Trigger Words", "Триггеры"))
 						}, [Y(z($), {
 							name: "copy",
 							size: 11
-						}), K(" " + I(z(t)("Copy All", "Копировать всё")), 1)])]), G("code", Xz, I(h.value.trigger_words), 1)])) : q("", !0),
-						h.value.sample_prompts && h.value.sample_prompts.length > 0 ? (H(), U("div", Zz, [G("span", Qz, I(z(t)("Sample Prompts (Civitai):", "Примеры промптов (Civitai):")), 1), (H(!0), U(J, null, V(h.value.sample_prompts, (e, r) => (H(), U("div", {
+						}), K(" " + I(z(t)("Copy All", "Копировать всё")), 1)])]), G("code", Zz, I(h.value.trigger_words), 1)])) : q("", !0),
+						h.value.sample_prompts && h.value.sample_prompts.length > 0 ? (H(), U("div", Qz, [G("span", $z, I(z(t)("Sample Prompts (Civitai):", "Примеры промптов (Civitai):")), 1), (H(!0), U(J, null, V(h.value.sample_prompts, (e, r) => (H(), U("div", {
 							key: r,
 							class: "fil-sample-prompt-item"
-						}, [G("code", $z, I(e), 1), G("button", {
+						}, [G("code", eB, I(e), 1), G("button", {
 							class: "fil-copy-mini-btn",
 							onClick: (n) => ce(e, `${z(t)("Sample Prompt", "Пример промпта")} #${r + 1}`)
 						}, [Y(z($), {
 							name: "copy",
 							size: 11
-						}), n[26] ||= K(" Copy ", -1)], 8, eB)]))), 128))])) : q("", !0),
-						G("div", tB, [G("span", nB, I(z(t)("Full Relative Path:", "Полный относительный путь:")), 1), G("code", rB, I(h.value.fullName), 1)])
+						}), n[26] ||= K(" Copy ", -1)], 8, tB)]))), 128))])) : q("", !0),
+						G("div", nB, [G("span", rB, I(z(t)("Full Relative Path:", "Полный относительный путь:")), 1), G("code", iB, I(h.value.fullName), 1)])
 					])) : q("", !0)]),
 					_: 1
 				}, 8, ["open", "title"])
 			], 2));
 		}
 	});
-})), cB = r((() => {})), lB = /* @__PURE__ */ i({ default: () => uB }), uB, dB = r((() => {
-	sB(), sB(), cB(), bd(), uB = /*#__PURE__*/ yd(oB, [["__scopeId", "data-v-2bdcc92b"]]);
+})), lB = r((() => {})), uB = /* @__PURE__ */ i({ default: () => dB }), dB, fB = r((() => {
+	cB(), cB(), lB(), bd(), dB = /*#__PURE__*/ yd(sB, [["__scopeId", "data-v-2bdcc92b"]]);
 }));
 Z(), ud(), Xd(), of(), mf();
-var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB = 460, mB = [
+var pB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (fB(), uB))), mB = 460, hB = [
 	"lora_list",
 	"filter_pattern",
 	"strength_model",
 	"strength_clip",
 	"skip_on_error"
-], hB = {
+], gB = {
 	id: "FiLLoraLoader",
 	register(e, t) {
 		sd(e, {
-			minSize: [pB, 120],
-			initialWidth: pB,
+			minSize: [mB, 120],
+			initialWidth: mB,
 			family: "tool",
 			description: "Stacks LoRA adapters onto MODEL and CLIP, each with its own weights and on/off switch."
 		});
 		let n = e.prototype, r = (e, t) => {
-			for (let n of mB) {
+			for (let n of hB) {
 				let r = Q(e, n);
 				r && (t[n] = r.value);
 			}
@@ -28515,7 +28521,7 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 		n.onNodeCreated = function(...e) {
 			let t = i?.apply(this, e), n = this, a = {};
 			r(n, a);
-			for (let e of mB) Qd(n, e);
+			for (let e of hB) Qd(n, e);
 			let o = {
 				nodeState: $d(n, a),
 				initialValues: { ...a },
@@ -28525,7 +28531,7 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 				value: n,
 				enumerable: !1,
 				configurable: !0
-			}), n._filCyclerState = o, Array.isArray(n.inputs) && (n.inputs = n.inputs.filter((e) => !!(e && e.name && e.name.trim()))), Jd(n, "fil_lora_loader_view", fB, {
+			}), n._filCyclerState = o, Array.isArray(n.inputs) && (n.inputs = n.inputs.filter((e) => !!(e && e.name && e.name.trim()))), Jd(n, "fil_lora_loader_view", pB, {
 				state: o,
 				height: 280
 			}), t;
@@ -28540,21 +28546,21 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 			return Yd(this), o?.apply(this, e);
 		}, pf(e);
 	}
-}, gB, _B, vB, yB, bB, xB, SB, CB, wB, TB, EB, DB, OB, kB, AB, jB, MB, NB, PB, FB, IB, LB, RB, zB, BB, VB, HB = r((() => {
-	Z(), Lw(), tk(), mp(), of(), lS(), aV(), gB = { class: "fil-ee-root" }, _B = ["title"], vB = { class: "fil-ee-head-count" }, yB = {
+}, _B, vB, yB, bB, xB, SB, CB, wB, TB, EB, DB, OB, kB, AB, jB, MB, NB, PB, FB, IB, LB, RB, zB, BB, VB, HB, UB = r((() => {
+	Z(), Lw(), tk(), mp(), of(), lS(), oV(), _B = { class: "fil-ee-root" }, vB = ["title"], yB = { class: "fil-ee-head-count" }, bB = {
 		key: 0,
 		class: "fil-ee-badge-active"
-	}, bB = { class: "fil-ee-grid-2" }, xB = {
+	}, xB = { class: "fil-ee-grid-2" }, SB = {
 		key: 0,
 		class: "fil-ee-cards"
-	}, SB = { class: "fil-ee-card-row" }, CB = ["src", "title"], wB = ["title"], TB = { class: "fil-ee-card-row" }, EB = { class: "fil-ee-slot-val" }, DB = ["title"], OB = {
+	}, CB = { class: "fil-ee-card-row" }, wB = ["src", "title"], TB = ["title"], EB = { class: "fil-ee-card-row" }, DB = { class: "fil-ee-slot-val" }, OB = ["title"], kB = {
 		key: 1,
 		class: "fil-ee-no-refs"
-	}, kB = { class: "fil-ee-engine" }, AB = { class: "fil-ee-engine-head" }, jB = { class: "fil-ee-field" }, MB = ["title"], NB = { class: "fil-ee-grid-2" }, PB = { class: "fil-ee-system-box" }, FB = { class: "fil-ee-field" }, IB = ["title"], LB = ["title"], RB = "whole run", zB = -1, BB = 2, VB = /*@__PURE__*/ B({
+	}, AB = { class: "fil-ee-engine" }, jB = { class: "fil-ee-engine-head" }, MB = { class: "fil-ee-field" }, NB = ["title"], PB = { class: "fil-ee-grid-2" }, FB = { class: "fil-ee-system-box" }, IB = { class: "fil-ee-field" }, LB = ["title"], RB = ["title"], zB = "whole run", BB = -1, VB = 2, HB = /*@__PURE__*/ B({
 		__name: "EditEncoderPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n, tPlural: r } = cp(), i = ek.FiLEditEncoder.inputs.optional, { setFieldEl: a, isLinked: o } = cS(t.state, ZB), s = (e, t) => o(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
+			let t = e, { t: n, tPlural: r } = cp(), i = ek.FiLEditEncoder.inputs.optional, { setFieldEl: a, isLinked: o } = cS(t.state, QB), s = (e, t) => o(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
 			function c(e, n) {
 				return X({
 					get: () => String(t.state.nodeState[e] ?? t.state.initialValues[e] ?? n),
@@ -28600,7 +28606,7 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 				}
 				let t = Array.isArray(e) ? e : [];
 				return Array.from({ length: d.value }, (e, n) => {
-					let r = t[n], i = typeof r?.role == "string" ? r.role : E, a = Number(r?.strength), o = Number.isFinite(a) ? Math.min(BB, Math.max(zB, a)) : 1, s = typeof r?.window == "string" ? r.window : RB, c = D.includes(s) ? s : RB, l = T.includes(i) ? i : k[i] ?? E, u = typeof r?.treatment == "string" ? r.treatment : void 0;
+					let r = t[n], i = typeof r?.role == "string" ? r.role : E, a = Number(r?.strength), o = Number.isFinite(a) ? Math.min(VB, Math.max(BB, a)) : 1, s = typeof r?.window == "string" ? r.window : zB, c = D.includes(s) ? s : zB, l = T.includes(i) ? i : k[i] ?? E, u = typeof r?.treatment == "string" ? r.treatment : void 0;
 					return {
 						role: T.includes(l) ? l : E,
 						strength: o,
@@ -28610,10 +28616,10 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 				});
 			});
 			function j(e) {
-				let t = e.some((e) => e.role !== E || e.strength !== 1 || e.window !== RB || e.treatment);
+				let t = e.some((e) => e.role !== E || e.strength !== 1 || e.window !== zB || e.treatment);
 				h.value = t ? JSON.stringify(e.map((e) => {
 					let t = { role: e.role };
-					return e.strength !== 1 && (t.strength = e.strength), e.window !== RB && (t.window = e.window), e.treatment && (t.treatment = e.treatment), t;
+					return e.strength !== 1 && (t.strength = e.strength), e.window !== zB && (t.window = e.window), e.treatment && (t.treatment = e.treatment), t;
 				})) : "";
 			}
 			function ee(e, t) {
@@ -28687,11 +28693,11 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 					full: e.summary
 				};
 			});
-			return (e, t) => (H(), U("div", gB, [
+			return (e, t) => (H(), U("div", _B, [
 				G("div", {
 					class: "fil-ee-head",
 					title: z(n)("eep_refs_tt", "Reference images wired into the slots below the panel — each one adds a latent to the conditioning.")
-				}, [G("span", vB, "🖼️ " + I(d.value) + " " + I(z(r)("eep_refs", d.value, "reference", "references", "references")), 1), d.value > 0 ? (H(), U("span", yB, "ACTIVE")) : q("", !0)], 8, _B),
+				}, [G("span", yB, "🖼️ " + I(d.value) + " " + I(z(r)("eep_refs", d.value, "reference", "references", "references")), 1), d.value > 0 ? (H(), U("span", bB, "ACTIVE")) : q("", !0)], 8, vB),
 				Y(z(Av), {
 					ref: (e) => z(a)("prompt", e),
 					modelValue: z(f),
@@ -28706,7 +28712,7 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 					"placeholder",
 					"title"
 				]),
-				G("div", bB, [Y(z(A_), {
+				G("div", xB, [Y(z(A_), {
 					ref: (e) => z(a)("prompt_strength", e),
 					"model-value": z(g),
 					min: 0,
@@ -28758,22 +28764,22 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 					"label",
 					"title"
 				]),
-				d.value > 0 ? (H(), U("div", xB, [(H(!0), U(J, null, V(A.value, (e, t) => (H(), U("div", {
+				d.value > 0 ? (H(), U("div", SB, [(H(!0), U(J, null, V(A.value, (e, t) => (H(), U("div", {
 					key: t,
 					class: "fil-ee-card"
 				}, [
-					G("div", SB, [
+					G("div", CB, [
 						ne(t) ? (H(), U("img", {
 							key: 0,
 							class: "fil-ee-thumb",
 							src: ne(t),
 							alt: "",
 							title: te.value
-						}, null, 8, CB)) : (H(), U("div", {
+						}, null, 8, wB)) : (H(), U("div", {
 							key: 1,
 							class: "fil-ee-slot-badge",
 							title: t === 0 ? z(n)("eep_slot_primary", "Primary / Mask") : ""
-						}, I(z(n)("eep_slot_ref", "Ref #")) + I(t + 1), 9, wB)),
+						}, I(z(n)("eep_slot_ref", "Ref #")) + I(t + 1), 9, TB)),
 						Y(z(E_), {
 							class: "fil-ee-role",
 							"model-value": e.role,
@@ -28800,10 +28806,10 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 							"onUpdate:modelValue"
 						])
 					]),
-					G("div", TB, [G("span", EB, I(re(e.strength)), 1), Y(z(A_), {
+					G("div", EB, [G("span", DB, I(re(e.strength)), 1), Y(z(A_), {
 						"model-value": e.strength,
-						min: zB,
-						max: BB,
+						min: BB,
+						max: VB,
 						step: .05,
 						title: ce.value,
 						"onUpdate:modelValue": (e) => N(t, e)
@@ -28816,14 +28822,14 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 						key: 0,
 						class: "fil-ee-card-note",
 						title: P(t)
-					}, "⚠️ " + I(P(t)), 9, DB)) : q("", !0)
-				]))), 128))])) : (H(), U("div", OB, " 🔌 " + I(z(n)("eep_no_refs", "No reference images wired — connect images to image0..image3 inputs")), 1)),
-				G("div", kB, [
-					G("div", AB, I(z(n)("eep_engine_settings", "⚙️ VLM & Latents Engine")), 1),
-					G("div", jB, [G("span", {
+					}, "⚠️ " + I(P(t)), 9, OB)) : q("", !0)
+				]))), 128))])) : (H(), U("div", kB, " 🔌 " + I(z(n)("eep_no_refs", "No reference images wired — connect images to image0..image3 inputs")), 1)),
+				G("div", AB, [
+					G("div", jB, I(z(n)("eep_engine_settings", "⚙️ VLM & Latents Engine")), 1),
+					G("div", MB, [G("span", {
 						class: "fil-ee-field-label",
 						title: z(n)("ee_method", "Only used when reference_mode sends latents.")
-					}, I(z(n)("eep_latents_method", "Reference Latents Method")), 9, MB), Y(z(E_), {
+					}, I(z(n)("eep_latents_method", "Reference Latents Method")), 9, NB), Y(z(E_), {
 						modelValue: z(v),
 						"onUpdate:modelValue": t[4] ||= (e) => /* @__PURE__ */ L(v) ? v.value = e : null,
 						options: de.value,
@@ -28834,7 +28840,7 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 						"options",
 						"title"
 					])]),
-					G("div", NB, [Y(z(A_), {
+					G("div", PB, [Y(z(A_), {
 						"model-value": z(x),
 						min: z(y)?.min ?? .01,
 						max: z(y)?.max ?? 4,
@@ -28871,10 +28877,10 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 						"label",
 						"title"
 					])]),
-					G("div", PB, [G("div", FB, [G("span", {
+					G("div", FB, [G("div", IB, [G("span", {
 						class: "fil-ee-field-label",
 						title: z(n)("ee_preset", "Role sent to the text encoder.")
-					}, I(z(n)("eep_system_preset", "System Preset")), 9, IB), Y(z(E_), {
+					}, I(z(n)("eep_system_preset", "System Preset")), 9, LB), Y(z(E_), {
 						modelValue: z(C),
 						"onUpdate:modelValue": t[7] ||= (e) => /* @__PURE__ */ L(C) ? C.value = e : null,
 						options: pe.value,
@@ -28900,34 +28906,34 @@ var fB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (dB(), lB))), pB 
 					key: 2,
 					class: m(["fil-ee-report", { warned: ge.value.warned }]),
 					title: ge.value.full
-				}, I(ge.value.warned ? "⚠️" : "✅") + " " + I(ge.value.text), 11, LB)) : q("", !0)
+				}, I(ge.value.warned ? "⚠️" : "✅") + " " + I(ge.value.text), 11, RB)) : q("", !0)
 			]));
 		}
 	});
-})), UB = r((() => {})), WB = /* @__PURE__ */ i({ default: () => GB }), GB, KB = r((() => {
-	HB(), HB(), UB(), bd(), GB = /*#__PURE__*/ yd(VB, [["__scopeId", "data-v-dc456f58"]]);
+})), WB = r((() => {})), GB = /* @__PURE__ */ i({ default: () => KB }), KB, qB = r((() => {
+	UB(), UB(), WB(), bd(), KB = /*#__PURE__*/ yd(HB, [["__scopeId", "data-v-dc456f58"]]);
 }));
 //#endregion
 //#region src/nodes2/nodes/edit_encoder.ts
-function qB(e) {
+function JB(e) {
 	let t = e.widgets;
 	if (!t) return;
-	let n = new Map($B.map((e, t) => [e, t]));
+	let n = new Map(eV.map((e, t) => [e, t]));
 	t.sort((e, t) => (n.get(e.name ?? "") ?? n.size) - (n.get(t.name ?? "") ?? n.size));
 }
-function JB(e) {
-	return (e.inputs ?? []).filter((t) => typeof t.name == "string" && rV.test(t.name) && c(e, t)).length;
-}
 function YB(e) {
+	return (e.inputs ?? []).filter((t) => typeof t.name == "string" && iV.test(t.name) && c(e, t)).length;
+}
+function XB(e) {
 	let t = e._filEditEncoderState;
 	return t?.ui ? (/* @__PURE__ */ ut(t)).ui : null;
 }
-var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
-	u(), Z(), ud(), Xd(), of(), sS(), mf(), XB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (KB(), WB))), ZB = [
+var ZB, QB, $B, eV, tV, nV, rV, iV, aV, oV = r((() => {
+	u(), Z(), ud(), Xd(), of(), sS(), mf(), ZB = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (qB(), GB))), QB = [
 		"prompt",
 		"prompt_strength",
 		"reference_strength"
-	], QB = ["reference_treatment", "treatment_per_reference"], $B = [
+	], $B = ["reference_treatment", "treatment_per_reference"], eV = [
 		"prompt",
 		"system_preset",
 		"reference_mode",
@@ -28940,23 +28946,23 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 		"vision_megapixels",
 		"latent_megapixels",
 		"prompt_strength"
-	], eV = {
+	], tV = {
 		prompt: "",
 		reference_mode: "vision",
 		reference_cards: "",
 		system_preset: "none",
 		system_prompt: "",
 		reference_latents_method: "index_timestep_zero"
-	}, tV = {
+	}, nV = {
 		reference_strength: 1,
 		prompt_strength: 1,
 		vision_megapixels: .15,
 		latent_megapixels: 1
-	}, nV = [
-		...Object.keys(eV),
+	}, rV = [
 		...Object.keys(tV),
-		...QB
-	], rV = /(^|\.)image\d+$/, iV = {
+		...Object.keys(nV),
+		...$B
+	], iV = /(^|\.)image\d+$/, aV = {
 		id: "FiLEditEncoder",
 		register(e, t) {
 			sd(e, {
@@ -28971,20 +28977,20 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(eV)) t[n] = ef(Q(e, n), "string", eV[n]);
-				for (let n of Object.keys(tV)) t[n] = ef(Q(e, n), "number", tV[n]);
+				for (let n of Object.keys(tV)) t[n] = ef(Q(e, n), "string", tV[n]);
+				for (let n of Object.keys(nV)) t[n] = ef(Q(e, n), "number", nV[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this;
-				qB(n);
+				JB(n);
 				let a = {};
 				r(n, a);
-				for (let e of nV) Qd(n, e);
+				for (let e of rV) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
 					ui: {
-						refs: JB(n),
+						refs: YB(n),
 						lastRun: n._filEditEncoderLastRun ?? null
 					}
 				};
@@ -28992,23 +28998,23 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filEditEncoderState = o, Jd(n, "fil_edit_encoder_view", XB, {
+				}), n._filEditEncoderState = o, Jd(n, "fil_edit_encoder_view", ZB, {
 					state: o,
 					height: 380
-				}), qx(this, ZB), t;
+				}), qx(this, QB), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filEditEncoderState;
 				if (!i) return t;
 				r(n, i.nodeState);
-				let o = YB(n);
-				return o && (o.refs = JB(n)), qx(this, ZB), t;
+				let o = XB(n);
+				return o && (o.refs = YB(n)), qx(this, QB), t;
 			};
 			let o = n.onConnectionsChange;
 			n.onConnectionsChange = function(...e) {
-				let t = o?.apply(this, e), n = YB(this);
-				return n && (n.refs = JB(this)), t;
+				let t = o?.apply(this, e), n = XB(this);
+				return n && (n.refs = YB(this)), t;
 			};
 			let s = n.onExecuted;
 			n.onExecuted = function(e, ...t) {
@@ -29016,7 +29022,7 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				if (r && typeof r == "object") {
 					let e = this;
 					e._filEditEncoderLastRun = r;
-					let t = YB(this);
+					let t = XB(this);
 					t && (t.lastRun = r);
 				}
 				return n;
@@ -29024,15 +29030,15 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 			let c = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), c?.apply(this, e);
-			}, Qx(n, ZB, "_filEditEncoderState"), pf(e);
+			}, Qx(n, QB, "_filEditEncoderState"), pf(e);
 		}
 	};
-})), oV, sV, cV, lV = r((() => {
-	Z(), Lw(), mp(), su(), of(), lS(), yV(), oV = { class: "fil-pd-root" }, sV = { class: "fil-pd-instruction-row" }, cV = /*@__PURE__*/ B({
+})), sV, cV, lV, uV = r((() => {
+	Z(), Lw(), mp(), su(), of(), lS(), bV(), sV = { class: "fil-pd-root" }, cV = { class: "fil-pd-instruction-row" }, lV = /*@__PURE__*/ B({
 		__name: "PromptDirectorPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, hV, [
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, gV, [
 				"seed",
 				"control_after_generate",
 				"mode",
@@ -29096,8 +29102,8 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				ru: n("pda_lang_ru", "🇷🇺 Russian"),
 				zh: "🇨🇳 中文"
 			}));
-			return (t, o) => (H(), U("div", oV, [
-				G("div", sV, [Y(z(Av), {
+			return (t, o) => (H(), U("div", sV, [
+				G("div", cV, [Y(z(Av), {
 					"data-fil-field": "instruction",
 					ref: (e) => z(r)("instruction", e),
 					modelValue: z(l),
@@ -29230,21 +29236,21 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 			]));
 		}
 	});
-})), uV = r((() => {})), dV = /* @__PURE__ */ i({ default: () => fV }), fV, pV = r((() => {
-	lV(), lV(), uV(), bd(), fV = /*#__PURE__*/ yd(cV, [["__scopeId", "data-v-3c782448"]]);
-})), mV, hV, gV, _V, vV, yV = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), dm(), mV = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (pV(), dV))), hV = [
+})), dV = r((() => {})), fV = /* @__PURE__ */ i({ default: () => pV }), pV, mV = r((() => {
+	uV(), uV(), dV(), bd(), pV = /*#__PURE__*/ yd(lV, [["__scopeId", "data-v-3c782448"]]);
+})), hV, gV, _V, vV, yV, bV = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), dm(), hV = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (mV(), fV))), gV = [
 		"instruction",
 		"source_prompt",
 		"seed"
-	], gV = {
+	], _V = {
 		instruction: "",
 		source_prompt: "",
 		language: "en",
 		control_after_generate: "fixed",
 		mode: "DiT Image (Static)",
 		camera_motion: "Auto / Freeform"
-	}, _V = { seed: 0 }, vV = {
+	}, vV = { seed: 0 }, yV = {
 		id: "FiLPromptDirector",
 		register(e, t) {
 			sd(e, {
@@ -29259,8 +29265,8 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(gV)) t[n] = ef(Q(e, n), "string", gV[n]);
-				for (let n of Object.keys(_V)) t[n] = ef(Q(e, n), "number", _V[n]);
+				for (let n of Object.keys(_V)) t[n] = ef(Q(e, n), "string", _V[n]);
+				for (let n of Object.keys(vV)) t[n] = ef(Q(e, n), "number", vV[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this;
@@ -29269,7 +29275,7 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				a?.options && (a.options.max = 2 ** 53 - 1);
 				let o = {};
 				r(n, o);
-				for (let e of [...Object.keys(gV), ...Object.keys(_V)]) Qd(n, e);
+				for (let e of [...Object.keys(_V), ...Object.keys(vV)]) Qd(n, e);
 				let s = {
 					nodeState: $d(n, o),
 					initialValues: { ...o },
@@ -29279,31 +29285,31 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filPromptDirectorState = s, Jd(n, "fil_prompt_director_view", mV, {
+				}), n._filPromptDirectorState = s, Jd(n, "fil_prompt_director_view", hV, {
 					state: s,
 					height: 200,
 					growable: !0
-				}), qx(this, hV), t;
+				}), qx(this, gV), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this;
 				lm(n, e[0] ?? {});
 				let i = n._filPromptDirectorState;
-				return i ? (r(n, i.nodeState), qx(this, hV), t) : t;
+				return i ? (r(n, i.nodeState), qx(this, gV), t) : t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, hV, "_filPromptDirectorState"), pf(e);
+			}, Qx(n, gV, "_filPromptDirectorState"), pf(e);
 		}
 	};
-})), bV, xV, SV, CV = r((() => {
-	Z(), Lw(), mp(), lS(), MV(), bV = { class: "fil-pr-root" }, xV = { class: "fil-pr-prompt-row" }, SV = /*@__PURE__*/ B({
+})), xV, SV, CV, wV = r((() => {
+	Z(), Lw(), mp(), lS(), NV(), xV = { class: "fil-pr-root" }, SV = { class: "fil-pr-prompt-row" }, CV = /*@__PURE__*/ B({
 		__name: "PrompterPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, kV), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, AV), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
 			function o(e, n) {
 				return X({
 					get: () => String(t.state.nodeState[e] ?? t.state.initialValues[e] ?? n),
@@ -29313,7 +29319,7 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				});
 			}
 			let s = o("prompt", "");
-			return (t, o) => (H(), U("div", bV, [G("div", xV, [Y(z(Av), {
+			return (t, o) => (H(), U("div", xV, [G("div", SV, [Y(z(Av), {
 				ref: (e) => z(r)("prompt", e),
 				class: "fil-pr-grow",
 				modelValue: z(s),
@@ -29341,10 +29347,10 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 			])])]));
 		}
 	});
-})), wV = r((() => {})), TV = /* @__PURE__ */ i({ default: () => EV }), EV, DV = r((() => {
-	CV(), CV(), wV(), bd(), EV = /*#__PURE__*/ yd(SV, [["__scopeId", "data-v-a0830abc"]]);
-})), OV, kV, AV, jV, MV = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), OV = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (DV(), TV))), kV = ["prompt"], AV = { prompt: "" }, jV = {
+})), TV = r((() => {})), EV = /* @__PURE__ */ i({ default: () => DV }), DV, OV = r((() => {
+	wV(), wV(), TV(), bd(), DV = /*#__PURE__*/ yd(CV, [["__scopeId", "data-v-a0830abc"]]);
+})), kV, AV, jV, MV, NV = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), kV = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (OV(), EV))), AV = ["prompt"], jV = { prompt: "" }, MV = {
 		id: "FiLPrompter",
 		register(e, t) {
 			sd(e, {
@@ -29359,7 +29365,7 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(AV)) t[n] = ef(Q(e, n), "string", AV[n]);
+				for (let n of Object.keys(jV)) t[n] = ef(Q(e, n), "string", jV[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
@@ -29373,36 +29379,36 @@ var XB, ZB, QB, $B, eV, tV, nV, rV, iV, aV = r((() => {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filPrompterState = o, Jd(n, "fil_prompter_view", OV, {
+				}), n._filPrompterState = o, Jd(n, "fil_prompter_view", kV, {
 					state: o,
 					height: 120,
 					growable: !0
-				}), qx(this, kV), t;
+				}), qx(this, AV), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filPrompterState;
-				return i ? (r(n, i.nodeState), qx(this, kV), t) : t;
+				return i ? (r(n, i.nodeState), qx(this, AV), t) : t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, kV, "_filPrompterState"), pf(e);
+			}, Qx(n, AV, "_filPrompterState"), pf(e);
 		}
 	};
 }));
 //#endregion
 //#region src/nodes2/pauseWorkflow.ts
-function NV(e) {
+function PV(e) {
 	return e === "mode" || e === "action";
 }
-function PV(e) {
+function FV(e) {
 	if (!e || typeof e != "object") return;
 	let t = e, n = Array.isArray(t.nodes) ? t.nodes : [], r = /* @__PURE__ */ new Map();
 	for (let e of n) {
-		if (e.type !== "FiLPause" || !e.inputs?.some((e) => NV(e.name))) continue;
+		if (e.type !== "FiLPause" || !e.inputs?.some((e) => PV(e.name))) continue;
 		let t = /* @__PURE__ */ new Map();
-		e.inputs = e.inputs.filter((e, n) => NV(e.name) ? !1 : (t.set(n, t.size), !0)), r.set(String(e.id), t);
+		e.inputs = e.inputs.filter((e, n) => PV(e.name) ? !1 : (t.set(n, t.size), !0)), r.set(String(e.id), t);
 	}
 	if (r.size && Array.isArray(t.links)) {
 		let e = /* @__PURE__ */ new Set();
@@ -29413,26 +29419,26 @@ function PV(e) {
 			return a === void 0 ? (e.add(n ? t[0] : t.id), !1) : (n ? t[4] = a : t.target_slot = a, !0);
 		}), e.size) for (let t of n) for (let n of t.outputs ?? []) n.links?.some((t) => e.has(t)) && (n.links = n.links.filter((t) => !e.has(t)));
 	}
-	for (let e of t.definitions?.subgraphs ?? []) PV(e);
+	for (let e of t.definitions?.subgraphs ?? []) FV(e);
 }
 //#endregion
 //#region src/components/nodes/PausePanel.vue?vue&type=script&setup=true&lang.ts
-var FV, IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV = r((() => {
-	Z(), np(), Ip(), Sf(), Jf(), mp(), FV = { class: "fil-pause" }, IV = { class: "fil-pause-viewer" }, LV = { class: "fil-pause-frame" }, RV = ["src", "alt"], zV = { key: 1 }, BV = {
+var IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV, XV = r((() => {
+	Z(), np(), Ip(), Sf(), Jf(), mp(), IV = { class: "fil-pause" }, LV = { class: "fil-pause-viewer" }, RV = { class: "fil-pause-frame" }, zV = ["src", "alt"], BV = { key: 1 }, VV = {
 		key: 2,
 		class: "fil-pause-placeholder"
-	}, VV = {
+	}, HV = {
 		key: 3,
 		class: "fil-pause-placeholder"
-	}, HV = ["aria-label"], UV = [
+	}, UV = ["aria-label"], WV = [
 		"href",
 		"aria-disabled",
 		"aria-label",
 		"title"
-	], WV = { class: "fil-pause-caption" }, GV = ["title"], KV = {
+	], GV = { class: "fil-pause-caption" }, KV = ["title"], qV = {
 		key: 0,
 		class: "fil-pause-batch"
-	}, qV = { class: "fil-pause-controls" }, JV = /*@__PURE__*/ B({
+	}, JV = { class: "fil-pause-controls" }, YV = /*@__PURE__*/ B({
 		__name: "PausePanel",
 		props: { state: {} },
 		setup(e) {
@@ -29502,17 +29508,17 @@ var FV, IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV = r((() => {
 					l.value = t("pause_save_failed", "Could not save to output.");
 				}
 			}
-			return (e, o) => (H(), U("section", FV, [G("div", IV, [
-				G("div", LV, [d.value ? (H(), U("img", {
+			return (e, o) => (H(), U("section", IV, [G("div", LV, [
+				G("div", RV, [d.value ? (H(), U("img", {
 					key: 0,
 					src: s.value,
 					alt: z(t)("pause_preview", "Paused image"),
 					onError: o[0] ||= (e) => u.value = !0
-				}, null, 40, RV)) : u.value ? (H(), U("span", zV, I(z(t)("pause_preview_expired", "Preview expired. Run again.")), 1)) : r.value?.latent_shape.length ? (H(), U("div", BV, [
+				}, null, 40, zV)) : u.value ? (H(), U("span", BV, I(z(t)("pause_preview_expired", "Preview expired. Run again.")), 1)) : r.value?.latent_shape.length ? (H(), U("div", VV, [
 					o[6] ||= G("strong", null, "LATENT", -1),
 					G("code", null, I(r.value.latent_shape.join(" × ")), 1),
 					G("span", null, I(z(t)("pause_latent_preview", "Connect an IMAGE for preview.")), 1)
-				])) : (H(), U("div", VV, [Y($, {
+				])) : (H(), U("div", HV, [Y($, {
 					name: "camera",
 					size: 19,
 					"aria-hidden": "true"
@@ -29534,7 +29540,7 @@ var FV, IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV = r((() => {
 						name: "expand",
 						size: 14,
 						"aria-hidden": "true"
-					})], 8, UV),
+					})], 8, WV),
 					Y(Fp, {
 						variant: "icon",
 						icon: "copy",
@@ -29571,15 +29577,15 @@ var FV, IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV = r((() => {
 						"aria-label",
 						"title"
 					])
-				], 8, HV),
-				G("div", WV, [G("div", {
+				], 8, UV),
+				G("div", GV, [G("div", {
 					class: "fil-pause-status",
 					role: "status",
 					title: l.value || p.value
 				}, [G("i", {
 					class: m(["fil-pause-indicator", { active: f.value && r.value?.status === "paused" }]),
 					"aria-hidden": "true"
-				}, null, 2), G("span", null, I(l.value || p.value), 1)], 8, GV), i.value.length > 1 ? (H(), U("div", KV, [
+				}, null, 2), G("span", null, I(l.value || p.value), 1)], 8, KV), i.value.length > 1 ? (H(), U("div", qV, [
 					Y(Fp, {
 						class: "fil-pause-prev",
 						variant: "icon",
@@ -29597,7 +29603,7 @@ var FV, IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV = r((() => {
 						onClick: o[2] ||= (e) => a.value = (a.value + 1) % i.value.length
 					}, null, 8, ["aria-label", "title"])
 				])) : q("", !0)])
-			]), G("div", qV, [
+			]), G("div", JV, [
 				Y(qf, {
 					modelValue: n.value,
 					"onUpdate:modelValue": o[3] ||= (e) => n.value = e,
@@ -29628,26 +29634,26 @@ var FV, IV, LV, RV, zV, BV, VV, HV, UV, WV, GV, KV, qV, JV, YV = r((() => {
 			])]));
 		}
 	});
-})), XV = r((() => {})), ZV = /* @__PURE__ */ i({ default: () => QV }), QV, $V = r((() => {
-	YV(), YV(), XV(), bd(), QV = /*#__PURE__*/ yd(JV, [["__scopeId", "data-v-5834572d"]]);
+})), ZV = r((() => {})), QV = /* @__PURE__ */ i({ default: () => $V }), $V, eH = r((() => {
+	XV(), XV(), ZV(), bd(), $V = /*#__PURE__*/ yd(YV, [["__scopeId", "data-v-5834572d"]]);
 }));
 Z(), Xd(), ud(), of(), nC();
-var eH = /* @__PURE__ */ mr(() => Promise.resolve().then(() => ($V(), ZV))), tH = /* @__PURE__ */ new WeakMap();
-function nH(e) {
-	for (let t = (e.inputs?.length ?? 0) - 1; t >= 0; t--) NV(e.inputs?.[t]?.name) && e.removeInput?.(t);
-}
-function rH(e, t) {
-	let n = tH.get(/* @__PURE__ */ vt(e)), r = t?.fil_pause?.[0];
-	n && r && (n.preview = r);
+var tH = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (eH(), QV))), nH = /* @__PURE__ */ new WeakMap();
+function rH(e) {
+	for (let t = (e.inputs?.length ?? 0) - 1; t >= 0; t--) PV(e.inputs?.[t]?.name) && e.removeInput?.(t);
 }
 function iH(e, t) {
+	let n = nH.get(/* @__PURE__ */ vt(e)), r = t?.fil_pause?.[0];
+	n && r && (n.preview = r);
+}
+function aH(e, t) {
 	for (let [n, r] of Object.entries(t)) {
 		if (!r?.fil_pause) continue;
 		let t = n.lastIndexOf(":"), i = (t < 0 ? e : e.subgraphs?.get(n.slice(0, t)))?.getNodeById?.(n.slice(t + 1));
-		i && rH(i, r);
+		i && iH(i, r);
 	}
 }
-var aH = {
+var oH = {
 	id: "FiLPause",
 	register(e) {
 		sd(e, {
@@ -29658,7 +29664,7 @@ var aH = {
 		let t = e.prototype, n = t.onNodeCreated;
 		t.onNodeCreated = function(...e) {
 			let t = n?.apply(this, e);
-			nH(this);
+			rH(this);
 			let r = Qd(this, "mode");
 			r?.options && (r.options.socketless = !0);
 			let i = Qd(this, "action"), a = "", o;
@@ -29677,7 +29683,7 @@ var aH = {
 					a = "", o = void 0;
 				}
 			} });
-			tH.set(/* @__PURE__ */ vt(this), s);
+			nH.set(/* @__PURE__ */ vt(this), s);
 			let c = { mode: r?.value === "pass" ? "pass" : "pause" }, l = {
 				nodeState: $d(this, { ...c }),
 				initialValues: c,
@@ -29687,7 +29693,7 @@ var aH = {
 			return Object.defineProperty(l, "runtime", {
 				enumerable: !1,
 				writable: !1
-			}), Jd(this, "fil_pause_panel", eH, {
+			}), Jd(this, "fil_pause_panel", tH, {
 				state: l,
 				height: 180,
 				growable: !0
@@ -29696,19 +29702,19 @@ var aH = {
 		let r = t.onExecuted;
 		t.onExecuted = function(e, ...t) {
 			let n = r?.apply(this, [e, ...t]);
-			return rH(this, e), n;
+			return iH(this, e), n;
 		};
 		let i = t.onRemoved;
 		t.onRemoved = function(...e) {
-			return tH.delete(/* @__PURE__ */ vt(this)), Yd(this), i?.apply(this, e);
+			return nH.delete(/* @__PURE__ */ vt(this)), Yd(this), i?.apply(this, e);
 		};
 	}
-}, oH, sH, cH, lH, uH, dH, fH, pH, mH, hH, gH, _H, vH, yH, bH, xH, SH, CH, wH, TH, EH, DH, OH, kH, AH = r((() => {
-	Z(), Lw(), mp(), of(), lS(), VH(), oH = { class: "fil-krea2-root" }, sH = { class: "fil-krea2-grid-2" }, cH = { class: "fil-krea2-field" }, lH = ["title"], uH = { class: "fil-krea2-field" }, dH = ["title"], fH = { class: "fil-krea2-grid-2 fil-krea2-seed-grid" }, pH = { class: "fil-krea2-field" }, mH = ["title"], hH = { class: "fil-krea2-field" }, gH = ["title"], _H = { class: "fil-krea2-grid-2" }, vH = { class: "fil-krea2-field" }, yH = ["title"], bH = { class: "fil-krea2-field" }, xH = ["title"], SH = { class: "fil-krea2-grid-2" }, CH = { class: "fil-krea2-field" }, wH = ["title"], TH = { class: "fil-krea2-field" }, EH = ["title"], DH = { class: "fil-krea2-field" }, OH = ["title"], kH = /*@__PURE__*/ B({
+}, sH, cH, lH, uH, dH, fH, pH, mH, hH, gH, _H, vH, yH, bH, xH, SH, CH, wH, TH, EH, DH, OH, kH, AH, jH = r((() => {
+	Z(), Lw(), mp(), of(), lS(), HH(), sH = { class: "fil-krea2-root" }, cH = { class: "fil-krea2-grid-2" }, lH = { class: "fil-krea2-field" }, uH = ["title"], dH = { class: "fil-krea2-field" }, fH = ["title"], pH = { class: "fil-krea2-grid-2 fil-krea2-seed-grid" }, mH = { class: "fil-krea2-field" }, hH = ["title"], gH = { class: "fil-krea2-field" }, _H = ["title"], vH = { class: "fil-krea2-grid-2" }, yH = { class: "fil-krea2-field" }, bH = ["title"], xH = { class: "fil-krea2-field" }, SH = ["title"], CH = { class: "fil-krea2-grid-2" }, wH = { class: "fil-krea2-field" }, TH = ["title"], EH = { class: "fil-krea2-field" }, DH = ["title"], OH = { class: "fil-krea2-field" }, kH = ["title"], AH = /*@__PURE__*/ B({
 		__name: "Krea2TiledDiffusionPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, IH), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, LH), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
 			function o(e, n) {
 				return X({
 					get: () => {
@@ -29760,11 +29766,11 @@ var aH = {
 				luminance: "✨ Luminance",
 				wavelet: "🌊 Wavelet"
 			}, w = X(() => c("color_match", [...S]));
-			return (e, t) => (H(), U("div", oH, [
-				G("div", sH, [G("div", cH, [G("label", {
+			return (e, t) => (H(), U("div", sH, [
+				G("div", cH, [G("div", lH, [G("label", {
 					class: "fil-w-label",
 					title: a("upscale_factor", z(n)("krea2_upscale_factor", "Target size multiplier (e.g. 2.0x)."))
-				}, I(z(n)("krea2_p_factor", "🔍 Upscale factor")), 9, lH), Y(z(A_), {
+				}, I(z(n)("krea2_p_factor", "🔍 Upscale factor")), 9, uH), Y(z(A_), {
 					ref: (e) => z(r)("upscale_factor", e),
 					"model-value": z(l),
 					min: 1,
@@ -29772,10 +29778,10 @@ var aH = {
 					step: .1,
 					disabled: z(i)("upscale_factor"),
 					"onUpdate:modelValue": t[0] ||= (e) => l.value = e
-				}, null, 8, ["model-value", "disabled"])]), G("div", uH, [G("label", {
+				}, null, 8, ["model-value", "disabled"])]), G("div", dH, [G("label", {
 					class: "fil-w-label",
 					title: a("denoise", z(n)("krea2_denoise", "Denoising strength (0.15-0.25 preserves original identity while adding micro-details)."))
-				}, I(z(n)("krea2_p_denoise", "🌫️ Denoise")), 9, dH), Y(z(A_), {
+				}, I(z(n)("krea2_p_denoise", "🌫️ Denoise")), 9, fH), Y(z(A_), {
 					ref: (e) => z(r)("denoise", e),
 					"model-value": z(u),
 					min: 0,
@@ -29784,10 +29790,10 @@ var aH = {
 					disabled: z(i)("denoise"),
 					"onUpdate:modelValue": t[1] ||= (e) => u.value = e
 				}, null, 8, ["model-value", "disabled"])])]),
-				G("div", fH, [G("div", pH, [G("label", {
+				G("div", pH, [G("div", mH, [G("label", {
 					class: "fil-w-label",
 					title: a("seed", z(n)("krea2_seed", "Random seed for diffusion noise."))
-				}, I(z(n)("krea2_p_seed", "🌱 Seed")), 9, mH), Y(z(a_), {
+				}, I(z(n)("krea2_p_seed", "🌱 Seed")), 9, hH), Y(z(a_), {
 					ref: (e) => z(r)("seed", e),
 					modelValue: z(f),
 					"onUpdate:modelValue": t[2] ||= (e) => /* @__PURE__ */ L(f) ? f.value = e : null,
@@ -29804,10 +29810,10 @@ var aH = {
 					"seed-mode-linked",
 					"disabled",
 					"aria-label"
-				])]), G("div", hH, [G("label", {
+				])]), G("div", gH, [G("label", {
 					class: "fil-w-label",
 					title: z(n)("ksp_after_generate_tt", "What ComfyUI does to the seed after queue.")
-				}, I(z(n)("krea2_p_after_gen", "🔁 After generate")), 9, gH), Y(z(E_), {
+				}, I(z(n)("krea2_p_after_gen", "🔁 After generate")), 9, _H), Y(z(E_), {
 					modelValue: z(p),
 					"onUpdate:modelValue": t[4] ||= (e) => /* @__PURE__ */ L(p) ? p.value = e : null,
 					options: v.value,
@@ -29817,10 +29823,10 @@ var aH = {
 					"options",
 					"disabled"
 				])])]),
-				G("div", _H, [G("div", vH, [G("label", {
+				G("div", vH, [G("div", yH, [G("label", {
 					class: "fil-w-label",
 					title: a("steps", z(n)("krea2_steps", "Sampling steps (20 steps recommended for high quality)."))
-				}, I(z(n)("krea2_p_steps", "🪜 Steps")), 9, yH), Y(z(a_), {
+				}, I(z(n)("krea2_p_steps", "🪜 Steps")), 9, bH), Y(z(a_), {
 					ref: (e) => z(r)("steps", e),
 					modelValue: z(m),
 					"onUpdate:modelValue": t[5] ||= (e) => /* @__PURE__ */ L(m) ? m.value = e : null,
@@ -29828,19 +29834,19 @@ var aH = {
 					max: 100,
 					step: 1,
 					disabled: z(i)("steps")
-				}, null, 8, ["modelValue", "disabled"])]), G("div", bH, [G("label", {
+				}, null, 8, ["modelValue", "disabled"])]), G("div", xH, [G("label", {
 					class: "fil-w-label",
 					title: z(n)("krea2_tile_overlap", "Overlap between tiles.")
-				}, I(z(n)("krea2_p_overlap", "🧵 Overlap")), 9, xH), Y(z(E_), {
+				}, I(z(n)("krea2_p_overlap", "🧵 Overlap")), 9, SH), Y(z(E_), {
 					modelValue: z(h),
 					"onUpdate:modelValue": t[6] ||= (e) => /* @__PURE__ */ L(h) ? h.value = e : null,
 					options: x.value,
 					"option-labels": b
 				}, null, 8, ["modelValue", "options"])])]),
-				G("div", SH, [G("div", CH, [G("label", {
+				G("div", CH, [G("div", wH, [G("label", {
 					class: "fil-w-label",
 					title: a("texture_injection", z(n)("krea2_texture_injection", "Injects genuine high-frequency microtexture (pores, skin detail) to eliminate plastic look."))
-				}, I(z(n)("krea2_p_texture", "🔬 Texture")), 9, wH), Y(z(A_), {
+				}, I(z(n)("krea2_p_texture", "🔬 Texture")), 9, TH), Y(z(A_), {
 					ref: (e) => z(r)("texture_injection", e),
 					"model-value": z(g),
 					min: 0,
@@ -29848,19 +29854,19 @@ var aH = {
 					step: .05,
 					disabled: z(i)("texture_injection"),
 					"onUpdate:modelValue": t[7] ||= (e) => g.value = e
-				}, null, 8, ["model-value", "disabled"])]), G("div", TH, [G("label", {
+				}, null, 8, ["model-value", "disabled"])]), G("div", EH, [G("label", {
 					class: "fil-w-label",
 					title: z(n)("krea2_color_match", "Locks color palette and skin tones to source image.")
-				}, I(z(n)("krea2_p_colormatch", "🎨 Color match")), 9, EH), Y(z(E_), {
+				}, I(z(n)("krea2_p_colormatch", "🎨 Color match")), 9, DH), Y(z(E_), {
 					modelValue: z(_),
 					"onUpdate:modelValue": t[8] ||= (e) => /* @__PURE__ */ L(_) ? _.value = e : null,
 					options: w.value,
 					"option-labels": C
 				}, null, 8, ["modelValue", "options"])])]),
-				G("div", DH, [G("label", {
+				G("div", OH, [G("label", {
 					class: "fil-w-label",
 					title: a("prompt", z(n)("krea2_prompt", "Positive prompt describing desired texture and detail."))
-				}, I(z(n)("krea2_p_prompt", "📝 Prompt")), 9, OH), Y(z(Av), {
+				}, I(z(n)("krea2_p_prompt", "📝 Prompt")), 9, kH), Y(z(Av), {
 					ref: (e) => z(r)("prompt", e),
 					modelValue: z(d),
 					"onUpdate:modelValue": t[9] ||= (e) => /* @__PURE__ */ L(d) ? d.value = e : null,
@@ -29875,28 +29881,28 @@ var aH = {
 			]));
 		}
 	});
-})), jH = r((() => {})), MH = /* @__PURE__ */ i({ default: () => NH }), NH, PH = r((() => {
-	AH(), AH(), jH(), bd(), NH = /*#__PURE__*/ yd(kH, [["__scopeId", "data-v-e29d6ec0"]]);
-})), FH, IH, LH, RH, zH, BH, VH = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), rD(), FH = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (PH(), MH))), IH = [
+})), MH = r((() => {})), NH = /* @__PURE__ */ i({ default: () => PH }), PH, FH = r((() => {
+	jH(), jH(), MH(), bd(), PH = /*#__PURE__*/ yd(AH, [["__scopeId", "data-v-e29d6ec0"]]);
+})), IH, LH, RH, zH, BH, VH, HH = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), rD(), IH = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (FH(), NH))), LH = [
 		"upscale_factor",
 		"denoise",
 		"prompt",
 		"seed",
 		"steps",
 		"texture_injection"
-	], LH = {
+	], RH = {
 		upscale_factor: 2,
 		denoise: .2,
 		seed: 0,
 		steps: 20,
 		texture_injection: .2
-	}, RH = {
+	}, zH = {
 		prompt: "crisp textures, sharp focus, authentic skin pores, fine fabrics, realistic micro-details",
 		control_after_generate: "randomize",
 		tile_overlap: "auto (256px)",
 		color_match: "none"
-	}, zH = [...Object.keys(LH), ...Object.keys(RH)], BH = {
+	}, BH = [...Object.keys(RH), ...Object.keys(zH)], VH = {
 		id: "FiLKrea2TiledDiffusion",
 		register(e, t) {
 			sd(e, {
@@ -29911,15 +29917,15 @@ var aH = {
 				}]
 			});
 			let n = e.prototype, r = (e, t, n = !1) => {
-				for (let r of Object.keys(LH)) t[r] = ef(Q(e, r), "number", LH[r], n);
-				for (let r of Object.keys(RH)) t[r] = ef(Q(e, r), "string", RH[r], n);
+				for (let r of Object.keys(RH)) t[r] = ef(Q(e, r), "number", RH[r], n);
+				for (let r of Object.keys(zH)) t[r] = ef(Q(e, r), "string", zH[r], n);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this;
 				n._filSocketPolicy = "always";
 				let a = {};
 				r(n, a);
-				for (let e of zH) Qd(n, e);
+				for (let e of BH) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
@@ -29929,11 +29935,11 @@ var aH = {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filKrea2State = o, eD(n, o), Jd(n, "fil_krea2_view", FH, {
+				}), n._filKrea2State = o, eD(n, o), Jd(n, "fil_krea2_view", IH, {
 					state: o,
 					height: 360,
 					growable: !0
-				}), qx(this, IH), t;
+				}), qx(this, LH), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
@@ -29942,29 +29948,29 @@ var aH = {
 				let i = n._filKrea2State;
 				if (!i) return t;
 				let o = !!e[0]?.[nD];
-				return r(n, i.nodeState, o), tD(i, e[0]), qx(this, IH), t;
+				return r(n, i.nodeState, o), tD(i, e[0]), qx(this, LH), t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, IH, "_filKrea2State"), pf(e);
+			}, Qx(n, LH, "_filKrea2State"), pf(e);
 		}
 	};
-})), HH, UH, WH, GH, KH, qH = r((() => {
-	Z(), Lw(), mp(), of(), lS(), iU(), HH = { class: "fil-latent-scale-root" }, UH = {
+})), UH, WH, GH, KH, qH, JH = r((() => {
+	Z(), Lw(), mp(), of(), lS(), aU(), UH = { class: "fil-latent-scale-root" }, WH = {
 		key: 0,
 		class: "fil-row"
-	}, WH = {
+	}, GH = {
 		key: 1,
 		class: "fil-size-grid"
-	}, GH = {
+	}, KH = {
 		key: 2,
 		class: "fil-row"
-	}, KH = /*@__PURE__*/ B({
+	}, qH = /*@__PURE__*/ B({
 		__name: "LatentUpscaleProPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, $H, [
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, eU, [
 				"mode",
 				"target_width",
 				"target_height",
@@ -30017,7 +30023,7 @@ var aH = {
 				"up",
 				"down"
 			]));
-			return (e, t) => (H(), U("div", HH, [
+			return (e, t) => (H(), U("div", UH, [
 				Y(z(E_), {
 					"model-value": z(l),
 					options: _.value,
@@ -30032,7 +30038,7 @@ var aH = {
 					"label",
 					"title"
 				]),
-				z(i)("mode") || z(l) === "By Factor" ? (H(), U("div", UH, [Y(z(A_), {
+				z(i)("mode") || z(l) === "By Factor" ? (H(), U("div", WH, [Y(z(A_), {
 					ref: (e) => z(r)("scale_by", e),
 					"model-value": z(u),
 					min: .05,
@@ -30049,7 +30055,7 @@ var aH = {
 					"label",
 					"title"
 				])])) : q("", !0),
-				z(i)("mode") || z(l) === "Target Size" ? (H(), U("div", WH, [Y(z(a_), {
+				z(i)("mode") || z(l) === "Target Size" ? (H(), U("div", GH, [Y(z(a_), {
 					ref: (e) => z(r)("target_width", e),
 					"model-value": z(d),
 					min: 64,
@@ -30080,7 +30086,7 @@ var aH = {
 					"label",
 					"title"
 				])])) : q("", !0),
-				z(i)("mode") || z(l) === "Longest Edge" ? (H(), U("div", GH, [Y(z(a_), {
+				z(i)("mode") || z(l) === "Longest Edge" ? (H(), U("div", KH, [Y(z(a_), {
 					ref: (e) => z(r)("longest_edge", e),
 					"model-value": z(p),
 					min: 128,
@@ -30141,20 +30147,20 @@ var aH = {
 			]));
 		}
 	});
-})), JH = r((() => {})), YH = /* @__PURE__ */ i({ default: () => XH }), XH, ZH = r((() => {
-	qH(), qH(), JH(), bd(), XH = /*#__PURE__*/ yd(KH, [["__scopeId", "data-v-197a8fd8"]]);
-})), QH, $H, eU, tU, nU, rU, iU = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), rD(), QH = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (ZH(), YH))), $H = ["scale_by"], eU = {
+})), YH = r((() => {})), XH = /* @__PURE__ */ i({ default: () => ZH }), ZH, QH = r((() => {
+	JH(), JH(), YH(), bd(), ZH = /*#__PURE__*/ yd(qH, [["__scopeId", "data-v-197a8fd8"]]);
+})), $H, eU, tU, nU, rU, iU, aU = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), rD(), $H = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (QH(), XH))), eU = ["scale_by"], tU = {
 		scale_by: 1.5,
 		target_width: 1024,
 		target_height: 1024,
 		longest_edge: 1536
-	}, tU = {
+	}, nU = {
 		mode: "By Factor",
 		upscale_method: "bislerp",
 		snap_to: "64 px (U-Net & DiT Safe)",
 		round_mode: "nearest"
-	}, nU = [...Object.keys(eU), ...Object.keys(tU)], rU = {
+	}, rU = [...Object.keys(tU), ...Object.keys(nU)], iU = {
 		id: "FiLLatentUpscalePro",
 		register(e, t) {
 			sd(e, {
@@ -30169,15 +30175,15 @@ var aH = {
 				}]
 			});
 			let n = e.prototype, r = (e, t, n = !1) => {
-				for (let r of Object.keys(eU)) t[r] = ef(Q(e, r), "number", eU[r], n);
-				for (let r of Object.keys(tU)) t[r] = ef(Q(e, r), "string", tU[r], n);
+				for (let r of Object.keys(tU)) t[r] = ef(Q(e, r), "number", tU[r], n);
+				for (let r of Object.keys(nU)) t[r] = ef(Q(e, r), "string", nU[r], n);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this;
 				n._filSocketPolicy = "always";
 				let a = {};
 				r(n, a);
-				for (let e of nU) Qd(n, e);
+				for (let e of rU) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
@@ -30187,10 +30193,10 @@ var aH = {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filLatentUpscaleProState = o, eD(n, o), Jd(n, "fil_latent_upscale_pro_view", QH, {
+				}), n._filLatentUpscaleProState = o, eD(n, o), Jd(n, "fil_latent_upscale_pro_view", $H, {
 					state: o,
 					height: 195
-				}), qx(this, $H), t;
+				}), qx(this, eU), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
@@ -30199,35 +30205,35 @@ var aH = {
 				let i = n._filLatentUpscaleProState;
 				if (!i) return t;
 				let o = !!e[0]?.[nD];
-				return r(n, i.nodeState, o), tD(i, e[0]), qx(this, $H), t;
+				return r(n, i.nodeState, o), tD(i, e[0]), qx(this, eU), t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, $H, "_filLatentUpscaleProState"), pf(e);
+			}, Qx(n, eU, "_filLatentUpscaleProState"), pf(e);
 		}
 	};
-})), aU, oU, sU, cU, lU, uU, dU, fU, pU, mU, hU, gU, _U, vU, yU, bU = r((() => {
-	Z(), u(), Lw(), mp(), lS(), kU(), of(), aU = { class: "fil-lp-root" }, oU = { class: "fil-lp-trigger-box" }, sU = {
+})), oU, sU, cU, lU, uU, dU, fU, pU, mU, hU, gU, _U, vU, yU, bU, xU = r((() => {
+	Z(), u(), Lw(), mp(), lS(), AU(), of(), oU = { class: "fil-lp-root" }, sU = { class: "fil-lp-trigger-box" }, cU = {
 		class: "fil-lp-trigger-header",
 		"data-fil-field": "triggers"
-	}, cU = { class: "fil-lp-trigger-title" }, lU = {
+	}, lU = { class: "fil-lp-trigger-title" }, uU = {
 		key: 0,
 		class: "fil-lp-badge"
-	}, uU = {
+	}, dU = {
 		key: 0,
 		class: "fil-lp-actions"
-	}, dU = ["title"], fU = ["title"], pU = {
+	}, fU = ["title"], pU = ["title"], mU = {
 		key: 0,
 		class: "fil-lp-chips-strip"
-	}, mU = ["onClick", "title"], hU = { class: "fil-lp-chip-mark" }, gU = { class: "fil-lp-chip-text" }, _U = {
+	}, hU = ["onClick", "title"], gU = { class: "fil-lp-chip-mark" }, _U = { class: "fil-lp-chip-text" }, vU = {
 		key: 1,
 		class: "fil-lp-empty-triggers"
-	}, vU = { class: "fil-lp-prompt-container" }, yU = /*@__PURE__*/ B({
+	}, yU = { class: "fil-lp-prompt-container" }, bU = /*@__PURE__*/ B({
 		__name: "LoraPrompterPanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, EU);
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, DU);
 			function a(e, n) {
 				return X({
 					get: () => String(t.state.nodeState[e] ?? t.state.initialValues[e] ?? n),
@@ -30296,27 +30302,27 @@ var aH = {
 				}
 				l.value = e;
 			}
-			return (e, t) => (H(), U("div", aU, [G("div", oU, [G("div", sU, [G("div", cU, [
+			return (e, t) => (H(), U("div", oU, [G("div", sU, [G("div", cU, [G("div", lU, [
 				t[1] ||= G("span", { class: "fil-lp-icon" }, "🧬", -1),
 				G("span", null, I(z(n)("lp_triggers_title", "LoRA Triggers")), 1),
-				f.value.length > 0 ? (H(), U("span", lU, I(f.value.length), 1)) : q("", !0)
-			]), f.value.length > 0 ? (H(), U("div", uU, [G("button", {
+				f.value.length > 0 ? (H(), U("span", uU, I(f.value.length), 1)) : q("", !0)
+			]), f.value.length > 0 ? (H(), U("div", dU, [G("button", {
 				type: "button",
 				class: "fil-lp-action-btn",
 				onClick: g,
 				title: z(n)("lp_add_all_tt", "Add all trigger words to the prompt")
-			}, " + " + I(z(n)("lp_add_all", "All")), 9, dU), G("button", {
+			}, " + " + I(z(n)("lp_add_all", "All")), 9, fU), G("button", {
 				type: "button",
 				class: "fil-lp-action-btn",
 				onClick: _,
 				title: z(n)("lp_clear_all_tt", "Remove all trigger words from the prompt")
-			}, " − " + I(z(n)("lp_clear_all", "Clear")), 9, fU)])) : q("", !0)]), f.value.length > 0 ? (H(), U("div", pU, [(H(!0), U(J, null, V(f.value, (e) => (H(), U("button", {
+			}, " − " + I(z(n)("lp_clear_all", "Clear")), 9, pU)])) : q("", !0)]), f.value.length > 0 ? (H(), U("div", mU, [(H(!0), U(J, null, V(f.value, (e) => (H(), U("button", {
 				key: e,
 				type: "button",
 				class: m(["fil-lp-chip", { "is-active": p(e, z(l)) }]),
 				onClick: (t) => h(e),
 				title: p(e, z(l)) ? z(n)("lp_chip_remove_tt", "Click to remove trigger from prompt") : z(n)("lp_chip_add_tt", "Click to add trigger to prompt")
-			}, [G("span", hU, I(p(e, z(l)) ? "✓" : "+"), 1), G("span", gU, I(e), 1)], 10, mU))), 128))])) : (H(), U("div", _U, [G("span", null, I(z(n)("lp_connect_hint", "Connect `triggers` from 🧬 LoRA Loader to pick triggers by click")), 1)]))]), G("div", vU, [Y(z(Av), {
+			}, [G("span", gU, I(p(e, z(l)) ? "✓" : "+"), 1), G("span", _U, I(e), 1)], 10, hU))), 128))])) : (H(), U("div", vU, [G("span", null, I(z(n)("lp_connect_hint", "Connect `triggers` from 🧬 LoRA Loader to pick triggers by click")), 1)]))]), G("div", yU, [Y(z(Av), {
 				ref: (e) => z(r)("prompt", e),
 				class: "fil-lp-grow",
 				modelValue: z(l),
@@ -30334,13 +30340,13 @@ var aH = {
 			])])]));
 		}
 	});
-})), xU = r((() => {})), SU = /* @__PURE__ */ i({ default: () => CU }), CU, wU = r((() => {
-	bU(), bU(), xU(), bd(), CU = /*#__PURE__*/ yd(yU, [["__scopeId", "data-v-3092a6fb"]]);
-})), TU, EU, DU, OU, kU = r((() => {
-	u(), Z(), ud(), Xd(), of(), sS(), mf(), TU = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (wU(), SU))), EU = ["prompt", "triggers"], DU = {
+})), SU = r((() => {})), CU = /* @__PURE__ */ i({ default: () => wU }), wU, TU = r((() => {
+	xU(), xU(), SU(), bd(), wU = /*#__PURE__*/ yd(bU, [["__scopeId", "data-v-3092a6fb"]]);
+})), EU, DU, OU, kU, AU = r((() => {
+	u(), Z(), ud(), Xd(), of(), sS(), mf(), EU = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (TU(), CU))), DU = ["prompt", "triggers"], OU = {
 		prompt: "",
 		triggers: ""
-	}, OU = {
+	}, kU = {
 		id: "FiLLoraPrompter",
 		register(e, t) {
 			sd(e, {
@@ -30355,7 +30361,7 @@ var aH = {
 				}]
 			});
 			let n = e.prototype, r = (e, t) => {
-				for (let n of Object.keys(DU)) t[n] = ef(Q(e, n), "string", DU[n]);
+				for (let n of Object.keys(OU)) t[n] = ef(Q(e, n), "string", OU[n]);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
@@ -30378,16 +30384,16 @@ var aH = {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filLoraPrompterState = o, Jd(n, "fil_lora_prompter_view", TU, {
+				}), n._filLoraPrompterState = o, Jd(n, "fil_lora_prompter_view", EU, {
 					state: o,
 					height: 160,
 					growable: !0
-				}), qx(this, EU), t;
+				}), qx(this, DU), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filLoraPrompterState;
-				return i ? (r(n, i.nodeState), (/* @__PURE__ */ ut(i.ui)).runtimeTriggers = void 0, qx(this, EU), t) : t;
+				return i ? (r(n, i.nodeState), (/* @__PURE__ */ ut(i.ui)).runtimeTriggers = void 0, qx(this, DU), t) : t;
 			};
 			let o = n.onExecuted;
 			n.onExecuted = function(e, ...t) {
@@ -30401,15 +30407,15 @@ var aH = {
 			let c = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), c?.apply(this, e);
-			}, Qx(n, EU, "_filLoraPrompterState"), pf(e);
+			}, Qx(n, DU, "_filLoraPrompterState"), pf(e);
 		}
 	};
-})), AU, jU, MU, NU, PU, FU, IU = r((() => {
-	Z(), Lw(), mp(), of(), lS(), qU(), AU = { class: "fil-uup-root" }, jU = { class: "fil-uup-chips" }, MU = ["disabled", "onClick"], NU = { class: "fil-uup-mask-hint" }, PU = { class: "fil-uup-hud" }, FU = /*@__PURE__*/ B({
+})), jU, MU, NU, PU, FU, IU, LU = r((() => {
+	Z(), Lw(), mp(), of(), lS(), JU(), jU = { class: "fil-uup-root" }, MU = { class: "fil-uup-chips" }, NU = ["disabled", "onClick"], PU = { class: "fil-uup-mask-hint" }, FU = { class: "fil-uup-hud" }, IU = /*@__PURE__*/ B({
 		__name: "UltimateUpscalePanel",
 		props: { state: {} },
 		setup(e) {
-			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, HU), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
+			let t = e, { t: n } = cp(), { setFieldEl: r, isLinked: i } = cS(t.state, UU), a = (e, t) => i(e) ? n("fld_linked_tt", "Driven by the connected input — disconnect it to edit here.") : t;
 			function o(e, n) {
 				return X({
 					get: () => {
@@ -30452,17 +30458,17 @@ var aH = {
 				3,
 				4
 			];
-			return (e, t) => (H(), U("div", AU, [
+			return (e, t) => (H(), U("div", jU, [
 				G("div", {
 					class: "fil-uup-scale-row",
 					ref: (e) => z(r)("scale_by", e)
-				}, [G("div", jU, [(H(), U(J, null, V(j, (e) => G("button", {
+				}, [G("div", MU, [(H(), U(J, null, V(j, (e) => G("button", {
 					key: e,
 					type: "button",
 					class: m(["fil-uup-chip", { active: Math.abs(z(l) - e) < .01 }]),
 					disabled: z(i)("scale_by"),
 					onClick: (t) => l.value = e
-				}, I(e.toFixed(1)) + "x ", 11, MU)), 64))]), Y(z(A_), {
+				}, I(e.toFixed(1)) + "x ", 11, NU)), 64))]), Y(z(A_), {
 					"model-value": z(l),
 					min: 1,
 					max: 8,
@@ -30538,7 +30544,7 @@ var aH = {
 					"label",
 					"title"
 				])], 512),
-				G("p", NU, I(z(n)("uup_mask_hint", "refine_mask: white allows changes, black protects the pixel-upscale base. Without a mask, the whole image is refined.")), 1),
+				G("p", PU, I(z(n)("uup_mask_hint", "refine_mask: white allows changes, black protects the pixel-upscale base. Without a mask, the whole image is refined.")), 1),
 				G("div", { ref: (e) => z(r)("steps", e) }, [Y(z(a_), {
 					"model-value": z(h),
 					min: 1,
@@ -30699,7 +30705,7 @@ var aH = {
 					"label",
 					"title"
 				]),
-				G("div", PU, [
+				G("div", FU, [
 					G("span", null, I(z(l).toFixed(2)) + "x", 1),
 					t[17] ||= G("span", { class: "fil-uup-hud-dot" }, "•", -1),
 					G("span", null, I(z(u)) + "×" + I(z(u)) + " px", 1),
@@ -30709,17 +30715,17 @@ var aH = {
 			]));
 		}
 	});
-})), LU = r((() => {})), RU = /* @__PURE__ */ i({ default: () => zU }), zU, BU = r((() => {
-	IU(), IU(), LU(), bd(), zU = /*#__PURE__*/ yd(FU, [["__scopeId", "data-v-b3a01c75"]]);
-})), VU, HU, UU, WU, GU, KU, qU = r((() => {
-	Z(), ud(), Xd(), of(), sS(), mf(), rD(), VU = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (BU(), RU))), HU = [
+})), RU = r((() => {})), zU = /* @__PURE__ */ i({ default: () => BU }), BU, VU = r((() => {
+	LU(), LU(), RU(), bd(), BU = /*#__PURE__*/ yd(IU, [["__scopeId", "data-v-b3a01c75"]]);
+})), HU, UU, WU, GU, KU, qU, JU = r((() => {
+	Z(), ud(), Xd(), of(), sS(), mf(), rD(), HU = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (VU(), zU))), UU = [
 		"scale_by",
 		"denoise",
 		"seed",
 		"steps",
 		"cfg",
 		"refine_strength"
-	], UU = {
+	], WU = {
 		scale_by: 2,
 		tile_size: 1024,
 		overlap: 64,
@@ -30731,16 +30737,16 @@ var aH = {
 		seam_fix_width: 64,
 		batch_size: 1,
 		refine_strength: 1
-	}, WU = {
+	}, GU = {
 		sampler_name: "euler",
 		scheduler: "normal",
 		traversal_mode: "Linear",
 		seam_fix_mode: "None"
-	}, GU = [
-		...Object.keys(UU),
+	}, KU = [
 		...Object.keys(WU),
+		...Object.keys(GU),
 		"control_after_generate"
-	], KU = {
+	], qU = {
 		id: "FiLUltimateUpscale",
 		register(e, t) {
 			sd(e, {
@@ -30755,13 +30761,13 @@ var aH = {
 				}]
 			});
 			let n = e.prototype, r = (e, t, n = !1) => {
-				for (let r of Object.keys(UU)) t[r] = ef(Q(e, r), "number", UU[r], n);
-				for (let r of Object.keys(WU)) t[r] = ef(Q(e, r), "string", WU[r], n);
+				for (let r of Object.keys(WU)) t[r] = ef(Q(e, r), "number", WU[r], n);
+				for (let r of Object.keys(GU)) t[r] = ef(Q(e, r), "string", GU[r], n);
 			}, i = n.onNodeCreated;
 			n.onNodeCreated = function(...e) {
 				let t = i?.apply(this, e), n = this, a = {};
 				r(n, a);
-				for (let e of GU) Qd(n, e);
+				for (let e of KU) Qd(n, e);
 				let o = {
 					nodeState: $d(n, a),
 					initialValues: { ...a },
@@ -30771,26 +30777,26 @@ var aH = {
 					value: n,
 					enumerable: !1,
 					configurable: !0
-				}), n._filUltimateUpscaleState = o, eD(n, o), Jd(n, "fil_ultimate_upscale_view", VU, {
+				}), n._filUltimateUpscaleState = o, eD(n, o), Jd(n, "fil_ultimate_upscale_view", HU, {
 					state: o,
 					height: 440
-				}), qx(this, HU), t;
+				}), qx(this, UU), t;
 			};
 			let a = n.onConfigure;
 			n.onConfigure = function(...e) {
 				let t = a?.apply(this, e), n = this, i = n._filUltimateUpscaleState;
 				if (!i) return t;
 				let o = !!e[0]?.[nD];
-				return r(n, i.nodeState, o), tD(i, e[0]), qx(this, HU), t;
+				return r(n, i.nodeState, o), tD(i, e[0]), qx(this, UU), t;
 			};
 			let o = n.onRemoved;
 			n.onRemoved = function(...e) {
 				return Yd(this), o?.apply(this, e);
-			}, Qx(n, HU, "_filUltimateUpscaleState"), pf(e);
+			}, Qx(n, UU, "_filUltimateUpscaleState"), pf(e);
 		}
 	};
-})), JU, YU, XU, ZU, QU, $U, eW, tW, nW, rW, iW, aW, oW, sW = r((() => {
-	JU = {
+})), YU, XU, ZU, QU, $U, eW, tW, nW, rW, iW, aW, oW, sW, cW = r((() => {
+	YU = {
 		label: "MiniMax H3 Image",
 		default_mp: 8,
 		min_mp: 4,
@@ -30805,7 +30811,7 @@ var aH = {
 		min_side: 32,
 		max_side: 16384,
 		latent: "h3_image"
-	}, YU = {
+	}, XU = {
 		label: "Ideogram 4.6 Dev",
 		default_mp: 1,
 		min_mp: .25,
@@ -30821,7 +30827,7 @@ var aH = {
 		max_side: 8192,
 		max_ratio: 6,
 		latent: "flux2"
-	}, XU = {
+	}, ZU = {
 		label: "MOSS-Image",
 		default_mp: 1,
 		min_mp: .25,
@@ -30836,7 +30842,7 @@ var aH = {
 		min_side: 16,
 		max_side: 16384,
 		latent: "flux2"
-	}, ZU = {
+	}, QU = {
 		label: "Krea 2 (Turbo)",
 		default_mp: 1,
 		min_mp: 1,
@@ -30851,7 +30857,7 @@ var aH = {
 		min_side: 512,
 		max_side: 4096,
 		latent: "wan21"
-	}, QU = {
+	}, $U = {
 		label: "Krea 2 RAW",
 		default_mp: 1,
 		min_mp: .5,
@@ -30866,7 +30872,7 @@ var aH = {
 		min_side: 384,
 		max_side: 2048,
 		latent: "wan21"
-	}, $U = {
+	}, eW = {
 		label: "Z-Image / Turbo",
 		default_mp: 1,
 		min_mp: .5,
@@ -30881,7 +30887,7 @@ var aH = {
 		min_side: 384,
 		max_side: 3072,
 		latent: "sd3"
-	}, eW = {
+	}, tW = {
 		label: "Qwen-Image",
 		default_mp: 1.68,
 		min_mp: .75,
@@ -30896,7 +30902,7 @@ var aH = {
 		min_side: 384,
 		max_side: 3072,
 		latent: "wan21"
-	}, tW = {
+	}, nW = {
 		label: "SDXL",
 		default_mp: 1,
 		min_mp: .5,
@@ -30911,7 +30917,7 @@ var aH = {
 		min_side: 384,
 		max_side: 3072,
 		latent: "sdxl"
-	}, nW = {
+	}, rW = {
 		label: "FLUX.1",
 		default_mp: 1,
 		min_mp: .5,
@@ -30926,7 +30932,7 @@ var aH = {
 		min_side: 384,
 		max_side: 3072,
 		latent: "sd3"
-	}, rW = {
+	}, iW = {
 		label: "FLUX.2",
 		default_mp: 1,
 		min_mp: .5,
@@ -30941,7 +30947,7 @@ var aH = {
 		min_side: 384,
 		max_side: 4096,
 		latent: "flux2"
-	}, iW = {
+	}, aW = {
 		label: "Wan 2.1 / 2.2 14B",
 		default_mp: .38,
 		min_mp: .25,
@@ -30956,7 +30962,7 @@ var aH = {
 		min_side: 256,
 		max_side: 2048,
 		latent: "wan21"
-	}, aW = {
+	}, oW = {
 		label: "HiDream I1 Dev",
 		default_mp: 1,
 		min_mp: .5,
@@ -30971,54 +30977,54 @@ var aH = {
 		min_side: 384,
 		max_side: 2560,
 		latent: "sd3"
-	}, oW = {
-		minimax_h3_image: JU,
-		ideogram_4_6_dev: YU,
-		moss_image: XU,
-		krea_2_turbo: ZU,
-		krea_2_raw: QU,
-		z_image: $U,
-		qwen_image: eW,
-		sdxl: tW,
-		flux_1: nW,
-		flux_2: rW,
-		wan_21: iW,
-		hidream_i1_dev: aW
+	}, sW = {
+		minimax_h3_image: YU,
+		ideogram_4_6_dev: XU,
+		moss_image: ZU,
+		krea_2_turbo: QU,
+		krea_2_raw: $U,
+		z_image: eW,
+		qwen_image: tW,
+		sdxl: nW,
+		flux_1: rW,
+		flux_2: iW,
+		wan_21: aW,
+		hidream_i1_dev: oW
 	};
-})), cW, lW, uW, dW, fW, pW, mW, hW, gW, _W, vW, yW, bW, xW, SW, CW, wW, TW = r((() => {
-	Z(), Lw(), mp(), sW(), cW = {
+})), lW, uW, dW, fW, pW, mW, hW, gW, _W, vW, yW, bW, xW, SW, CW, wW, TW, EW = r((() => {
+	Z(), Lw(), mp(), cW(), lW = {
 		key: 0,
 		class: "model-resolution"
-	}, lW = { class: "section" }, uW = { class: "ratio-presets" }, dW = {
+	}, uW = { class: "section" }, dW = { class: "ratio-presets" }, fW = {
 		key: 0,
 		class: "ratio-input"
-	}, fW = ["value", "aria-label"], pW = ["value", "aria-label"], mW = { class: "section" }, hW = { class: "line target" }, gW = [
+	}, pW = ["value", "aria-label"], mW = ["value", "aria-label"], hW = { class: "section" }, gW = { class: "line target" }, _W = [
 		"min",
 		"max",
 		"value"
-	], _W = [
+	], vW = [
 		"min",
 		"max",
 		"value",
 		"aria-label"
-	], vW = {
+	], yW = {
 		class: "ticks",
 		"aria-hidden": "true"
-	}, yW = { class: "section" }, bW = {
+	}, bW = { class: "section" }, xW = {
 		key: 0,
 		class: "preview"
-	}, xW = {
+	}, SW = {
 		class: "preview-grid",
 		"aria-hidden": "true"
-	}, SW = {
+	}, CW = {
 		key: 1,
 		class: "resolution-error",
 		role: "status"
-	}, CW = {
+	}, wW = {
 		key: 2,
 		class: "resolution-error",
 		role: "status"
-	}, wW = /*@__PURE__*/ B({
+	}, TW = /*@__PURE__*/ B({
 		__name: "ModelResolution",
 		props: { state: {} },
 		setup(e) {
@@ -31037,7 +31043,7 @@ var aH = {
 				"21:9",
 				"3:1",
 				"32:9"
-			], r = (e) => e.split(":").reverse().join(":"), i = Object.keys(oW), a = Object.fromEntries(i.map((e) => [e, oW[e].label])), o = X(() => e.state.nodeState.profile), s = X(() => oW[o.value]), c = X(() => String(e.state.nodeState.aspect_ratio)), l = X(() => c.value.split(":")), u = X(() => Number(e.state.nodeState.megapixels)), d = X(() => t("mr_mp", "MP")), p = (e) => `${e} ${d.value}`, m = X(() => s.value.quick_mp.map(p)), h = X(() => e.state.ui.vertical ?? (l.value.length === 2 && Number(l.value[0]) < Number(l.value[1]))), g = X(() => h.value ? n.map(r) : n), _ = X(() => e.state.ui.manual ?? !g.value.includes(c.value));
+			], r = (e) => e.split(":").reverse().join(":"), i = Object.keys(sW), a = Object.fromEntries(i.map((e) => [e, sW[e].label])), o = X(() => e.state.nodeState.profile), s = X(() => sW[o.value]), c = X(() => String(e.state.nodeState.aspect_ratio)), l = X(() => c.value.split(":")), u = X(() => Number(e.state.nodeState.megapixels)), d = X(() => t("mr_mp", "MP")), p = (e) => `${e} ${d.value}`, m = X(() => s.value.quick_mp.map(p)), h = X(() => e.state.ui.vertical ?? (l.value.length === 2 && Number(l.value[0]) < Number(l.value[1]))), g = X(() => h.value ? n.map(r) : n), _ = X(() => e.state.ui.manual ?? !g.value.includes(c.value));
 			function v(e, t) {
 				let n = e / t, r = Math.floor(n);
 				return (n - r === .5 ? r + r % 2 : Math.round(n)) * t;
@@ -31072,7 +31078,7 @@ var aH = {
 				};
 			});
 			function b(t) {
-				e.state.nodeState.profile = t, e.state.nodeState.megapixels = oW[t].default_mp;
+				e.state.nodeState.profile = t, e.state.nodeState.megapixels = sW[t].default_mp;
 			}
 			function x(t) {
 				t !== h.value && !_.value && c.value !== "1:1" && (e.state.nodeState.aspect_ratio = r(c.value)), e.state.ui.vertical = t;
@@ -31088,7 +31094,7 @@ var aH = {
 				let r = t.target, i = r.valueAsNumber;
 				Number.isFinite(i) && i >= s.value.min_mp && i <= s.value.max_mp ? e.state.nodeState.megapixels = i : n && (r.value = String(u.value));
 			}
-			return (n, r) => s.value ? (H(), U("div", cW, [
+			return (n, r) => s.value ? (H(), U("div", lW, [
 				Y(z(E_), {
 					"model-value": o.value,
 					options: z(i),
@@ -31102,7 +31108,7 @@ var aH = {
 					"option-labels",
 					"label"
 				]),
-				G("div", lW, [
+				G("div", uW, [
 					Y(z(Ep), {
 						class: "orientation",
 						role: "group",
@@ -31119,7 +31125,7 @@ var aH = {
 						"model-value",
 						"option-labels"
 					]),
-					G("div", uW, [Y(z(zh), {
+					G("div", dW, [Y(z(zh), {
 						class: "presets",
 						columns: 4,
 						"model-value": _.value ? "" : c.value,
@@ -31142,7 +31148,7 @@ var aH = {
 						"variant",
 						"aria-expanded"
 					])]),
-					_.value ? (H(), U("div", dW, [
+					_.value ? (H(), U("div", fW, [
 						G("input", {
 							type: "text",
 							inputmode: "numeric",
@@ -31150,7 +31156,7 @@ var aH = {
 							value: l.value[0],
 							"aria-label": z(t)("mr_ratio_w", "Ratio width"),
 							onInput: r[2] ||= (e) => C(0, e)
-						}, null, 40, fW),
+						}, null, 40, pW),
 						r[9] ||= G("span", { "aria-hidden": "true" }, ":", -1),
 						G("input", {
 							type: "text",
@@ -31159,11 +31165,11 @@ var aH = {
 							value: l.value[1],
 							"aria-label": z(t)("mr_ratio_h", "Ratio height"),
 							onInput: r[3] ||= (e) => C(1, e)
-						}, null, 40, pW)
+						}, null, 40, mW)
 					])) : q("", !0)
 				]),
-				G("div", mW, [
-					G("label", hW, [
+				G("div", hW, [
+					G("label", gW, [
 						G("span", null, I(z(t)("mr_target", "Target size")), 1),
 						G("input", {
 							type: "number",
@@ -31174,7 +31180,7 @@ var aH = {
 							onInput: r[4] ||= (e) => w(e),
 							onChange: r[5] ||= (e) => w(e, !0),
 							onKeydown: r[6] ||= lc(sc((e) => w(e, !0), ["prevent"]), ["enter"])
-						}, null, 40, gW),
+						}, null, 40, _W),
 						G("span", null, I(d.value), 1)
 					]),
 					G("input", {
@@ -31186,8 +31192,8 @@ var aH = {
 						value: u.value,
 						"aria-label": z(t)("mr_slider", "Target size slider"),
 						onInput: r[7] ||= (e) => w(e)
-					}, null, 40, _W),
-					G("div", vW, [(H(!0), U(J, null, V([.../* @__PURE__ */ new Set([
+					}, null, 40, vW),
+					G("div", yW, [(H(!0), U(J, null, V([.../* @__PURE__ */ new Set([
 						s.value.min_mp,
 						...s.value.quick_mp,
 						s.value.max_mp
@@ -31208,24 +31214,24 @@ var aH = {
 						"aria-label"
 					])
 				]),
-				G("div", yW, [y.value?.valid ? (H(), U("div", bW, [G("div", xW, [G("div", {
+				G("div", bW, [y.value?.valid ? (H(), U("div", xW, [G("div", SW, [G("div", {
 					class: "frame",
 					style: f(y.value.frame)
-				}, null, 4), G("span", null, I(c.value), 1)]), G("output", null, I(y.value.width) + " × " + I(y.value.height), 1)])) : y.value?.error ? (H(), U("p", SW, I(z(t)("mr_ratios", "Aspect ratios")) + " · " + I(y.value.error), 1)) : (H(), U("p", CW, I(y.value ? `${y.value.width} × ${y.value.height}. ${z(t)("mr_side_limits", "Allowed side length")} ${s.value.min_side}–${s.value.max_side} px.` : z(t)("mr_invalid", "Enter two positive integers for the aspect ratio.")), 1))])
+				}, null, 4), G("span", null, I(c.value), 1)]), G("output", null, I(y.value.width) + " × " + I(y.value.height), 1)])) : y.value?.error ? (H(), U("p", CW, I(z(t)("mr_ratios", "Aspect ratios")) + " · " + I(y.value.error), 1)) : (H(), U("p", wW, I(y.value ? `${y.value.width} × ${y.value.height}. ${z(t)("mr_side_limits", "Allowed side length")} ${s.value.min_side}–${s.value.max_side} px.` : z(t)("mr_invalid", "Enter two positive integers for the aspect ratio.")), 1))])
 			])) : q("", !0);
 		}
 	});
-})), EW = r((() => {})), DW = /* @__PURE__ */ i({ default: () => OW }), OW, kW = r((() => {
-	TW(), TW(), EW(), bd(), OW = /*#__PURE__*/ yd(wW, [["__scopeId", "data-v-af0f285d"]]);
+})), DW = r((() => {})), OW = /* @__PURE__ */ i({ default: () => kW }), kW, AW = r((() => {
+	EW(), EW(), DW(), bd(), kW = /*#__PURE__*/ yd(TW, [["__scopeId", "data-v-af0f285d"]]);
 }));
 Z(), tk(), Xd(), ud(), of();
-var AW = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (kW(), DW))), jW = ek.FiLModelResolution, MW = {
+var jW = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (AW(), OW))), MW = ek.FiLModelResolution, NW = {
 	id: "FiLModelResolution",
 	register(e) {
 		sd(e, {
-			minSize: jW.min_size ?? [284, 380],
+			minSize: MW.min_size ?? [284, 380],
 			initialWidth: 306,
-			description: jW.description ?? "",
+			description: MW.description ?? "",
 			family: "image",
 			badges: [{
 				text: "latent",
@@ -31236,26 +31242,26 @@ var AW = /* @__PURE__ */ mr(() => Promise.resolve().then(() => (kW(), DW))), jW 
 		let t = e.prototype, { onNodeCreated: n, onConfigure: r, onRemoved: i } = t;
 		t.onNodeCreated = function(...e) {
 			let t = n?.apply(this, e), r = {};
-			for (let e of jW.inputs.required) r[e.name] = Qd(this, e.name)?.value ?? e.default;
+			for (let e of MW.inputs.required) r[e.name] = Qd(this, e.name)?.value ?? e.default;
 			let i = {
 				nodeState: $d(this, r),
 				ui: {}
 			};
-			return Object.defineProperty(i, "nodeState", { enumerable: !1 }), this.resolutionPanel = Jd(this, "fil_model_resolution_view", AW, {
+			return Object.defineProperty(i, "nodeState", { enumerable: !1 }), this.resolutionPanel = Jd(this, "fil_model_resolution_view", jW, {
 				state: i,
 				height: 328
 			}), t;
 		}, t.onConfigure = function(...e) {
 			let t = r?.apply(this, e), n = this.resolutionPanel?.state.nodeState;
-			if (n) for (let e of jW.inputs.required) n[e.name] = Q(this, e.name)?.value ?? e.default;
+			if (n) for (let e of MW.inputs.required) n[e.name] = Q(this, e.name)?.value ?? e.default;
 			return t;
 		}, t.onRemoved = function(...e) {
 			return Yd(this), i?.apply(this, e);
 		};
 	}
 };
-_A(), MA(), $j(), VM(), rN(), gN(), FN(), tP(), EP(), NF(), aV(), yV(), MV(), JS(), VH(), iU(), kU(), qU();
-var NW = Object.fromEntries([
+_A(), MA(), eM(), HM(), iN(), _N(), IN(), nP(), DP(), PF(), oV(), bV(), NV(), JS(), HH(), aU(), AU(), JU();
+var PW = Object.fromEntries([
 	Xw,
 	$E,
 	xk,
@@ -31264,55 +31270,55 @@ var NW = Object.fromEntries([
 	gA,
 	bA,
 	jA,
-	Qj,
-	sM,
-	vM,
-	BM,
-	nN,
-	hN,
-	PN,
-	eP,
-	TP,
-	BP,
-	MF,
-	II,
-	ZR,
-	hB,
-	iV,
-	vV,
-	jV,
+	$j,
+	cM,
+	yM,
+	VM,
+	rN,
+	gN,
+	FN,
+	tP,
+	EP,
+	VP,
+	NF,
+	LI,
+	QR,
+	gB,
+	aV,
+	yV,
+	MV,
 	qS,
-	aH,
-	BH,
-	rU,
-	OU,
-	KU,
-	MW
-].map((e) => [e.id, e])), PW = /* @__PURE__ */ i({
-	COMFY_DEFAULT_PALETTE: () => rG,
-	applyThemeToWholeUi: () => GW,
-	buildComfyPalette: () => VW,
-	canvasGridTile: () => BW,
-	currentThemeName: () => JW,
-	exportThemeAsComfyPalette: () => HW,
-	paletteCommands: () => iG,
-	removeExportedPalette: () => qW,
-	restoreUserPalette: () => KW
+	oH,
+	VH,
+	iU,
+	kU,
+	qU,
+	NW
+].map((e) => [e.id, e])), FW = /* @__PURE__ */ i({
+	COMFY_DEFAULT_PALETTE: () => iG,
+	applyThemeToWholeUi: () => KW,
+	buildComfyPalette: () => HW,
+	canvasGridTile: () => VW,
+	currentThemeName: () => YW,
+	exportThemeAsComfyPalette: () => UW,
+	paletteCommands: () => aG,
+	removeExportedPalette: () => JW,
+	restoreUserPalette: () => qW
 });
-function FW() {
+function IW() {
 	return globalThis.app ?? null;
 }
-function IW(e) {
-	let t = RW()?.get?.(ZW);
+function LW(e) {
+	let t = zW()?.get?.(QW);
 	return !!t && typeof t == "object" && e in t;
 }
-function LW() {
-	return FW()?.extensionManager?.colorPalette ?? null;
-}
 function RW() {
-	return FW()?.extensionManager?.setting ?? null;
+	return IW()?.extensionManager?.colorPalette ?? null;
 }
-function zW(e, t) {
+function zW() {
+	return IW()?.extensionManager?.setting ?? null;
+}
+function BW(e, t) {
 	let n = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(e.trim());
 	if (!n) return e;
 	let [r, i, a] = [
@@ -31322,22 +31328,22 @@ function zW(e, t) {
 	].map((e) => parseInt(n[e], 16));
 	return `rgba(${r},${i},${a},${t})`;
 }
-function BW(e) {
+function VW(e) {
 	let t = [];
-	for (let e = 0; e < $W; e += QW) for (let n = 0; n < $W; n += QW) t.push(`<circle cx="${e}" cy="${n}" r="${eG}"/>`);
-	let n = `<svg xmlns="http://www.w3.org/2000/svg" width="${$W}" height="${$W}"><rect width="${$W}" height="${$W}" fill="${e.panel}"/><g fill="${zW(e.muted, tG)}">${t.join("")}</g></svg>`;
+	for (let e = 0; e < eG; e += $W) for (let n = 0; n < eG; n += $W) t.push(`<circle cx="${e}" cy="${n}" r="${tG}"/>`);
+	let n = `<svg xmlns="http://www.w3.org/2000/svg" width="${eG}" height="${eG}"><rect width="${eG}" height="${eG}" fill="${e.panel}"/><g fill="${BW(e.muted, nG)}">${t.join("")}</g></svg>`;
 	return `data:image/svg+xml;utf8,${encodeURIComponent(n)}`;
 }
-function VW(e, t, n = {}) {
+function HW(e, t, n = {}) {
 	let r = e.replace(/_/g, " ").replace(/\b\w/g, (e) => e.toUpperCase());
 	return {
-		id: `${YW}${e}`,
+		id: `${XW}${e}`,
 		name: `FiL — ${r}`,
 		colors: {
 			node_slot: { ...n },
 			litegraph_base: {
 				CLEAR_BACKGROUND_COLOR: t.panel,
-				BACKGROUND_IMAGE: BW(t),
+				BACKGROUND_IMAGE: VW(t),
 				NODE_TITLE_COLOR: t.text,
 				NODE_SELECTED_TITLE_COLOR: t.accent,
 				NODE_TEXT_COLOR: t.text,
@@ -31353,7 +31359,7 @@ function VW(e, t, n = {}) {
 				WIDGET_OUTLINE_COLOR: t.muted,
 				WIDGET_TEXT_COLOR: t.text,
 				WIDGET_SECONDARY_TEXT_COLOR: t.muted,
-				WIDGET_DISABLED_TEXT_COLOR: zW(t.muted, .5),
+				WIDGET_DISABLED_TEXT_COLOR: BW(t.muted, .5),
 				LINK_COLOR: t.accent,
 				EVENT_LINK_COLOR: t.ok,
 				CONNECTING_LINK_COLOR: t.ok,
@@ -31370,7 +31376,7 @@ function VW(e, t, n = {}) {
 				"descrip-text": t.muted,
 				"drag-text": t.muted,
 				"error-text": t.danger,
-				"border-color": zW(t.muted, .35),
+				"border-color": BW(t.muted, .35),
 				"tr-even-bg-color": t.panel,
 				"tr-odd-bg-color": t.panelAlt,
 				"content-bg": t.panelAlt,
@@ -31381,57 +31387,57 @@ function VW(e, t, n = {}) {
 		}
 	};
 }
-async function HW(e) {
-	let t = LW();
+async function UW(e) {
+	let t = RW();
 	if (!t?.addCustomColorPalette) return null;
-	let n = VW(e, Uc, t.getActiveColorPalette?.()?.colors?.node_slot ?? {}), r = RW(), i = r?.get?.(XW);
-	return await t.addCustomColorPalette(n), typeof i == "string" && i && i !== n.id && await r?.set?.(XW, i), n;
+	let n = HW(e, Uc, t.getActiveColorPalette?.()?.colors?.node_slot ?? {}), r = zW(), i = r?.get?.(ZW);
+	return await t.addCustomColorPalette(n), typeof i == "string" && i && i !== n.id && await r?.set?.(ZW, i), n;
 }
-function UW(e) {
-	if (!(typeof e != "string" || !e) && !e.startsWith(YW)) try {
-		localStorage.setItem(nG, e);
+function WW(e) {
+	if (!(typeof e != "string" || !e) && !e.startsWith(XW)) try {
+		localStorage.setItem(rG, e);
 	} catch {}
 }
-function WW() {
+function GW() {
 	try {
-		let e = localStorage.getItem(nG);
-		return localStorage.removeItem(nG), e;
+		let e = localStorage.getItem(rG);
+		return localStorage.removeItem(rG), e;
 	} catch {
 		return null;
 	}
 }
-async function GW(e) {
-	let t = LW(), n = RW();
+async function KW(e) {
+	let t = RW(), n = zW();
 	if (!t?.addCustomColorPalette || !n?.set) return null;
-	UW(n.get?.(XW));
-	let r = VW(e, Uc, t.getActiveColorPalette?.()?.colors?.node_slot ?? {});
-	return IW(r.id) && await t.deleteCustomColorPalette?.(r.id), await t.addCustomColorPalette(r), t.getActiveColorPalette?.()?.id === r.id ? (await n.set(XW, r.id), r) : null;
+	WW(n.get?.(ZW));
+	let r = HW(e, Uc, t.getActiveColorPalette?.()?.colors?.node_slot ?? {});
+	return LW(r.id) && await t.deleteCustomColorPalette?.(r.id), await t.addCustomColorPalette(r), t.getActiveColorPalette?.()?.id === r.id ? (await n.set(ZW, r.id), r) : null;
 }
-async function KW() {
-	let e = RW();
+async function qW() {
+	let e = zW();
 	if (!e?.set) return null;
-	let t = e.get?.(XW);
-	if (typeof t == "string" && t && !t.startsWith(YW)) return WW(), null;
-	let n = WW() || "dark";
-	return await e.set(XW, n), n;
+	let t = e.get?.(ZW);
+	if (typeof t == "string" && t && !t.startsWith(XW)) return GW(), null;
+	let n = GW() || "dark";
+	return await e.set(ZW, n), n;
 }
-async function qW(e) {
-	let t = LW(), n = `${YW}${e}`;
-	return !t?.deleteCustomColorPalette || !IW(n) ? !1 : (await t.deleteCustomColorPalette(n), !0);
+async function JW(e) {
+	let t = RW(), n = `${XW}${e}`;
+	return !t?.deleteCustomColorPalette || !LW(n) ? !1 : (await t.deleteCustomColorPalette(n), !0);
 }
-function JW() {
+function YW() {
 	return typeof document > "u" ? "default" : document.documentElement.dataset.filTheme || "default";
 }
-var YW, XW, ZW, QW, $W, eG, tG, nG, rG, iG, aG = r((() => {
-	tl(), YW = "fil_", XW = "Comfy.ColorPalette", ZW = "Comfy.CustomColorPalettes", QW = 20, $W = 100, eG = .8, tG = .35, nG = "FiL_Design_ImageMind.previousColorPalette", rG = "dark", iG = [{
+var XW, ZW, QW, $W, eG, tG, nG, rG, iG, aG, oG = r((() => {
+	tl(), XW = "fil_", ZW = "Comfy.ColorPalette", QW = "Comfy.CustomColorPalettes", $W = 20, eG = 100, tG = .8, nG = .35, rG = "FiL_Design_ImageMind.previousColorPalette", iG = "dark", aG = [{
 		id: "FiL_Design_ImageMind.exportThemeAsPalette",
 		label: "FiL_Design_ImageMind — Save this theme as a ComfyUI color palette",
 		menubarLabel: "Save theme as palette",
 		icon: "🎨",
 		function: async () => {
-			let { toast: e } = await Promise.resolve().then(() => (su(), $l)), t = JW();
+			let { toast: e } = await Promise.resolve().then(() => (su(), $l)), t = YW();
 			try {
-				let n = await HW(t);
+				let n = await UW(t);
 				if (!n) {
 					e.warning("This ComfyUI has no color-palette API to add to.");
 					return;
@@ -31444,16 +31450,16 @@ var YW, XW, ZW, QW, $W, eG, tG, nG, rG, iG, aG = r((() => {
 	}];
 }));
 Ql(), dl(), pl();
-var oG = "FiL_Design_ImageMind.Appearance.Scope", sG = "FiL_Design_ImageMind.Appearance.WholeUi", cG = "FiL_Design_ImageMind.Appearance.Animations", lG = "FiL only", uG = "+ Connected", dG = "All nodes", fG = [
+var sG = "FiL_Design_ImageMind.Appearance.Scope", cG = "FiL_Design_ImageMind.Appearance.WholeUi", lG = "FiL_Design_ImageMind.Appearance.Animations", uG = "FiL only", dG = "+ Connected", fG = "All nodes", pG = [
 	{
-		id: oG,
+		id: sG,
 		name: "Theme applies to",
 		type: "combo",
-		defaultValue: lG,
+		defaultValue: uG,
 		options: [
-			lG,
 			uG,
-			dG
+			dG,
+			fG
 		],
 		category: [
 			sl,
@@ -31461,10 +31467,10 @@ var oG = "FiL_Design_ImageMind.Appearance.Scope", sG = "FiL_Design_ImageMind.App
 			"Scope"
 		],
 		tooltip: "How far this pack's theme reaches. Beyond its own nodes it only tints the title bar — never the node body, because body colour is saved into the workflow file and would outlive both the setting and this pack.",
-		onChange: (e) => pG({ scope: e })
+		onChange: (e) => mG({ scope: e })
 	},
 	{
-		id: sG,
+		id: cG,
 		name: "Repaint the whole ComfyUI app",
 		type: "boolean",
 		defaultValue: !1,
@@ -31474,10 +31480,10 @@ var oG = "FiL_Design_ImageMind.Appearance.Scope", sG = "FiL_Design_ImageMind.App
 			"WholeUi"
 		],
 		tooltip: "Different from 'Theme applies to' above: that one only ever tints title bars. This repaints the whole application — menus, sidebars, canvas and every other pack's nodes — by building a ComfyUI color palette from this theme and selecting it. Turning it off restores the palette you were on. The generated palette stays in Settings → Appearance → Color Palette, yours to keep or delete.",
-		onChange: (e) => mG(!!e)
+		onChange: (e) => hG(!!e)
 	},
 	{
-		id: cG,
+		id: lG,
 		name: "Theme animations",
 		type: "boolean",
 		defaultValue: !0,
@@ -31487,17 +31493,17 @@ var oG = "FiL_Design_ImageMind.Appearance.Scope", sG = "FiL_Design_ImageMind.App
 			"Animations"
 		],
 		tooltip: "Animate FiL controls and transitions. Disable for reduced motion.",
-		onChange: (e) => pG({ animations: e })
+		onChange: (e) => mG({ animations: e })
 	}
 ];
-function pG(e) {
-	_G(e);
+function mG(e) {
+	vG(e);
 	let t = globalThis.app;
 	t && Promise.resolve().then(() => (ud(), ad)).then((e) => e.reapplyThemeToGraph(t));
 }
-function mG(e) {
+function hG(e) {
 	zl() && (async () => {
-		let { applyThemeToWholeUi: t, restoreUserPalette: n, currentThemeName: r } = await Promise.resolve().then(() => (aG(), PW)), { toast: i } = await Promise.resolve().then(() => (su(), $l));
+		let { applyThemeToWholeUi: t, restoreUserPalette: n, currentThemeName: r } = await Promise.resolve().then(() => (oG(), FW)), { toast: i } = await Promise.resolve().then(() => (su(), $l));
 		try {
 			if (e) {
 				if (!await t(r())) {
@@ -31518,26 +31524,26 @@ function mG(e) {
 		o();
 	})();
 }
-function hG() {
-	let e = fl(oG, lG);
-	return e === "All nodes" || e === "All nodes" ? dG : e === "+ Connected" || e === "+ Connected" || e === "Connected" || e === "FiL + Connected" || e === "FiL nodes + directly connected" ? uG : lG;
+function gG() {
+	let e = fl(sG, uG);
+	return e === "All nodes" || e === "All nodes" ? fG : e === "+ Connected" || e === "+ Connected" || e === "Connected" || e === "FiL + Connected" || e === "FiL nodes + directly connected" ? dG : uG;
 }
-function gG(e) {
+function _G(e) {
 	return e ?? fl("FiL_Design_ImageMind.Appearance.Animations", !0) ? typeof window > "u" || !window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches : !1;
 }
-function _G(e = {}) {
+function vG(e = {}) {
 	if (typeof document > "u") return;
-	let t = document.documentElement, n = e.scope ?? hG();
-	t.dataset.filMotion = gG(e.animations) ? "full" : "off", t.dataset.filScope = n === "All nodes" ? "all" : n === "+ Connected" ? "connected" : "ours";
+	let t = document.documentElement, n = e.scope ?? gG();
+	t.dataset.filMotion = _G(e.animations) ? "full" : "off", t.dataset.filScope = n === "All nodes" ? "all" : n === "+ Connected" ? "connected" : "ours";
 }
 u(), tl();
-function vG(e) {
+function yG(e) {
 	return (e?.comfyClass ?? e?.type ?? "").startsWith("FiL");
 }
-function yG(e) {
+function bG(e) {
 	let t = /* @__PURE__ */ new Set(), n = e, r = n?._nodes;
 	if (!r) return t;
-	for (let e of r) if (vG(e)) {
+	for (let e of r) if (yG(e)) {
 		for (let r of e.inputs ?? []) {
 			let i = o(n, s(e, r))?.origin_id;
 			i != null && t.add(i);
@@ -31549,23 +31555,23 @@ function yG(e) {
 	}
 	return t;
 }
-function bG(e) {
-	let t = hG();
+function xG(e) {
+	let t = gG();
 	if (t === "FiL only") return !1;
 	if (t === "All nodes") return !0;
 	if (t !== "+ Connected") return !1;
 	let n = globalThis.app?.graph;
 	if (!n) return !1;
 	let r = e.id;
-	return r != null && yG(n).has(r);
+	return r != null && bG(n).has(r);
 }
-function xG(e) {
+function SG(e) {
 	let t = e?.prototype;
 	if (!t || t._filForeignTinted) return;
 	t._filForeignTinted = !0;
 	let n = t.onDrawTitleBar;
 	t.onDrawTitleBar = function(...e) {
-		if (bG(this)) {
+		if (xG(this)) {
 			let t = e[0], n = e[1];
 			t && typeof n == "number" && (t.save(), t.fillStyle = Uc.accent, t.fillRect(0, -n, 3, n), t.restore());
 		}
@@ -31573,11 +31579,11 @@ function xG(e) {
 	};
 }
 Z(), md(), Yv();
-var SG = null;
-function CG() {
-	if (SG) return;
+var CG = null;
+function wG() {
+	if (CG) return;
 	let e = document.createElement("div");
-	document.body.appendChild(e), SG = fc(Jv).use(fd()), SG.mount(e);
+	document.body.appendChild(e), CG = fc(Jv).use(fd()), CG.mount(e);
 	let t = globalThis;
 	Promise.resolve().then(() => (su(), $l)).then(({ toast: e }) => {
 		t.__filToast = e, console.info("[FiL_Design_ImageMind] toast stack mounted");
@@ -31586,29 +31592,29 @@ function CG() {
 //#endregion
 //#region src/nodes2/installers/runButtonFx.ts
 id();
-var wG = "fil-run-fx";
-function TG() {
-	if (typeof document > "u" || document.getElementById(wG)) return;
+var TG = "fil-run-fx";
+function EG() {
+	if (typeof document > "u" || document.getElementById(TG)) return;
 	let e = document.createElement("style");
-	e.id = wG, e.textContent = Qu, document.head.appendChild(e);
+	e.id = TG, e.textContent = Qu, document.head.appendChild(e);
 }
-function EG(e) {
+function DG(e) {
 	let t = e?.nodes;
 	if (!t || typeof t != "object") return null;
 	let n = [];
 	for (let [e, r] of Object.entries(t)) r?.state === "running" && n.push(r.display_node_id ?? r.node_id ?? e);
 	return n;
 }
-function DG(e) {
+function OG(e) {
 	let t = e.api;
 	if (typeof t?.addEventListener != "function") {
 		console.warn("[FiL_Design_ImageMind] run FX: api not available, skipping");
 		return;
 	}
-	TG();
+	EG();
 	let n = !1;
 	t.addEventListener("progress_state", (t) => {
-		let r = EG(t.detail);
+		let r = DG(t.detail);
 		r && (n = !0, Ku(e, r));
 	}), t.addEventListener("executing", (t) => {
 		let r = t.detail, i = r && typeof r == "object" ? r.display_node ?? r.node : r;
@@ -31619,39 +31625,39 @@ function DG(e) {
 	}), t.addEventListener("execution_start", () => Nu(e)), console.info("[FiL_Design_ImageMind] run FX installed (progress_state + executing)");
 }
 Z(), pT(), Ip(), Sf(), iT(), mp();
-var OG = { class: "fil-pm-root" }, kG = ["onClick"], AG = { class: "fil-pm-icon" }, jG = { class: "fil-pm-name" }, MG = {
+var kG = { class: "fil-pm-root" }, AG = ["onClick"], jG = { class: "fil-pm-icon" }, MG = { class: "fil-pm-name" }, NG = {
 	key: 0,
 	class: "fil-pm-disp"
-}, NG = ["title"], PG = { class: "fil-pm-fields" }, FG = {
+}, PG = ["title"], FG = { class: "fil-pm-fields" }, IG = {
 	key: 0,
 	class: "fil-pm-field"
-}, IG = { class: "fil-pm-field-head" }, LG = { class: "fil-pm-field-label" }, RG = ["href"], zG = [
+}, LG = { class: "fil-pm-field-head" }, RG = { class: "fil-pm-field-label" }, zG = ["href"], BG = [
 	"onUpdate:modelValue",
 	"placeholder",
 	"title",
 	"onKeydown"
-], BG = {
+], VG = {
 	key: 1,
 	class: "fil-pm-field"
-}, VG = { class: "fil-pm-field-head" }, HG = { class: "fil-pm-field-label" }, UG = ["href"], WG = ["onUpdate:modelValue", "onKeydown"], GG = {
+}, HG = { class: "fil-pm-field-head" }, UG = { class: "fil-pm-field-label" }, WG = ["href"], GG = ["onUpdate:modelValue", "onKeydown"], KG = {
 	key: 2,
 	class: "fil-pm-field"
-}, KG = { class: "fil-pm-field-head" }, qG = { class: "fil-pm-field-label" }, JG = ["href"], YG = ["onUpdate:modelValue", "onKeydown"], XG = { class: "fil-pm-actions" }, ZG = {
+}, qG = { class: "fil-pm-field-head" }, JG = { class: "fil-pm-field-label" }, YG = ["href"], XG = ["onUpdate:modelValue", "onKeydown"], ZG = { class: "fil-pm-actions" }, QG = {
 	key: 0,
 	class: "fil-pm-age"
-}, QG = {
+}, $G = {
 	key: 0,
 	class: "fil-pm-err"
-}, $G = {
+}, eK = {
 	key: 1,
 	class: "fil-pm-err"
-}, eK = {
+}, tK = {
 	key: 2,
 	class: "fil-pm-models"
-}, tK = ["title"], nK = {
+}, nK = ["title"], rK = {
 	key: 3,
 	class: "fil-pm-err fil-pm-global-err"
-}, rK = /*@__PURE__*/ B({
+}, iK = /*@__PURE__*/ B({
 	__name: "ProviderManager",
 	setup(e) {
 		let t = fT(), { t: n } = cp(), r = /* @__PURE__ */ R(Object.fromEntries(dT.map((e) => [e, {
@@ -31781,73 +31787,73 @@ var OG = { class: "fil-pm-root" }, kG = ["onClick"], AG = { class: "fil-pm-icon"
 			let i = t.accounts[e];
 			return n.key !== "" || n.base_url !== (i?.base_url ?? "") || n.account_id !== (i?.account_id ?? "");
 		};
-		return (e, s) => (H(), U("div", OG, [(H(!0), U(J, null, V(z(dT), (e) => (H(), U("div", {
+		return (e, s) => (H(), U("div", kG, [(H(!0), U(J, null, V(z(dT), (e) => (H(), U("div", {
 			key: e,
 			class: m(["fil-pm-card", { "fil-pm-card--collapsed": C(e) }])
 		}, [G("div", {
 			class: "fil-pm-header fil-pm-header--clickable",
 			onClick: (t) => w(e)
 		}, [
-			G("span", AG, [Y($, {
+			G("span", jG, [Y($, {
 				name: z(l)[e],
 				size: 20
 			}, null, 8, ["name"])]),
-			G("span", jG, I(z(c)[e]), 1),
-			z(t).displayNames[e] ? (H(), U("span", MG, "(" + I(z(t).displayNames[e]) + ")", 1)) : q("", !0),
+			G("span", MG, I(z(c)[e]), 1),
+			z(t).displayNames[e] ? (H(), U("span", NG, "(" + I(z(t).displayNames[e]) + ")", 1)) : q("", !0),
 			G("span", {
 				class: m(["fil-pm-status", `fil-pm-status--${x(e)}`]),
 				title: S.value[x(e)]
-			}, [s[3] ||= G("span", { class: "fil-pm-dot" }, null, -1), K(" " + I(S.value[x(e)]), 1)], 10, NG),
+			}, [s[3] ||= G("span", { class: "fil-pm-dot" }, null, -1), K(" " + I(S.value[x(e)]), 1)], 10, PG),
 			G("span", { class: m(["fil-pm-chevron", { "fil-pm-chevron--open": !C(e) }]) }, [Y($, {
 				name: "chevronRight",
 				size: 12
 			})], 2)
-		], 8, kG), C(e) ? q("", !0) : (H(), U(J, { key: 0 }, [
-			G("div", PG, [
-				g(e) ? (H(), U("label", FG, [G("span", IG, [G("span", LG, I(z(n)("pm_api_key", "API Key")), 1), z(f)[e] ? (H(), U("a", {
+		], 8, AG), C(e) ? q("", !0) : (H(), U(J, { key: 0 }, [
+			G("div", FG, [
+				g(e) ? (H(), U("label", IG, [G("span", LG, [G("span", RG, I(z(n)("pm_api_key", "API Key")), 1), z(f)[e] ? (H(), U("a", {
 					key: 0,
 					class: "fil-pm-link",
 					href: z(f)[e].url,
 					target: "_blank",
 					rel: "noopener noreferrer",
 					onClick: s[0] ||= sc(() => {}, ["stop"])
-				}, I(z(f)[e].label) + " ↗", 9, RG)) : q("", !0)]), Bn(G("input", {
+				}, I(z(f)[e].label) + " ↗", 9, zG)) : q("", !0)]), Bn(G("input", {
 					"onUpdate:modelValue": (t) => r.value[e].key = t,
 					type: "password",
 					class: m(["fil-pm-input", u(r.value[e].key)]),
 					placeholder: v(e),
 					title: _(e)?.hint,
 					onKeydown: lc((t) => T(e), ["enter"])
-				}, null, 42, zG), [[rc, r.value[e].key]])])) : q("", !0),
-				h(e) ? (H(), U("label", BG, [G("span", VG, [G("span", HG, I(z(n)("pm_base_url", "Base URL")), 1), !g(e) && z(f)[e] ? (H(), U("a", {
+				}, null, 42, BG), [[rc, r.value[e].key]])])) : q("", !0),
+				h(e) ? (H(), U("label", VG, [G("span", HG, [G("span", UG, I(z(n)("pm_base_url", "Base URL")), 1), !g(e) && z(f)[e] ? (H(), U("a", {
 					key: 0,
 					class: "fil-pm-link",
 					href: z(f)[e].url,
 					target: "_blank",
 					rel: "noopener noreferrer",
 					onClick: s[1] ||= sc(() => {}, ["stop"])
-				}, I(z(f)[e].label) + " ↗", 9, UG)) : q("", !0)]), Bn(G("input", {
+				}, I(z(f)[e].label) + " ↗", 9, WG)) : q("", !0)]), Bn(G("input", {
 					"onUpdate:modelValue": (t) => r.value[e].base_url = t,
 					type: "text",
 					class: m(["fil-pm-input", u(r.value[e].base_url)]),
 					placeholder: "http://localhost:11434",
 					onKeydown: lc((t) => T(e), ["enter"])
-				}, null, 42, WG), [[rc, r.value[e].base_url]])])) : q("", !0),
-				d(e) ? (H(), U("label", GG, [G("span", KG, [G("span", qG, I(z(n)("pm_account_id", "Account ID")), 1), z(p)[e] ? (H(), U("a", {
+				}, null, 42, GG), [[rc, r.value[e].base_url]])])) : q("", !0),
+				d(e) ? (H(), U("label", KG, [G("span", qG, [G("span", JG, I(z(n)("pm_account_id", "Account ID")), 1), z(p)[e] ? (H(), U("a", {
 					key: 0,
 					class: "fil-pm-link",
 					href: z(p)[e].url,
 					target: "_blank",
 					rel: "noopener noreferrer",
 					onClick: s[2] ||= sc(() => {}, ["stop"])
-				}, I(z(p)[e].label) + " ↗", 9, JG)) : q("", !0)]), Bn(G("input", {
+				}, I(z(p)[e].label) + " ↗", 9, YG)) : q("", !0)]), Bn(G("input", {
 					"onUpdate:modelValue": (t) => r.value[e].account_id = t,
 					type: "text",
 					class: m(["fil-pm-input", u(r.value[e].account_id)]),
 					onKeydown: lc((t) => T(e), ["enter"])
-				}, null, 42, YG), [[rc, r.value[e].account_id]])])) : q("", !0)
+				}, null, 42, XG), [[rc, r.value[e].account_id]])])) : q("", !0)
 			]),
-			G("div", XG, [
+			G("div", ZG, [
 				Y(Fp, {
 					variant: "accent",
 					label: k(e) ? z(n)("pm_save", "Save") : z(n)("pm_saved", "Saved"),
@@ -31858,7 +31864,7 @@ var OG = { class: "fil-pm-root" }, kG = ["onClick"], AG = { class: "fil-pm-icon"
 					"disabled",
 					"onClick"
 				]),
-				!k(e) && z(t).cachedAgeLabel(e) ? (H(), U("span", ZG, I(z(t).cachedAgeLabel(e)) + " " + I(z(n)("pm_ago", "ago")), 1)) : q("", !0),
+				!k(e) && z(t).cachedAgeLabel(e) ? (H(), U("span", QG, I(z(t).cachedAgeLabel(e)) + " " + I(z(n)("pm_ago", "ago")), 1)) : q("", !0),
 				Y(Fp, {
 					variant: "danger",
 					label: z(n)("pm_delete", "Delete"),
@@ -31896,30 +31902,30 @@ var OG = { class: "fil-pm-root" }, kG = ["onClick"], AG = { class: "fil-pm-icon"
 					"onClick"
 				])
 			]),
-			z(t).modelsByProvider[e]?.error ? (H(), U("div", QG, I(z(t).modelsByProvider[e].error), 1)) : q("", !0),
-			z(t).probeState[e] && z(t).probeState[e].status !== "available" ? (H(), U("div", $G, I(z(t).probeState[e].message), 1)) : q("", !0),
-			z(t).modelsFor(e).length > 0 ? (H(), U("div", eK, [(H(!0), U(J, null, V(z(t).modelsFor(e), (r) => (H(), U("span", {
+			z(t).modelsByProvider[e]?.error ? (H(), U("div", $G, I(z(t).modelsByProvider[e].error), 1)) : q("", !0),
+			z(t).probeState[e] && z(t).probeState[e].status !== "available" ? (H(), U("div", eK, I(z(t).probeState[e].message), 1)) : q("", !0),
+			z(t).modelsFor(e).length > 0 ? (H(), U("div", tK, [(H(!0), U(J, null, V(z(t).modelsFor(e), (r) => (H(), U("span", {
 				class: "fil-pm-model-tag",
 				key: r
 			}, [K(I(r) + " ", 1), z(t).visionModelsFor(e).includes(r) ? (H(), U("span", {
 				key: 0,
 				class: "fil-pm-vision-badge",
 				title: z(n)("pm_vision_capable", "Vision-capable")
-			}, "👁", 8, tK)) : q("", !0)]))), 128))])) : q("", !0),
-			z(t).lastError ? (H(), U("div", nK, I(z(t).lastError), 1)) : q("", !0)
+			}, "👁", 8, nK)) : q("", !0)]))), 128))])) : q("", !0),
+			z(t).lastError ? (H(), U("div", rK, I(z(t).lastError), 1)) : q("", !0)
 		], 64))], 2))), 128))]));
 	}
 });
 //#endregion
 //#region src/components/settings/ProviderManager.vue
 bd();
-var iK = /*#__PURE__*/ yd(rK, [["__scopeId", "data-v-2a91145a"]]);
+var aK = /*#__PURE__*/ yd(iK, [["__scopeId", "data-v-2a91145a"]]);
 Z(), md();
-var aK = null;
-function oK(e) {
-	aK &&= (aK.unmount(), null), aK = fc(iK).use(fd()), aK.mount(e), console.info("[FiL_Design_ImageMind] provider manager mounted");
-}
+var oK = null;
 function sK(e) {
+	oK &&= (oK.unmount(), null), oK = fc(aK).use(fd()), oK.mount(e), console.info("[FiL_Design_ImageMind] provider manager mounted");
+}
+function cK(e) {
 	let t = e.extensionManager;
 	if (!t?.registerSidebarTab) {
 		console.warn("[FiL_Design_ImageMind] extensionManager.registerSidebarTab not available — cannot mount provider manager");
@@ -31931,75 +31937,75 @@ function sK(e) {
 		title: "FiL Providers",
 		tooltip: "Configure LLM provider API keys and endpoints",
 		type: "custom",
-		render: (e) => oK(e)
+		render: (e) => sK(e)
 	}), console.info("[FiL_Design_ImageMind] provider manager sidebar tab registered");
 }
 Z(), md(), zg();
-var cK = null;
-function lK(e) {
-	if (cK) return;
+var lK = null;
+function uK(e) {
+	if (lK) return;
 	let t = document.createElement("div");
-	t.id = "__fil_help_popup_host", document.body.appendChild(t), cK = fc(Rg).use(fd()), cK.mount(t), console.info("[FiL_Design_ImageMind] help popup mounted");
+	t.id = "__fil_help_popup_host", document.body.appendChild(t), lK = fc(Rg).use(fd()), lK.mount(t), console.info("[FiL_Design_ImageMind] help popup mounted");
 }
 Og(), su(), pl(), tx(), yw();
-var uK = "FiL_Design_ImageMind.Shortcuts.Enabled", dK = "__cheatsheet__", fK = [
+var dK = "FiL_Design_ImageMind.Shortcuts.Enabled", fK = "__cheatsheet__", pK = [
 	{
 		id: "FiL_Design_ImageMind.helpCheatsheet",
 		label: "FiL_Design_ImageMind — Keyboard cheatsheet",
 		menubarLabel: "Keyboard cheatsheet",
 		icon: "?",
-		function: gK
+		function: _K
 	},
 	{
 		id: "FiL_Design_ImageMind.openWorkflowTemplates",
 		label: "FiL_Design_ImageMind — ⚡ Template Workflows",
 		menubarLabel: "⚡ Template Workflows",
 		icon: "⚡",
-		function: vK
+		function: yK
 	},
 	{
 		id: "FiL_Design_ImageMind.openWirelessDashboard",
 		label: "FiL_Design_ImageMind — 📡 Wireless Dashboard",
 		menubarLabel: "📡 Wireless Dashboard",
 		icon: "📡",
-		function: _K
+		function: vK
 	}
-], pK = [{
+], mK = [{
 	commandId: "FiL_Design_ImageMind.helpCheatsheet",
 	combo: {
 		key: "?",
 		shift: !0
 	}
 }];
-function mK(e) {
+function hK(e) {
 	if (!e || typeof e != "object") return !1;
 	let t = String(e.tagName || "").toLowerCase();
 	return t === "input" || t === "textarea" || t === "select" || e.isContentEditable === !0;
 }
-function hK() {
-	return fl(uK, !0);
-}
 function gK() {
-	if (!hK()) return;
-	let e = Dg();
-	e.ensureHelpDefaultsInjected(), e.value_open?.(dK);
+	return fl(dK, !0);
 }
 function _K() {
-	hK() && ex().toggleDashboard();
+	if (!gK()) return;
+	let e = Dg();
+	e.ensureHelpDefaultsInjected(), e.value_open?.(fK);
 }
 function vK() {
+	gK() && ex().toggleDashboard();
+}
+function yK() {
 	vw().openGallery();
 }
-function yK(e) {
+function bK(e) {
 	let t = e.canvas;
 	return t ? t.selectedItems ? [...t.selectedItems].filter((e) => e.id != null && t.graph?.getNodeById?.(e.id) === e) : Object.values(t.selected_nodes ?? {}).filter(Boolean) : [];
 }
-function bK(e) {
-	window.addEventListener("keydown", (t) => xK(t, e), !0), console.info("[FiL_Design_ImageMind] shortcuts installed");
+function xK(e) {
+	window.addEventListener("keydown", (t) => SK(t, e), !0), console.info("[FiL_Design_ImageMind] shortcuts installed");
 }
-function xK(e, t) {
-	if (!hK()) return;
-	let n = e.target, r = mK(n);
+function SK(e, t) {
+	if (!gK()) return;
+	let n = e.target, r = hK(n);
 	if (e.key === "Escape") {
 		try {
 			Dg().value_close?.();
@@ -32009,17 +32015,17 @@ function xK(e, t) {
 	}
 	if (!r) {
 		if (e.altKey && (e.key === "w" || e.key === "W" || e.code === "KeyW")) {
-			_K(), e.preventDefault();
+			vK(), e.preventDefault();
 			return;
 		}
 		if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "K" || e.key === "k")) {
-			gK(), e.preventDefault();
+			_K(), e.preventDefault();
 			return;
 		}
 		if (e.key === "?" || e.shiftKey && e.key === "/") {
-			if (e.shiftKey) gK();
+			if (e.shiftKey) _K();
 			else {
-				let e = yK(t);
+				let e = bK(t);
 				if (e.length === 1) {
 					let t = e[0].comfyClass ?? "default", n = Dg();
 					n.ensureHelpDefaultsInjected(), n.value_open?.(t);
@@ -32031,32 +32037,32 @@ function xK(e, t) {
 }
 //#endregion
 //#region src/nodes2/installers/shortcuts.ts
-function SK(e) {
-	bK(e);
+function CK(e) {
+	xK(e);
 }
 //#endregion
 //#region src/nodes2/installers/wireless.ts
 rC();
-function CK(e) {
+function wK(e) {
 	$S(e), Mx(e);
 }
 Z(), md(), pw();
-var wK = null;
-function TK(e) {
-	if (wK) return;
+var TK = null;
+function EK(e) {
+	if (TK) return;
 	let t = document.createElement("div");
-	t.id = "__fil_wireless_dashboard_host", document.body.appendChild(t), wK = fc(fw).use(fd()), wK.mount(t), console.info("[FiL_Design_ImageMind] wireless dashboard modal mounted");
+	t.id = "__fil_wireless_dashboard_host", document.body.appendChild(t), TK = fc(fw).use(fd()), TK.mount(t), console.info("[FiL_Design_ImageMind] wireless dashboard modal mounted");
 }
 Z(), md(), Iw();
-var EK = null;
-function DK(e) {
-	if (EK) return;
+var DK = null;
+function OK(e) {
+	if (DK) return;
 	let t = document.createElement("div");
-	t.id = "__fil_workflow_gallery_host", document.body.appendChild(t), EK = fc(Fw).use(fd()), EK.mount(t), console.info("[FiL_Design_ImageMind] workflow gallery modal mounted");
+	t.id = "__fil_workflow_gallery_host", document.body.appendChild(t), DK = fc(Fw).use(fd()), DK.mount(t), console.info("[FiL_Design_ImageMind] workflow gallery modal mounted");
 }
 //#endregion
 //#region src/nodes2/primitiveWorkflow.ts
-function OK(e, t) {
+function kK(e, t) {
 	if (!e || typeof e != "object") return;
 	let n = e, r = Array.isArray(n.nodes) ? n.nodes : [], i = /* @__PURE__ */ new Map();
 	for (let e of r) if (Object.hasOwn(t, e.type)) for (let t of e.inputs ?? []) t.link != null && i.set(String(t.link), {
@@ -32084,23 +32090,23 @@ function OK(e, t) {
 			}
 		}
 	}
-	for (let e of n.definitions?.subgraphs ?? []) OK(e, t);
+	for (let e of n.definitions?.subgraphs ?? []) kK(e, t);
 }
 //#endregion
 //#region src/nodes2/installers/canvasMotion.ts
 dl();
-var kK = "data-fil-canvas-moving", AK = 200;
-function jK(e) {
+var AK = "data-fil-canvas-moving", jK = 200;
+function MK(e) {
 	let t = e.canvas?.canvas;
 	if (!t || typeof document > "u") return console.warn(`${ll} canvasMotion: no canvas element, panels keep their blur while dragging`), null;
 	let n = document.documentElement, r = null, i = !1, a = () => {
-		r = null, i = !1, n.removeAttribute(kK);
+		r = null, i = !1, n.removeAttribute(AK);
 	}, o = () => {
-		i || (i = !0, n.setAttribute(kK, "")), r !== null && clearTimeout(r), r = setTimeout(a, AK);
+		i || (i = !0, n.setAttribute(AK, "")), r !== null && clearTimeout(r), r = setTimeout(a, jK);
 	}, s = (e) => {
 		e.buttons !== 0 && o();
 	}, c = () => o(), l = () => {
-		i && (r !== null && clearTimeout(r), r = setTimeout(a, AK));
+		i && (r !== null && clearTimeout(r), r = setTimeout(a, jK));
 	}, u = { passive: !0 };
 	return t.addEventListener("pointermove", s, u), t.addEventListener("wheel", c, u), t.addEventListener("pointerup", l, u), t.addEventListener("pointercancel", l, u), { uninstall() {
 		t.removeEventListener("pointermove", s, u), t.removeEventListener("wheel", c, u), t.removeEventListener("pointerup", l, u), t.removeEventListener("pointercancel", l, u), r !== null && clearTimeout(r), a();
@@ -32109,7 +32115,7 @@ function jK(e) {
 //#endregion
 //#region src/nodes2/installers/smartFixNode.ts
 hu();
-function MK(e) {
+function NK(e) {
 	let t = globalThis, n = t.LGraphCanvas?.prototype ?? t.LiteGraph?.LGraphCanvas?.prototype ?? (e?.canvas ? Object.getPrototypeOf(e.canvas) : void 0);
 	if (!n || n._filSmartFixInstalled) return;
 	n._filSmartFixInstalled = !0;
@@ -32120,7 +32126,7 @@ function MK(e) {
 	}, console.info("[FiL_Design_ImageMind] smart fix node global menu interceptor installed");
 }
 Z(), EC();
-function NK() {
+function PK() {
 	let e = null;
 	return {
 		id: "fil-wireless-diagnostics",
@@ -32135,13 +32141,13 @@ function NK() {
 		}
 	};
 }
-aG(), dl(), mp();
-var PK = "English", FK = [{
+oG(), dl(), mp();
+var FK = "English", IK = [{
 	id: "FiL_Design_ImageMind.Language",
 	name: "Panel language",
 	type: "combo",
-	defaultValue: PK,
-	options: [PK, "Русский"],
+	defaultValue: FK,
+	options: [FK, "Русский"],
 	tooltip: "Language of this pack's node panels, labels and tooltips (English / Russian). ComfyUI's own interface language is set separately, in Comfy > Locale.",
 	category: [
 		sl,
@@ -32153,10 +32159,10 @@ var PK = "English", FK = [{
 	}
 }];
 np(), dl();
-function IK(e) {
+function LK(e) {
 	ep(`${cl}/log_level`, { level: String(e) }).catch(() => {});
 }
-var LK = [{
+var RK = [{
 	id: "FiL_Design_ImageMind.Logging.Level",
 	name: "Log level",
 	type: "combo",
@@ -32173,15 +32179,15 @@ var LK = [{
 		"Logging"
 	],
 	tooltip: "Python backend log verbosity for this node pack.",
-	onChange: IK
+	onChange: LK
 }];
-function RK(e) {
-	IK(e("FiL_Design_ImageMind.Logging.Level", "WARNING"));
+function zK(e) {
+	LK(e("FiL_Design_ImageMind.Logging.Level", "WARNING"));
 }
 //#endregion
 //#region src/stores/settings/shortcutsSettings.ts
 dl();
-var zK = [{
+var BK = [{
 	id: "FiL_Design_ImageMind.Shortcuts.Enabled",
 	name: "Keyboard shortcuts",
 	type: "boolean",
@@ -32194,85 +32200,85 @@ var zK = [{
 	]
 }];
 Md(), lf(), Ou(), Ib(), _l();
-var BK = [
-	...fG.slice().reverse(),
+var VK = [
+	...pG.slice().reverse(),
 	...gl,
-	...zK,
+	...BK,
 	...Du,
 	...cf,
 	...jd,
-	...LK,
-	...FK,
+	...RK,
+	...IK,
 	...sT,
 	...Fb
 ];
 tl(), ud();
-function VK() {
+function HK() {
 	Lc(Fc());
 	let e = globalThis.app;
 	e && cd(e);
 }
-function HK() {
+function UK() {
 	if (typeof MutationObserver > "u" || typeof document > "u") return;
 	let e = Fc();
 	new MutationObserver(() => {
 		let t = Fc();
-		t !== e && (e = t, VK());
+		t !== e && (e = t, HK());
 	}).observe(document.documentElement, {
 		attributes: !0,
 		attributeFilter: ["style", "class"]
 	});
 }
-function UK(e) {
-	Lc(Fc()), Rc("default"), _G(), HK();
+function WK(e) {
+	Lc(Fc()), Rc("default"), vG(), UK();
 }
 //#endregion
 //#region src/nodes2/graphUndoGuard.ts
-var WK = "maskeditor_is_opended", GK = ".fil-modal-backdrop, .fil-combo-panel", KK = ".fil-vue-host, .fil-modal-backdrop, .fil-combo-panel", qK = /* @__PURE__ */ new Set(), JK = null, YK = null;
-function XK() {
-	for (let e of qK) try {
+var GK = "maskeditor_is_opended", KK = ".fil-modal-backdrop, .fil-combo-panel", qK = ".fil-vue-host, .fil-modal-backdrop, .fil-combo-panel", JK = /* @__PURE__ */ new Set(), YK = null, XK = null;
+function ZK() {
+	for (let e of JK) try {
 		if (e.isAlive()) return !0;
 	} catch {}
 	return !1;
 }
-function ZK() {
+function QK() {
 	let e = globalThis.app?.constructor;
-	e && YK && e[WK] === YK && (e[WK] = JK), YK = null, JK = null;
+	e && XK && e[GK] === XK && (e[GK] = YK), XK = null, YK = null;
 }
-function QK(e) {
+function $K(e) {
 	let t = globalThis.app?.constructor;
-	if (!t || !(WK in t)) return () => {};
+	if (!t || !(GK in t)) return () => {};
 	let n = { isAlive: e };
-	if (qK.add(n), !YK) {
-		let e = t[WK];
-		JK = typeof e == "function" ? e : null, YK = function() {
-			if (XK()) return !0;
+	if (JK.add(n), !XK) {
+		let e = t[GK];
+		YK = typeof e == "function" ? e : null, XK = function() {
+			if (ZK()) return !0;
 			try {
-				return JK ? !!JK() : !1;
+				return YK ? !!YK() : !1;
 			} catch {
 				return !1;
 			}
-		}, t[WK] = YK;
+		}, t[GK] = XK;
 	}
 	return function() {
-		qK.delete(n) && qK.size === 0 && ZK();
+		JK.delete(n) && JK.size === 0 && QK();
 	};
 }
-var $K = null;
-function eq() {
+var eq = null;
+function tq() {
 	if (typeof document > "u") return () => {};
-	if ($K) return $K;
-	let e = QK(() => {
-		if (document.querySelector(GK)) return !0;
+	if (eq) return eq;
+	let e = $K(() => {
+		if (document.querySelector(KK)) return !0;
 		let e = document.activeElement;
-		return e ? (e.tagName === "INPUT" || e.tagName === "TEXTAREA" || e.isContentEditable) && !!e.closest(KK) : !1;
+		return e ? (e.tagName === "INPUT" || e.tagName === "TEXTAREA" || e.isContentEditable) && !!e.closest(qK) : !1;
 	});
-	return $K = () => {
-		$K = null, e();
-	}, $K;
+	return eq = () => {
+		eq = null, e();
+	}, eq;
 }
 u(), JS(), rC(), bu(), pl(), dl(), `${cl}`;
-function tq(e) {
+function nq(e) {
 	try {
 		let t = e?.ui?.settings;
 		if (!t?.getSettingValue || !t?.setSettingValue) return;
@@ -32284,7 +32290,7 @@ function tq(e) {
 		console.warn(`${ll} failed to migrate legacy settings:`, e);
 	}
 }
-function nq(e) {
+function rq(e) {
 	try {
 		let e = globalThis.app?.graph?._nodes ?? [];
 		for (let t of e) {
@@ -32299,12 +32305,12 @@ function nq(e) {
 	}
 	return e;
 }
-function rq(e) {
+function iq(e) {
 	let t = /* @__PURE__ */ new WeakSet(), n = {
 		name: ul,
-		settings: BK,
-		commands: [...fK, ...iG],
-		keybindings: pK,
+		settings: VK,
+		commands: [...pK, ...aG],
+		keybindings: mK,
 		menuCommands: [{
 			path: ["FiL Design"],
 			commands: [
@@ -32314,25 +32320,25 @@ function rq(e) {
 				"FiL_Design_ImageMind.exportThemeAsPalette"
 			]
 		}],
-		bottomPanelTabs: [NK()],
+		bottomPanelTabs: [PK()],
 		async setup() {
 			let t = [
-				() => CG(),
-				() => tq(e),
-				() => sK(e),
-				() => DG(e),
-				() => lK(e),
-				() => TK(e),
-				() => DK(e),
-				() => SK(e),
+				() => wG(),
+				() => nq(e),
+				() => cK(e),
+				() => OG(e),
+				() => uK(e),
+				() => EK(e),
+				() => OK(e),
 				() => CK(e),
+				() => wK(e),
 				() => HS(e),
-				() => jK(e),
-				() => RK((t, n) => fl(t, n, e)),
-				() => UK((t, n) => fl(t, n, e)),
-				() => eq(),
+				() => MK(e),
+				() => zK((t, n) => fl(t, n, e)),
+				() => WK((t, n) => fl(t, n, e)),
+				() => tq(),
 				() => vu(),
-				() => MK(e)
+				() => NK(e)
 			];
 			for (let e of t) try {
 				e();
@@ -32343,22 +32349,22 @@ function rq(e) {
 				let e = window.LiteGraph?.registered_node_types ?? {};
 				for (let t of Object.values(e)) {
 					let e = t.nodeData;
-					e && NW[e.name] && n.beforeRegisterNodeDef?.(t, e);
+					e && PW[e.name] && n.beforeRegisterNodeDef?.(t, e);
 				}
 			}, 0);
 		},
 		onNodeOutputsUpdated(t) {
-			!e.graph || !t || (iH(e.graph, t), BS(e.graph, t));
+			!e.graph || !t || (aH(e.graph, t), BS(e.graph, t));
 		},
 		getCustomWidgets() {
 			return {};
 		},
 		async beforeRegisterNodeDef(e, n) {
 			if (t.has(e)) return;
-			let r = NW[n.name];
+			let r = PW[n.name];
 			if (!r) {
 				try {
-					xG(e);
+					SG(e);
 				} catch (e) {
 					console.warn(`${ll} failed to tint "${n.name}":`, e);
 				}
@@ -32371,10 +32377,10 @@ function rq(e) {
 			}
 		},
 		async graphToPrompt(e) {
-			return nq(e);
+			return rq(e);
 		},
 		async beforeConfigureGraph(e) {
-			PV(e), OK(e, NW), mb();
+			FV(e), kK(e, PW), mb();
 		},
 		async afterConfigureGraph() {
 			hb(), Rb(), e.graph && Bb(e.graph);
@@ -32385,7 +32391,7 @@ function rq(e) {
 //#endregion
 //#region src/api/contractCheck.ts
 dl();
-async function iq() {
+async function aq() {
 	if (typeof fetch > "u") return;
 	let e;
 	try {
@@ -32400,35 +32406,35 @@ async function iq() {
 	} catch {
 		return;
 	}
-	let n = new Set(Object.keys(t.node_ids ?? {})), r = new Set(Object.keys(NW));
+	let n = new Set(Object.keys(t.node_ids ?? {})), r = new Set(Object.keys(PW));
 	for (let e of n) r.has(e) || console.warn(`${ll} server expects "${e}" but local JS does not register it`);
 	for (let e of r) n.has(e) || console.warn(`${ll} JS registers "${e}" but server does not expose a contract`);
 }
 //#endregion
 //#region src/ui/shared/frame-colors.js
 tl();
-function aq() {
+function oq() {
 	return {
 		color: Uc.panelAlt,
 		bgcolor: Uc.panel,
 		boxcolor: Uc.accent
 	};
 }
-var oq = ["inputs", "outputs"], sq = [
+var sq = ["inputs", "outputs"], cq = [
 	"pos",
 	"color_on",
 	"color_off"
 ];
-function cq(e) {
+function lq(e) {
 	let t = {};
-	for (let n of oq) t[n] = new Map((e[n] ?? []).filter(Boolean).map((e) => [e.name, {
+	for (let n of sq) t[n] = new Map((e[n] ?? []).filter(Boolean).map((e) => [e.name, {
 		pos: e.pos && Array.from(e.pos),
 		color_on: e.color_on,
 		color_off: e.color_off
 	}]));
 	return t;
 }
-function lq(e) {
+function uq(e) {
 	let t = /* @__PURE__ */ new WeakMap(), { onNodeCreated: n, onConfigure: r, onSerialize: i } = e;
 	e.onNodeCreated = function(...e) {
 		let r = n?.apply(this, e);
@@ -32436,23 +32442,23 @@ function lq(e) {
 			color: this.color,
 			bgcolor: this.bgcolor,
 			boxcolor: this.boxcolor,
-			ports: cq(this)
+			ports: lq(this)
 		}), r;
 	}, e.onConfigure = function(e, ...n) {
 		let i = t.get(this);
 		if (i) {
-			(e?.inputs || e?.outputs) && (i.ports = cq(e));
-			for (let t of Object.keys(aq())) typeof e?.[t] == "string" && (i[t] = e[t]);
+			(e?.inputs || e?.outputs) && (i.ports = lq(e));
+			for (let t of Object.keys(oq())) typeof e?.[t] == "string" && (i[t] = e[t]);
 		}
 		return r?.call(this, e, ...n);
 	}, e.onSerialize = function(e, ...n) {
 		let r = i?.call(this, e, ...n), a = t.get(this);
 		if (a) {
-			for (let [t, n] of Object.entries(aq())) e[t] === n && (e[t] = a[t]);
-			for (let t of oq) Array.isArray(e[t]) && (e[t] = e[t].map((e) => {
+			for (let [t, n] of Object.entries(oq())) e[t] === n && (e[t] = a[t]);
+			for (let t of sq) Array.isArray(e[t]) && (e[t] = e[t].map((e) => {
 				if (!e) return e;
 				let n = a.ports[t].get(e.name), r = { ...e };
-				for (let e of sq) n?.[e] === void 0 ? delete r[e] : r[e] = n[e];
+				for (let e of cq) n?.[e] === void 0 ? delete r[e] : r[e] = n[e];
 				return r;
 			}));
 		}
@@ -32461,11 +32467,11 @@ function lq(e) {
 }
 //#endregion
 //#region src/ui/scanner/review-motion.js
-var uq = "cubic-bezier(.22, 1, .36, 1)", dq = window.matchMedia("(prefers-reduced-motion: reduce)");
-function fq() {
-	return !dq.matches && document.documentElement.dataset.filMotion !== "off";
+var dq = "cubic-bezier(.22, 1, .36, 1)", fq = window.matchMedia("(prefers-reduced-motion: reduce)");
+function pq() {
+	return !fq.matches && document.documentElement.dataset.filMotion !== "off";
 }
-function pq({ box: e, label: t }) {
+function mq({ box: e, label: t }) {
 	let n, r;
 	function i() {
 		n?.cancel(), r?.cancel();
@@ -32478,7 +32484,7 @@ function pq({ box: e, label: t }) {
 			a();
 			return;
 		}
-		let l = c && fq(), u = l && !e.hidden ? e.getBoundingClientRect() : null, d = u ? Number(getComputedStyle(e).opacity) : 0;
+		let l = c && pq(), u = l && !e.hidden ? e.getBoundingClientRect() : null, d = u ? Number(getComputedStyle(e).opacity) : 0;
 		i();
 		let [f, p, m, h] = o;
 		for (let [t, n] of Object.entries({
@@ -32506,12 +32512,12 @@ function pq({ box: e, label: t }) {
 				...y,
 				opacity: 0,
 				offset: .33,
-				easing: uq
+				easing: dq
 			},
 			y
 		] : [v, y], {
 			duration: c === "slide" && _ ? 530 : 360,
-			easing: b ? "linear" : uq
+			easing: b ? "linear" : dq
 		}), r = t.animate([{
 			opacity: 0,
 			transform: "translateY(3px)"
@@ -32522,7 +32528,7 @@ function pq({ box: e, label: t }) {
 			duration: 180,
 			delay: b ? 120 : 180,
 			fill: "backwards",
-			easing: uq
+			easing: dq
 		});
 	}
 	return {
@@ -32532,20 +32538,21 @@ function pq({ box: e, label: t }) {
 }
 //#endregion
 //#region src/ui/scanner/review-sockets.js
-var mq = [
+FA();
+var hq = [
 	"prompt",
 	"negative_prompt",
 	"custom_style"
-], hq = /* @__PURE__ */ new Set([
+], gq = /* @__PURE__ */ new Set([
 	"config",
 	"image",
 	"width",
 	"height",
 	"clip"
-]), gq = ".lg-node[data-node-type=\"FiLOpticScanner\"]", _q = 2, vq;
+]), _q = ".lg-node[data-node-type=\"FiLOpticScanner\"]", vq = 2;
 function yq(e, t, n) {
 	let r = [...t.querySelectorAll(".fil-section-block .fil-w-textarea")];
-	return r.length === mq.length ? mq.flatMap((t, i) => {
+	return r.length === hq.length ? hq.flatMap((t, i) => {
 		let a = e.inputs?.findIndex((e) => e.name === t), o = r[i], s = o.getClientRects().length ? o : o.closest(".fil-section-block")?.querySelector("button[aria-expanded]");
 		if (a == null || a < 0 || !s?.getClientRects().length) return [];
 		let c = s.getBoundingClientRect();
@@ -32556,20 +32563,7 @@ function yq(e, t, n) {
 		}];
 	}) : [];
 }
-function bq() {
-	async function e(e) {
-		let t = performance.getEntriesByType("resource").map((e) => new URL(e.name)).find((t) => t.origin === location.origin && t.pathname.startsWith(`/assets/${e}-`));
-		return t ? import(
-			/* @vite-ignore */
-			t.href
-) : {};
-	}
-	return vq ??= Promise.all([e("graphTraversalUtil"), e("litegraph")]).then(([e, t]) => ({
-		store: Object.values(e).find((e) => typeof e?.derivedSlotAnchorOf == "function"),
-		onFrame: Object.values(t).find((e) => typeof e == "function" && e.name === "onCanvasFrame")
-	})).catch(() => null);
-}
-function xq(e, t, n) {
+function bq(e, t, n) {
 	let r, i, a = [], o = !0, s = !1, c, l = /* @__PURE__ */ new Map(), u = () => {
 		o = !0, n?.setDirty(!0, !0);
 	}, d = new ResizeObserver(u), f = new MutationObserver(u), p = e.arrange, m = function(...r) {
@@ -32582,7 +32576,7 @@ function xq(e, t, n) {
 				e.pos?.[0] === t && e.pos[1] === r || (e.pos = [t, r], s = !0);
 			});
 		}
-		c(e.inputs.filter((e) => hq.has(e?.name)), _q), c(e.outputs.filter(Boolean), e.size[0] - _q);
+		c(e.inputs.filter((e) => gq.has(e?.name)), vq), c(e.outputs.filter(Boolean), e.size[0] - vq);
 		let u = p.apply(this, r);
 		if (!e.graph || !n?.ds || !t.offsetHeight) return s && n?.setDirty(!0, !0), u;
 		let { scale: d, offset: f } = n.ds;
@@ -32598,7 +32592,7 @@ function xq(e, t, n) {
 		for (let { name: n, slot: r, center: i } of yq(e, t, (t) => (t - m) / d - f[1] - e.pos[1])) {
 			if (i < 0) continue;
 			let t = e.inputs[r];
-			t.alwaysVisible = !0, t._filLabelledByPanel = !0, Math.abs((l.get(n) ?? -1) - i) >= .1 && (l.set(n, i), s = !0), !(t.pos?.[0] === _q && Math.abs(t.pos[1] - i) < .1) && (t.pos = [_q, i], e._measureSlot(t, r, !0));
+			t.alwaysVisible = !0, t._filLabelledByPanel = !0, Math.abs((l.get(n) ?? -1) - i) >= .1 && (l.set(n, i), s = !0), !(t.pos?.[0] === vq && Math.abs(t.pos[1] - i) < .1) && (t.pos = [vq, i], e._measureSlot(t, r, !0));
 		}
 		return s && n.setDirty(!0, !0), u;
 	};
@@ -32627,11 +32621,11 @@ function xq(e, t, n) {
 			]
 		});
 	}
-	return g(null), bq().then((l) => {
+	return g(null), NA().then((l) => {
 		if (s || !n || !l?.store || !l.onFrame || !globalThis.LiteGraph) return;
 		let { store: u, onFrame: f } = l, p = globalThis.LiteGraph.NODE_TITLE_HEIGHT;
 		c = f(n, "update", () => {
-			let s = t.closest(gq);
+			let s = t.closest(_q);
 			if (s !== r && g(s), !r || e.flags?.collapsed || !e.graph) return;
 			if (o) {
 				let e = t.querySelector(".fil-scanner-root");
@@ -32653,13 +32647,13 @@ function xq(e, t, n) {
 	};
 }
 Z(), vp();
-function Sq(e, t) {
+function xq(e, t) {
 	let n = (n) => {
 		n.key !== "Escape" || n.isComposing || !e.matches(":popover-open") || (n.preventDefault(), n.stopPropagation(), e.hidePopover(), t.focus({ preventScroll: !0 }));
 	};
 	return window.addEventListener("keydown", n, !0), () => window.removeEventListener("keydown", n, !0);
 }
-function Cq(e, t) {
+function Sq(e, t) {
 	let n = e?.querySelector(".fil-w-seedrow-field"), r = [...e?.querySelectorAll(".fil-w-seedrow-pill") ?? []];
 	if (!n || r.length !== 3) return;
 	let i = hp();
@@ -32679,7 +32673,7 @@ function Cq(e, t) {
 	d.setAttribute("aria-hidden", "true"), u.append(d);
 	let f = document.createElement("div");
 	f.className = "fil-review-seed-menu", f.id = `${t}-seed`, f.popover = "auto", f.setAttribute("role", "dialog"), u.popoverTargetElement = f;
-	let p = Sq(f, u);
+	let p = xq(f, u);
 	r.forEach((e) => {
 		let t = a("");
 		t.addEventListener("click", () => {
@@ -32735,12 +32729,12 @@ function Cq(e, t) {
 	};
 }
 Z(), mp(), vp();
-var wq = [
+var Cq = [
 	["Prompt", "Промпт"],
 	["Negative prompt", "Негативный промпт"],
 	["Custom style", "Свой стиль"]
-], Tq = new Intl.PluralRules("ru");
-function Eq(e, t, n) {
+], wq = new Intl.PluralRules("ru");
+function Tq(e, t, n) {
 	let r = hp(), { state: i } = cp();
 	e.setAttribute("data-fil-review-compact", "");
 	let a, o = 0;
@@ -32757,11 +32751,11 @@ function Eq(e, t, n) {
 	}
 	function c(e) {
 		let t = e.querySelectorAll(".fil-section-block .fil-w-textarea");
-		t.length === wq.length && t.forEach((e, t) => {
+		t.length === Cq.length && t.forEach((e, t) => {
 			let i = e.closest(".fil-w-row");
 			if (!i) return;
 			if (e.dataset.filReviewEditor) {
-				let e = i.querySelector(".fil-review-field-label"), n = r(...wq[t]);
+				let e = i.querySelector(".fil-review-field-label"), n = r(...Cq[t]);
 				e && e.textContent !== n && (e.textContent = n);
 				return;
 			}
@@ -32773,7 +32767,7 @@ function Eq(e, t, n) {
 				}
 			}
 			let a = document.createElement("label");
-			a.className = "fil-review-field-label", a.htmlFor = e.id, a.textContent = r(...wq[t]), i.prepend(a);
+			a.className = "fil-review-field-label", a.htmlFor = e.id, a.textContent = r(...Cq[t]), i.prepend(a);
 		});
 	}
 	function l(e) {
@@ -32799,7 +32793,7 @@ function Eq(e, t, n) {
 			one: "область",
 			few: "области",
 			many: "областей"
-		}[Tq.select(o)] ?? "области", l = r(`${o} ${o === 1 ? "region" : "regions"}`, `${o} ${c}`), u = r("Map saved", "Карта сохранена") + (o ? " · " + l : "");
+		}[wq.select(o)] ?? "области", l = r(`${o} ${o === 1 ? "region" : "regions"}`, `${o} ${c}`), u = r("Map saved", "Карта сохранена") + (o ? " · " + l : "");
 		i.textContent !== u && (i.textContent = u), i.hidden = !1;
 	}
 	function d() {
@@ -32826,7 +32820,7 @@ function Eq(e, t, n) {
 	};
 }
 tl(), _c(), Z(), mp();
-var Dq = "/fil_design_imagemind/scanner/review", Oq = [
+var Eq = "/fil_design_imagemind/scanner/review", Dq = [
 	"agent",
 	"agent_focus",
 	"detail_level",
@@ -32842,7 +32836,7 @@ var Dq = "/fil_design_imagemind/scanner/review", Oq = [
 	"custom_style",
 	"creative_freedom",
 	"seed"
-], kq = /* @__PURE__ */ new WeakMap(), Aq = 0, jq = {
+], Oq = /* @__PURE__ */ new WeakMap(), kq = 0, Aq = {
 	subject: ["Subject", "Объект"],
 	framing: ["Framing", "Кадрирование"],
 	crop: ["Framing", "Кадрирование"],
@@ -32862,18 +32856,18 @@ var Dq = "/fil_design_imagemind/scanner/review", Oq = [
 	background_color: ["Background", "Фон"],
 	lighting: ["Lighting", "Свет"]
 };
-function Mq(e, t, n) {
+function jq(e, t, n) {
 	let r = document.createElement(e);
 	return t && (r.className = t), n && (r.textContent = n), r;
 }
-function Nq(e, t, n, r = "button") {
-	let i = Mq(e, t, n);
+function Mq(e, t, n, r = "button") {
+	let i = jq(e, t, n);
 	return i.type = r, i;
 }
-function Pq(e) {
+function Nq(e) {
 	return ["frame+subject", "framing+subject"].includes(e) ? "subject" : e;
 }
-function Fq(e) {
+function Pq(e) {
 	if (!e?.filename || !["input", "temp"].includes(e.type)) return "";
 	let n = new URLSearchParams({
 		filename: e.filename,
@@ -32882,18 +32876,18 @@ function Fq(e) {
 	});
 	return t.apiURL("/view?" + n);
 }
-function Iq(e) {
+function Fq(e) {
 	let t = e.inputs?.findIndex((e) => e.name === "image") ?? -1, n = t < 0 ? null : e.getInputNode(t);
 	if (n?.type !== "LoadImage") return "";
 	let r = n.widgets?.find((e) => e.name === "image")?.value;
 	return typeof r == "string" ? r : "";
 }
-async function Lq(e) {
+async function Iq(e) {
 	let t = await crypto.subtle.digest("SHA-256", e);
 	return Array.from(new Uint8Array(t), (e) => e.toString(16).padStart(2, "0")).join("");
 }
-async function Rq(e, t, n) {
-	let r = Fq({
+async function Lq(e, t, n) {
+	let r = Pq({
 		type: "input",
 		filename: e
 	}), i = await fetch(r, {
@@ -32911,54 +32905,54 @@ async function Rq(e, t, n) {
 		i.drawImage(o, 0, 0);
 		let s = i.getImageData(0, 0, e, n).data, c = new Float32Array(e * n * 3);
 		for (let e = 0, t = 0; e < s.length; e += 4) c[t++] = s[e] / 255, c[t++] = s[e + 1] / 255, c[t++] = s[e + 2] / 255;
-		let l = `[[1, ${n}, ${e}, 3], "torch.float32", "${await Lq(c)}"]`;
-		return await Lq(new TextEncoder().encode(l)) === t ? a : null;
+		let l = `[[1, ${n}, ${e}, 3], "torch.float32", "${await Iq(c)}"]`;
+		return await Iq(new TextEncoder().encode(l)) === t ? a : null;
 	} finally {
 		o.close();
 	}
 }
-function zq(n, { host: r, state: i }) {
+function Rq(n, { host: r, state: i }) {
 	let { t: a, state: o } = cp(), s = (e, t, n) => a("scn_review_" + e, o.lang === "ru" ? n : t), c = () => s("frame", "Scene Map frame", "Кадр Scene Map");
 	function l(e) {
-		let t = e.split("."), n = ["elements", "details"].includes(t[0]) ? t[1] : e, r = Object.hasOwn(jq, n) ? jq[n] : void 0;
+		let t = e.split("."), n = ["elements", "details"].includes(t[0]) ? t[1] : e, r = Object.hasOwn(Aq, n) ? Aq[n] : void 0;
 		return r ? s("field_" + n, ...r) : n.replaceAll("_", " ");
 	}
-	let u = xq(n, r, e.canvas), d = "fil-optic-review-" + ++Aq, f = Eq(r, i, d), p = Nq("button", "fil-review-launch");
+	let u = bq(n, r, e.canvas), d = "fil-optic-review-" + ++kq, f = Tq(r, i, d), p = Mq("button", "fil-review-launch");
 	p.setAttribute("aria-haspopup", "dialog"), p.setAttribute("aria-expanded", "false"), p.setAttribute("aria-controls", d);
-	let m = Mq("section", "fil-review-dialog");
+	let m = jq("section", "fil-review-dialog");
 	m.id = d, m.setAttribute("popover", "auto"), m.setAttribute("role", "dialog"), m.setAttribute("aria-labelledby", d + "-title");
-	let h = Mq("header", "fil-review-header"), g = Mq("h2");
+	let h = jq("header", "fil-review-header"), g = jq("h2");
 	g.id = d + "-title", g.tabIndex = -1;
-	let _ = Mq("div", "fil-review-transitions");
+	let _ = jq("div", "fil-review-transitions");
 	_.setAttribute("role", "group");
-	let v = Nq("button"), y = Nq("button");
+	let v = Mq("button"), y = Mq("button");
 	_.append(v, y);
 	let b = "slide";
 	v.setAttribute("aria-pressed", "true"), y.setAttribute("aria-pressed", "false");
 	for (let [e, t] of [["slide", v], ["fade", y]]) t.addEventListener("click", () => {
 		b = e, v.setAttribute("aria-pressed", String(e === "slide")), y.setAttribute("aria-pressed", String(e === "fade"));
 	});
-	let x = Nq("button", "fil-review-close", "×");
+	let x = Mq("button", "fil-review-close", "×");
 	h.append(g, _, x);
-	let S = Mq("div", "fil-review-grid"), C = Mq("figure", "fil-review-figure"), w = Mq("figcaption"), T = Mq("div", "fil-review-stage"), E = Mq("img", "fil-review-photo"), D = Mq("div", "fil-review-box");
+	let S = jq("div", "fil-review-grid"), C = jq("figure", "fil-review-figure"), w = jq("figcaption"), T = jq("div", "fil-review-stage"), E = jq("img", "fil-review-photo"), D = jq("div", "fil-review-box");
 	D.hidden = !0, D.setAttribute("aria-hidden", "true");
-	let O = Mq("span", "fil-review-location");
+	let O = jq("span", "fil-review-location");
 	O.hidden = !0, O.setAttribute("aria-hidden", "true");
-	let k = Mq("div", "fil-review-hotspots"), A = Mq("p", "fil-review-missing");
+	let k = jq("div", "fil-review-hotspots"), A = jq("p", "fil-review-missing");
 	T.append(E, D, O, k), C.append(w, T, A);
-	let j = Mq("div", "fil-review-text"), ee = Mq("div", "fil-review-text-head"), M = Mq("h3"), N = Nq("button", "fil-review-copy");
+	let j = jq("div", "fil-review-text"), ee = jq("div", "fil-review-text-head"), M = jq("h3"), N = Mq("button", "fil-review-copy");
 	N.disabled = !0, ee.append(M, N);
-	let te = Mq("p", "fil-review-prompt"), P = Mq("form", "fil-review-editor");
+	let te = jq("p", "fil-review-prompt"), P = jq("form", "fil-review-editor");
 	P.hidden = !0;
-	let ne = Mq("h3"), re = Mq("p", "fil-review-previous");
+	let ne = jq("h3"), re = jq("p", "fil-review-previous");
 	re.hidden = !0;
-	let ie = Mq("label"), ae = document.createTextNode(""), oe = Mq("textarea");
+	let ie = jq("label"), ae = document.createTextNode(""), oe = jq("textarea");
 	oe.rows = 3, oe.maxLength = 1800, oe.required = !0, ie.append(ae, oe);
-	let se = Mq("div", "fil-review-actions"), ce = Nq("button", "fil-review-apply", "", "submit"), le = Nq("button", "fil-review-copy");
+	let se = jq("div", "fil-review-actions"), ce = Mq("button", "fil-review-apply", "", "submit"), le = Mq("button", "fil-review-copy");
 	le.hidden = !0, se.append(ce, le), P.append(ne, re, ie, se);
-	let ue = Mq("p", "fil-review-status");
+	let ue = jq("p", "fil-review-status");
 	ue.setAttribute("role", "status"), j.append(ee, te, P, ue), S.append(C, j);
-	let F = pq({
+	let F = mq({
 		box: D,
 		label: O
 	});
@@ -32985,7 +32979,7 @@ function zq(n, { host: r, state: i }) {
 	}
 	function I() {
 		if ([
-			...Oq,
+			...Dq,
 			"scene_map",
 			"scene_map_enabled",
 			"width",
@@ -32996,14 +32990,14 @@ function zq(n, { host: r, state: i }) {
 		})) throw Error(s("linked_settings", "Prompt review requires settings entered in the node. IMAGE may be connected.", "Проверка доступна для настроек, заданных в самом узле. IMAGE можно подключать."));
 		let e = i.nodeState;
 		if (e.scene_map_enabled !== !0 || typeof e.scene_map != "string" || !e.scene_map.trimStart().startsWith("{")) throw Error(s("no_map", "Run Optic Scanner with Scene Map enabled to create a saved map.", "Сначала запусти Scanner с включённой Scene Map, чтобы появилась сохранённая карта."));
-		let t = Object.fromEntries(Oq.filter((t) => e[t] !== void 0).map((t) => [t, e[t]])), r = n.widgets?.find((e) => e.name === "seed")?.value;
+		let t = Object.fromEntries(Dq.filter((t) => e[t] !== void 0).map((t) => [t, e[t]])), r = n.widgets?.find((e) => e.name === "seed")?.value;
 		return Number.isSafeInteger(r) && (t.seed = r), {
 			scene_map: e.scene_map,
 			options: t
 		};
 	}
 	function Oe() {
-		let e = [pe, i.ui.opticReviewReference].find((e) => e?.image_sha256 && e.image_sha256 === de.image_sha256), t = me || Fq(e?.reference);
+		let e = [pe, i.ui.opticReviewReference].find((e) => e?.image_sha256 && e.image_sha256 === de.image_sha256), t = me || Pq(e?.reference);
 		return t ? E.getAttribute("src") !== t && (E.src = t) : E.removeAttribute("src"), C.dataset.hasFrame = String(!!t), !!t;
 	}
 	function ke() {
@@ -33027,12 +33021,12 @@ function zq(n, { host: r, state: i }) {
 		xe = [], Se = [];
 		let r = [], a = 0;
 		for (let e of n) {
-			let t = Pq(e.field);
+			let t = Nq(e.field);
 			if (!de.fields[t] || !e.text) continue;
 			let n = de.prompt.indexOf(e.text, a);
 			if (n === -1) continue;
 			r.push(document.createTextNode(de.prompt.slice(a, n)));
-			let i = Nq("button", "fil-review-chip", e.text);
+			let i = Mq("button", "fil-review-chip", e.text);
 			i.title = l(t), i.dataset.region = String(!!de.fields[t].box), i.dataset.corrected = String(ge?.key === t), i.addEventListener("click", () => Ae(t, { animate: !0 })), xe.push([t, i]), r.push(i), a = n + e.text.length;
 		}
 		r.push(document.createTextNode(de.prompt.slice(a))), te.replaceChildren(...r), N.disabled = !1, k.replaceChildren();
@@ -33045,7 +33039,7 @@ function zq(n, { host: r, state: i }) {
 				o.add(r);
 				let i = /^(elements|details)\./.test(t) ? t.split(".")[1] : t;
 				e[i] && !e[i].user_box && ve++;
-				let [a, s, c, u] = n, d = Nq("button", "fil-review-hotspot");
+				let [a, s, c, u] = n, d = Mq("button", "fil-review-hotspot");
 				d.setAttribute("aria-label", l(t)), d.style.left = (a + c) / 20 + "%", d.style.top = (s + u) / 20 + "%", d.addEventListener("click", () => Ae(t, {
 					reveal: !0,
 					animate: !0
@@ -33059,7 +33053,7 @@ function zq(n, { host: r, state: i }) {
 		let c = e || fe || i.ui.opticReviewField;
 		Ae(xe.find(([e]) => e === c)?.[0] ?? xe.find(([e]) => de.fields[e].box)?.[0] ?? xe[0][0], { reveal: !0 });
 		let u = xe.find(([t]) => t === e)?.[1];
-		u && fq() && u.animate([{
+		u && pq() && u.animate([{
 			backgroundColor: "#a7edf2c9",
 			color: "#102534"
 		}, {
@@ -33084,7 +33078,7 @@ function zq(n, { host: r, state: i }) {
 		let l = () => s("compile_failed", "Could not build the prompt.", "Не удалось собрать промпт.");
 		De(() => e ? s("updating", "Updating the prompt…", "Пересобираю промпт…") : s("reading", "Reading the saved Scene Map…", "Читаю сохранённую Scene Map…"));
 		try {
-			let u = await t.fetchApi(Dq, {
+			let u = await t.fetchApi(Eq, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -33094,11 +33088,11 @@ function zq(n, { host: r, state: i }) {
 				signal: o.signal
 			}), d = await u.json();
 			if (!u.ok) throw Error(d.error ?? l());
-			let p = Iq(n), m;
-			if (p && d.image_sha256 && pe?.image_sha256 !== d.image_sha256 && (m = await Rq(p, d.image_sha256, o.signal).catch(() => null)), o.signal.aborted) return;
-			if (p !== Iq(n) || JSON.stringify(a) !== JSON.stringify(I())) throw Error(s("changed_settings", "Settings changed. Reopen prompt review.", "Настройки изменились. Открой проверку ещё раз."));
+			let p = Fq(n), m;
+			if (p && d.image_sha256 && pe?.image_sha256 !== d.image_sha256 && (m = await Lq(p, d.image_sha256, o.signal).catch(() => null)), o.signal.aborted) return;
+			if (p !== Fq(n) || JSON.stringify(a) !== JSON.stringify(I())) throw Error(s("changed_settings", "Settings changed. Reopen prompt review.", "Настройки изменились. Открой проверку ещё раз."));
 			if (he(), m && (me = URL.createObjectURL(m)), ye = m === null, e) {
-				let t = c.preview.scene_fragments.flat().find((t) => Pq(t.field) === e.field);
+				let t = c.preview.scene_fragments.flat().find((t) => Nq(t.field) === e.field);
 				ge = r ? void 0 : {
 					key: e.field,
 					value: c.fields[e.field].value,
@@ -33139,7 +33133,7 @@ function zq(n, { host: r, state: i }) {
 	}), x.addEventListener("click", () => {
 		m.hidePopover(), p.focus({ preventScroll: !0 });
 	});
-	let Ne = Sq(m, p);
+	let Ne = xq(m, p);
 	m.addEventListener("toggle", ({ newState: e }) => {
 		let t = e === "open";
 		p.setAttribute("aria-expanded", String(t)), t ? (de = void 0, ve = 0, ye = !1, we(), Ce.clear(), te.textContent = "", P.hidden = !0, N.disabled = !0, C.dataset.hasFrame = "false", F.clear(), g.focus({ preventScroll: !0 }), Me()) : (_e?.abort(), _e = void 0, he(), F.clear());
@@ -33147,10 +33141,10 @@ function zq(n, { host: r, state: i }) {
 	let Pe, Fe, Ie = new AbortController(), Le = /* @__PURE__ */ new Map(), Re;
 	r.addEventListener("click", (e) => {
 		let t = e.target.closest?.(".fil-w-section, summary"), n = t?.matches("summary") ? t.parentElement : t?.closest(".fil-section-block");
-		if (!n?.closest(".fil-review-scanner") || !fq()) return;
+		if (!n?.closest(".fil-review-scanner") || !pq()) return;
 		let i = n.offsetHeight;
 		Le.get(n)?.cancel(), cancelAnimationFrame(Re), Re = requestAnimationFrame(() => {
-			if (!n.isConnected || !fq()) return;
+			if (!n.isConnected || !pq()) return;
 			let e = n.offsetHeight;
 			if (i === e) return;
 			let t = n.animate([{
@@ -33176,7 +33170,7 @@ function zq(n, { host: r, state: i }) {
 		if (!e) return;
 		e.classList.add("fil-review-scanner"), p.parentElement !== e && e.append(p), f.refresh();
 		let t = e.querySelector(".fil-w-seedrow");
-		t !== Pe && (Fe?.(), Pe = t, Fe = Cq(t, d));
+		t !== Pe && (Fe?.(), Pe = t, Fe = Sq(t, d));
 	}
 	let Be = new MutationObserver(ze);
 	return Be.observe(r, {
@@ -33192,7 +33186,7 @@ function zq(n, { host: r, state: i }) {
 		}
 	};
 }
-function Bq(e) {
+function zq(e) {
 	let t = e.prototype, n = t.onNodeCreated, r = t.onConfigure, i = t.onExecuted, a = t.onRemoved;
 	t.onDrawTitleBar = function(e, t, n) {
 		e.save(), e.fillStyle = mc(jc()).header, e.beginPath(), e.roundRect(0, -t, n[0], t, this.collapsed ? [8] : [
@@ -33204,39 +33198,26 @@ function Bq(e) {
 	}, t.onNodeCreated = function(...e) {
 		this._filSocketPolicy = "always";
 		let t = n?.apply(this, e);
-		Object.assign(this, aq());
+		Object.assign(this, oq());
 		let r = this._filVueApps?.fil_scanner_view;
-		return r && kq.set(this, zq(this, r)), t;
+		return r && Oq.set(this, Rq(this, r)), t;
 	}, t.onConfigure = function(...e) {
 		let t = r?.apply(this, e);
-		return Object.assign(this, aq()), t;
+		return Object.assign(this, oq()), t;
 	}, t.onExecuted = function(...e) {
 		let t = i?.apply(this, e);
-		return kq.get(this)?.onExecuted(e[0]), t;
+		return Oq.get(this)?.onExecuted(e[0]), t;
 	}, t.onRemoved = function(...e) {
-		return kq.get(this)?.dispose(), kq.delete(this), a?.apply(this, e);
+		return Oq.get(this)?.dispose(), Oq.delete(this), a?.apply(this, e);
 	};
 }
 //#endregion
 //#region src/ui/dataset/dataset-docked-inputs.js
-var Vq = /* @__PURE__ */ i({
-	attachDatasetDockedInputs: () => Gq,
-	attachPrototypeDockedInputs: () => Wq
+var Bq = /* @__PURE__ */ i({
+	attachDatasetDockedInputs: () => Uq,
+	attachPrototypeDockedInputs: () => Hq
 });
-function Hq() {
-	async function e(e) {
-		let t = performance.getEntriesByType("resource").map((e) => new URL(e.name)).find((t) => t.origin === location.origin && t.pathname.startsWith(`/assets/${e}-`));
-		return t ? import(
-			/* @vite-ignore */
-			t.href
-) : {};
-	}
-	return Yq ??= Promise.all([e("graphTraversalUtil"), e("litegraph")]).then(([e, t]) => ({
-		store: Object.values(e).find((e) => typeof e?.derivedSlotAnchorOf == "function"),
-		onFrame: Object.values(t).find((e) => typeof e == "function" && e.name === "onCanvasFrame")
-	})).catch(() => null);
-}
-function Uq(e, t, n, { names: r, findField: i }) {
+function Vq(e, t, n, { names: r, findField: i }) {
 	return r.flatMap((r) => {
 		let a = e.inputs?.findIndex((e) => e.name === r);
 		if (a == null || a < 0) return [];
@@ -33251,18 +33232,18 @@ function Uq(e, t, n, { names: r, findField: i }) {
 		}];
 	});
 }
-function Wq(e, t, n, r) {
+function Hq(e, t, n, r) {
 	let { selector: i, rowAttribute: a, centerProperty: o, findRow: s } = r, c = `[${a}]`, l, u = [], d = !0, f = !1, p, m = /* @__PURE__ */ new Map(), h = /* @__PURE__ */ new Map(), g = () => {
 		d = !0, globalThis.LiteGraph?.vueNodesMode || n?.setDirty(!0, !0);
 	}, _ = new ResizeObserver(g), v = new MutationObserver(g), y = e.arrange, b = function(...i) {
 		let a = y.apply(this, i), o = n?.ds;
 		if (globalThis.LiteGraph?.vueNodesMode || e.collapsed || !e.graph || !o?.scale || !t.offsetHeight) return a;
 		let s = n.canvas.getBoundingClientRect().top, c = !1;
-		for (let { name: n, index: i, slot: a, center: l } of Uq(e, t, (t) => (t - s) / o.scale - o.offset[1] - e.pos[1], r)) l < 0 || (h.has(a) || h.set(a, [
+		for (let { name: n, index: i, slot: a, center: l } of Vq(e, t, (t) => (t - s) / o.scale - o.offset[1] - e.pos[1], r)) l < 0 || (h.has(a) || h.set(a, [
 			a.pos,
 			a.alwaysVisible,
 			a._filLabelledByPanel
-		]), a.alwaysVisible = !0, a._filLabelledByPanel = !0, Math.abs((m.get(n) ?? -1) - l) >= .1 && (m.set(n, l), c = !0), !(a.pos?.[0] === Jq && Math.abs(a.pos[1] - l) < .1) && (a.pos = [Jq, l], e._measureSlot(a, i, !0)));
+		]), a.alwaysVisible = !0, a._filLabelledByPanel = !0, Math.abs((m.get(n) ?? -1) - l) >= .1 && (m.set(n, l), c = !0), !(a.pos?.[0] === Kq && Math.abs(a.pos[1] - l) < .1) && (a.pos = [Kq, l], e._measureSlot(a, i, !0)));
 		return c && n.setDirty(!0, !0), a;
 	};
 	y && e._measureSlot && (e.arrange = b);
@@ -33285,7 +33266,7 @@ function Wq(e, t, n, r) {
 	x(null);
 	function S() {
 		let n = l.getBoundingClientRect(), i = n.width / l.offsetWidth;
-		return !i || !Number.isFinite(i) ? [] : Uq(e, t, (e) => (e - n.top) / i, r).flatMap(({ name: t, index: n, center: r }) => {
+		return !i || !Number.isFinite(i) ? [] : Vq(e, t, (e) => (e - n.top) / i, r).flatMap(({ name: t, index: n, center: r }) => {
 			let i = l.querySelector(`:is([data-part="widget-row"], [data-part="socket-row"])[data-widget-name="${t}"]`) ?? s?.(l, e, n);
 			return i ? [{
 				row: i,
@@ -33294,7 +33275,7 @@ function Wq(e, t, n, r) {
 			}] : [];
 		});
 	}
-	return Hq().then((r) => {
+	return NA().then((r) => {
 		if (f || !n || !r?.store || !r.onFrame || !globalThis.LiteGraph) return;
 		let { store: s, onFrame: m } = r, h = globalThis.LiteGraph.NODE_TITLE_HEIGHT;
 		p = m(n, "update", () => {
@@ -33323,10 +33304,10 @@ function Wq(e, t, n, r) {
 		_.disconnect(), v.disconnect();
 	};
 }
-function Gq(e, t, n) {
-	return Wq(e, t, n, {
-		names: qq,
-		selector: Kq,
+function Uq(e, t, n) {
+	return Hq(e, t, n, {
+		names: Gq,
+		selector: Wq,
 		rowAttribute: "data-fil-dataset-docked",
 		centerProperty: "--fil-dataset-port-center",
 		findField(e, t, n, r) {
@@ -33337,8 +33318,8 @@ function Gq(e, t, n) {
 		}
 	});
 }
-var Kq, qq, Jq, Yq, Xq = r((() => {
-	u(), Kq = ".lg-node[data-node-type=\"FiLDatasetForge\"]", qq = [
+var Wq, Gq, Kq, qq = r((() => {
+	FA(), u(), Wq = ".lg-node[data-node-type=\"FiLDatasetForge\"]", Gq = [
 		"captions",
 		"dataset_name",
 		"seed",
@@ -33347,13 +33328,13 @@ var Kq, qq, Jq, Yq, Xq = r((() => {
 		"trigger_word",
 		"class_token",
 		"repeats"
-	], Jq = 2;
+	], Kq = 2;
 }));
 //#endregion
 //#region src/ui/dataset/section-height.js
-Xq();
-var Zq = matchMedia("(prefers-reduced-motion: reduce)"), Qq = () => !Zq.matches && document.documentElement.dataset.filMotion !== "off";
-function $q() {
+qq();
+var Jq = matchMedia("(prefers-reduced-motion: reduce)"), Yq = () => !Jq.matches && document.documentElement.dataset.filMotion !== "off";
+function Xq() {
 	let e, t;
 	function n() {
 		cancelAnimationFrame(t), e?.cancel();
@@ -33361,9 +33342,9 @@ function $q() {
 	return {
 		change(r, i) {
 			let a = r?.offsetHeight;
-			n(), i?.(), !(!a || !Qq()) && (t = requestAnimationFrame(() => {
+			n(), i?.(), !(!a || !Yq()) && (t = requestAnimationFrame(() => {
 				let t = r.offsetHeight;
-				!t || t === a || !Qq() || (e = r.animate([{
+				!t || t === a || !Yq() || (e = r.animate([{
 					height: `${a}px`,
 					overflow: "clip"
 				}, {
@@ -33380,17 +33361,17 @@ function $q() {
 }
 //#endregion
 //#region src/ui/shared/stage-id.js
-function eJ(e) {
-	return e.type === tJ;
+function Zq(e) {
+	return e.type === Qq;
 }
-var tJ, nJ = r((() => {
-	tJ = "FiLTwoStageSamplerV2";
-})), rJ = /* @__PURE__ */ i({
-	attachSelects: () => iJ,
-	ease: () => oJ,
-	motionOn: () => sJ
+var Qq, $q = r((() => {
+	Qq = "FiLTwoStageSamplerV2";
+})), eJ = /* @__PURE__ */ i({
+	attachSelects: () => tJ,
+	ease: () => rJ,
+	motionOn: () => iJ
 });
-function iJ(e, t) {
+function tJ(e, t) {
 	let n;
 	function r(e) {
 		n?.(!1, !0);
@@ -33406,7 +33387,7 @@ function iJ(e, t) {
 		o.style.left = `${Math.max(12, Math.min(l.left, innerWidth - u - 12))}px`, o.style.width = `${u}px`, o.style[f ? "bottom" : "top"] = `${(f ? innerHeight - l.top : l.bottom) + 4}px`, o.style.maxHeight = `${Math.min(360, Math.max(100, (f ? l.top : d) - 16))}px`;
 		let p = f ? 6 : -6, m = 0, h = [];
 		function g(t = !1, n = !1) {
-			if (r.abort(), t && e.isConnected && e.focus({ preventScroll: !0 }), n || !sJ()) {
+			if (r.abort(), t && e.isConnected && e.focus({ preventScroll: !0 }), n || !iJ()) {
 				o.remove();
 				return;
 			}
@@ -33473,7 +33454,7 @@ function iJ(e, t) {
 		let b = qn(() => a("en", "ru"), () => {
 			o.setAttribute("aria-label", e.getAttribute("aria-label") || a("Choose an option", "Выбери вариант")), s.placeholder = a("Search options…", "Поиск вариантов…"), s.setAttribute("aria-label", a("Search options", "Поиск вариантов")), c.setAttribute("aria-label", a("Options", "Варианты")), y();
 		}, { flush: "post" });
-		r.signal.addEventListener("abort", b, { once: !0 }), y(), s.focus({ preventScroll: !0 }), sJ() && o.animate([{
+		r.signal.addEventListener("abort", b, { once: !0 }), y(), s.focus({ preventScroll: !0 }), iJ() && o.animate([{
 			opacity: 0,
 			translate: `0 ${p}px`
 		}, {
@@ -33481,7 +33462,7 @@ function iJ(e, t) {
 			translate: "0 0"
 		}], {
 			duration: 210,
-			easing: oJ
+			easing: rJ
 		});
 	}
 	let i = (e) => {
@@ -33500,25 +33481,25 @@ function iJ(e, t) {
 		signal: t
 	}), t.addEventListener("abort", () => n?.(!1, !0), { once: !0 });
 }
-var aJ, oJ, sJ, cJ = r((() => {
-	vp(), Z(), aJ = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)"), oJ = "cubic-bezier(.22, 1, .36, 1)", sJ = () => !aJ?.matches && document.documentElement.dataset.filMotion !== "off";
-})), lJ = /* @__PURE__ */ i({
-	attachPreviewControls: () => mJ,
-	watchComboClose: () => fJ
+var nJ, rJ, iJ, aJ = r((() => {
+	vp(), Z(), nJ = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)"), rJ = "cubic-bezier(.22, 1, .36, 1)", iJ = () => !nJ?.matches && document.documentElement.dataset.filMotion !== "off";
+})), oJ = /* @__PURE__ */ i({
+	attachPreviewControls: () => dJ,
+	watchComboClose: () => lJ
 });
-function uJ(e, t, n, r) {
+function sJ(e, t, n, r) {
 	if (e.type === "FiLHighResFix" && t === 1 && n === 1e4 && r === 1) return 100;
 	if (e.type === "FiLModelResolution") return n;
-	if (eJ(e)) {
+	if (Zq(e)) {
 		if (t === 2 && n === 1e4 && r === 1) return 100;
 		if (t === 0 && n === 100 && r === .1) return 10;
 	}
 	if (e.type === "FiLUltimateUpscale" && t === 0 && n === 30 && r === .1) return 10;
 	if (["FiLKrea2TiledDiffusion", "FiLUltimateUpscale"].includes(e.type) && t === 1 && n === 100 && r === 1) return n;
 }
-function dJ(e, t, n) {
+function cJ(e, t, n) {
 	if (!e) return;
-	let r = Number(t.min), i = Number(t.max), a = Number(t.step), o = () => e.classList.contains("fil-mp-track") ? t.closest(".target").textContent.trim() : e.matches(".fil-krea2-field > .fil-w-numfield") ? e.parentElement.querySelector(":scope > label")?.textContent?.trim() : void 0, s = o(), c = () => t.getAttribute("aria-label") || e.querySelector("label, .fil-w-num-inline-label")?.textContent?.trim() || o(), l = c(), u = uJ(n, r, i, a), d = i > r && r >= -10 && i <= 10 && a >= .01 && a <= .5 && !/seed|width|height|pixels|steps|count|ширин|высот|шаг/i.test(l);
+	let r = Number(t.min), i = Number(t.max), a = Number(t.step), o = () => e.classList.contains("fil-mp-track") ? t.closest(".target").textContent.trim() : e.matches(".fil-krea2-field > .fil-w-numfield") ? e.parentElement.querySelector(":scope > label")?.textContent?.trim() : void 0, s = o(), c = () => t.getAttribute("aria-label") || e.querySelector("label, .fil-w-num-inline-label")?.textContent?.trim() || o(), l = c(), u = sJ(n, r, i, a), d = i > r && r >= -10 && i <= 10 && a >= .01 && a <= .5 && !/seed|width|height|pixels|steps|count|ширин|высот|шаг/i.test(l);
 	if (!l || !d && u === void 0) return;
 	let f = u ?? i, p = f < i, m = new AbortController(), h = { signal: m.signal }, g = document.createElement("span");
 	g.textContent = l, g.className = "fil-ui-preview-caption";
@@ -33532,10 +33513,10 @@ function dJ(e, t, n) {
 		max: f,
 		step: "any"
 	});
-	let E = Number(t.value), D = uj(S, _.querySelector(".fil-jelly__shape"), C, (e) => {
+	let E = Number(t.value), D = dj(S, _.querySelector(".fil-jelly__shape"), C, (e) => {
 		let a = E > f ? E : r + (f - r) * e / 100;
-		return t.dataset.field?.match(/^stage[12]_cfg$/) && eJ(n) ? a.toFixed(1) : n.type === "FiLModelResolution" ? T(a) : s && i === 8 ? T(a) + "×" : s && i === 1 ? a.toFixed(2) : T(a);
-	}, WA(S, !0)), O = 0, k = !1, A, j, ee;
+		return t.dataset.field?.match(/^stage[12]_cfg$/) && Zq(n) ? a.toFixed(1) : n.type === "FiLModelResolution" ? T(a) : s && i === 8 ? T(a) + "×" : s && i === 1 ? a.toFixed(2) : T(a);
+	}, GA(S, !0)), O = 0, k = !1, A, j, ee;
 	function M(e = !1) {
 		let t = 100 * (x.valueAsNumber - r) / (f - r);
 		e && D.move(t - O, S.clientWidth / 100), O = t, S.style.setProperty("--position", `${t}%`), D.setValue(t);
@@ -33556,13 +33537,13 @@ function dJ(e, t, n) {
 		E = Math.max(r, Math.min(i, e)), t.value = T(E), E = Number(t.value), x.value = t.value, t.dispatchEvent(new Event("input", { bubbles: !0 })), t.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "Enter",
 			cancelable: !0
-		})), M(sJ()), n.graph?.change();
+		})), M(iJ()), n.graph?.change();
 	}
 	return x.addEventListener("input", () => {
 		let e = x.valueAsNumber;
 		ne(e === r || e === f ? e : r + Math.round((e - r) / a) * a);
 	}, h), x.addEventListener("pointerdown", (e) => {
-		e.stopPropagation(), !(!e.isPrimary || e.button !== 0) && (x.setPointerCapture(e.pointerId), sJ() && D.setRaised(!0));
+		e.stopPropagation(), !(!e.isPrimary || e.button !== 0) && (x.setPointerCapture(e.pointerId), iJ() && D.setRaised(!0));
 	}, h), x.addEventListener("lostpointercapture", () => D.setRaised(!1), h), x.addEventListener("dblclick", P, h), x.addEventListener("keydown", (e) => {
 		if (["Enter", "F2"].includes(e.key) && (e.preventDefault(), e.stopPropagation(), P()), !/^(Arrow|Page|Home|End)/.test(e.key)) return;
 		e.preventDefault(), e.stopPropagation();
@@ -33571,7 +33552,7 @@ function dJ(e, t, n) {
 			"ArrowUp",
 			"PageUp"
 		].includes(e.key), n = e.shiftKey || e.key.startsWith("Page") ? 10 : 1, o = E + (t ? 1 : -1) * n * a;
-		e.key === "Home" && (o = r), e.key === "End" && (o = i), sJ() && (D.setRaised(!0), clearTimeout(ee), ee = setTimeout(() => D.setRaised(!1), 160)), ne(o);
+		e.key === "Home" && (o = r), e.key === "End" && (o = i), iJ() && (D.setRaised(!0), clearTimeout(ee), ee = setTimeout(() => D.setRaised(!1), 160)), ne(o);
 	}, h), t.addEventListener("keydown", (e) => {
 		e.key !== "Escape" || A === void 0 || (e.preventDefault(), e.stopImmediatePropagation(), ne(Number(A)), t.blur());
 	}, {
@@ -33591,13 +33572,13 @@ function dJ(e, t, n) {
 		}
 	};
 }
-function fJ(e, t) {
+function lJ(e, t) {
 	let n = e.querySelector(".fil-combo-list"), r = n?.scrollTop ?? 0, i = () => {
 		r = n.scrollTop;
 	};
 	n?.addEventListener("scroll", i, { passive: !0 });
 	let a, o = new MutationObserver(() => {
-		if (e.isConnected || (o.disconnect(), n?.removeEventListener("scroll", i), !sJ() || document.activeElement?.closest(".fil-combo-panel, .fil-ui-preview-picker"))) return;
+		if (e.isConnected || (o.disconnect(), n?.removeEventListener("scroll", i), !iJ() || document.activeElement?.closest(".fil-combo-panel, .fil-ui-preview-picker"))) return;
 		let s = e.cloneNode(!0);
 		a = s, s.dataset.filUiPreviewExit = "", s.setAttribute("aria-hidden", "true"), s.inert = !0, document.body.append(s);
 		let c = s.querySelector(".fil-combo-list");
@@ -33619,7 +33600,7 @@ function fJ(e, t) {
 		o.disconnect(), n?.removeEventListener("scroll", i), a?.remove();
 	};
 }
-function pJ(e, t, n) {
+function uJ(e, t, n) {
 	let { t: r, state: i } = cp(), a = document.createElement("div");
 	a.className = "fil-preview-seed-mode", a.setAttribute("role", "group"), a.innerHTML = "<button type=\"button\"></button><button type=\"button\"></button>";
 	let [o, s] = a.children, c = document.createElement("span");
@@ -33644,7 +33625,7 @@ function pJ(e, t, n) {
 		let r = e.querySelectorAll(".fil-seed-actions button");
 		f = r[3], f && f.disabled !== n && (f.disabled = n);
 		for (let e of r) e.title && e.setAttribute("aria-label", e.title), e.toggleAttribute("data-fil-copied", e.textContent.includes("✔"));
-		t.classList.toggle("fil-preview-seed-long", t.value.length > 14), u !== void 0 && u !== t.value && document.activeElement !== t && sJ() && (d?.cancel(), d = (n ? c : t).animate([{
+		t.classList.toggle("fil-preview-seed-long", t.value.length > 14), u !== void 0 && u !== t.value && document.activeElement !== t && iJ() && (d?.cancel(), d = (n ? c : t).animate([{
 			opacity: 0,
 			translate: "0 8px"
 		}, {
@@ -33652,15 +33633,15 @@ function pJ(e, t, n) {
 			translate: "0 0"
 		}], {
 			duration: 230,
-			easing: oJ
+			easing: rJ
 		})), u = t.value;
 	};
 }
-function mJ(e, t) {
-	let n = new AbortController(), { signal: r } = n, i = /* @__PURE__ */ new Map(), a = t.type === "FiLSeed" ? pJ(e, t, r) : null, o, s, c = hp(), l = (e) => e ? c("Collapse prompt", "Свернуть промпт") : c("Expand prompt", "Развернуть промпт"), u, d, f, p, m, h;
-	iJ(e, r);
+function dJ(e, t) {
+	let n = new AbortController(), { signal: r } = n, i = /* @__PURE__ */ new Map(), a = t.type === "FiLSeed" ? uJ(e, t, r) : null, o, s, c = hp(), l = (e) => e ? c("Collapse prompt", "Свернуть промпт") : c("Expand prompt", "Развернуть промпт"), u, d, f, p, m, h;
+	tJ(e, r);
 	function g() {
-		if (d = void 0, a?.(), eJ(t)) for (let e of i.values()) e?.syncLabel();
+		if (d = void 0, a?.(), Zq(t)) for (let e of i.values()) e?.syncLabel();
 		if (t.type === "FiLModelResolution") {
 			let n = e.querySelector(".target input[type=number]"), r = e.querySelector("input.slider");
 			if (n && r) {
@@ -33669,7 +33650,7 @@ function mJ(e, t) {
 					n.max,
 					n.step
 				].join("/");
-				(a !== s || !i.has(n) || !e.contains(o)) && (i.get(n)?.dispose(), o?.remove(), o = document.createElement("div"), o.className = "fil-mp-track", r.after(o), i.set(n, dJ(o, n, t)), s = a);
+				(a !== s || !i.has(n) || !e.contains(o)) && (i.get(n)?.dispose(), o?.remove(), o = document.createElement("div"), o.className = "fil-mp-track", r.after(o), i.set(n, cJ(o, n, t)), s = a);
 			}
 		}
 		if (t.type === "FiLKrea2TiledDiffusion") {
@@ -33687,7 +33668,7 @@ function mJ(e, t) {
 		for (let [t, n] of i) e.contains(t) ? n.sync() : (n.dispose(), i.delete(t));
 		for (let n of e.querySelectorAll(".fil-w-num[min][max][step]")) {
 			if (i.has(n) || n.closest("[data-fil-ui-preview-jelly]")) continue;
-			let e = dJ(n.closest(".fil-w-numfield"), n, t);
+			let e = cJ(n.closest(".fil-w-numfield"), n, t);
 			e && i.set(n, e);
 		}
 	}
@@ -33703,14 +33684,14 @@ function mJ(e, t) {
 		childList: !0,
 		characterData: t.type === "FiLSeed",
 		attributes: !0,
-		attributeFilter: eJ(t) ? ["disabled", "aria-label"] : a ? ["readonly", "title"] : t.type === "FiLModelResolution" ? [
+		attributeFilter: Zq(t) ? ["disabled", "aria-label"] : a ? ["readonly", "title"] : t.type === "FiLModelResolution" ? [
 			"disabled",
 			"min",
 			"max"
 		] : ["disabled"]
 	}), t.type === "FiLModelResolution" && (e.addEventListener("input", _, { signal: r }), e.addEventListener("click", _, { signal: r })), e.addEventListener("change", _, { signal: r }), e.addEventListener("focusout", _, { signal: r }), _(), e.addEventListener("click", (e) => {
 		let t = e.target.closest(".fil-w-section, summary")?.closest(".fil-node-shell")?.firstElementChild;
-		if (!t || !sJ()) return;
+		if (!t || !iJ()) return;
 		let n = t.offsetHeight;
 		p?.cancel(), cancelAnimationFrame(f);
 		let i = 5;
@@ -33729,7 +33710,7 @@ function mJ(e, t) {
 				overflow: "clip"
 			}], {
 				duration: 200,
-				easing: oJ
+				easing: rJ
 			});
 		}
 		f = requestAnimationFrame(a);
@@ -33743,7 +33724,7 @@ function mJ(e, t) {
 			let t = document.querySelector(".fil-combo-panel:not([data-fil-ui-preview-combo]):not([inert])");
 			if (!t) return;
 			let n = e.getBoundingClientRect(), r = Number.parseFloat(t.style.width), i = Math.min(n.left, Math.max(12, innerWidth - r - 12)), a = Math.abs(Number.parseFloat(t.style.bottom) - (innerHeight - n.top + 4)) < 1, o = Math.abs(Number.parseFloat(t.style.top) - (n.bottom + 4)) < 1;
-			Math.abs(Number.parseFloat(t.style.left) - i) >= 1 || !(a || o) || (h?.(), t.dataset.filUiPreviewCombo = a ? "above" : "below", h = fJ(t, a));
+			Math.abs(Number.parseFloat(t.style.left) - i) >= 1 || !(a || o) || (h?.(), t.dataset.filUiPreviewCombo = a ? "above" : "below", h = lJ(t, a));
 		}));
 	}
 	let S = new MutationObserver((e) => {
@@ -33759,15 +33740,15 @@ function mJ(e, t) {
 		for (let e of i.values()) e.dispose();
 	};
 }
-var hJ = r((() => {
-	vp(), nJ(), Z(), mp(), vj(), GA(), cJ();
+var fJ = r((() => {
+	vp(), $q(), Z(), mp(), yj(), KA(), aJ();
 }));
 tl(), _c();
-var gJ = /* @__PURE__ */ new WeakMap();
-function _J(e) {
-	Object.assign(e, aq());
+var pJ = /* @__PURE__ */ new WeakMap();
+function mJ(e) {
+	Object.assign(e, oq());
 }
-function vJ(t) {
+function hJ(t) {
 	let n = t.arrange;
 	t.arrange = function(...t) {
 		let r = globalThis.LiteGraph;
@@ -33788,11 +33769,11 @@ function vJ(t) {
 		return c && e.canvas.setDirty(!0, !0), l;
 	};
 }
-function yJ(e) {
-	let t = new AbortController(), n = $q(), r;
-	Promise.resolve().then(() => (hJ(), lJ)).then((e) => {
+function gJ(e) {
+	let t = new AbortController(), n = Xq(), r;
+	Promise.resolve().then(() => (fJ(), oJ)).then((e) => {
 		r = e.watchComboClose;
-	}).catch(() => void 0), Promise.resolve().then(() => (cJ(), rJ)).then(({ attachSelects: n }) => {
+	}).catch(() => void 0), Promise.resolve().then(() => (aJ(), eJ)).then(({ attachSelects: n }) => {
 		t.signal.aborted || n(e, t.signal);
 	}).catch(() => void 0);
 	let i, a;
@@ -33819,7 +33800,7 @@ function yJ(e) {
 		t.abort(), cancelAnimationFrame(i), a?.(), n.cancel();
 	};
 }
-function bJ(t) {
+function _J(t) {
 	let n = t.prototype, r = n.onNodeCreated, i = n.onConfigure, a = n.onRemoved;
 	n.onDrawTitleBar = function(e, t, n) {
 		e.save(), e.fillStyle = mc(jc()).header, e.beginPath(), e.roundRect(0, -t, n[0], t, this.collapsed ? [8] : [
@@ -33830,43 +33811,43 @@ function bJ(t) {
 		]), e.fill(), e.restore();
 	}, n.onNodeCreated = function(...t) {
 		let n = r?.apply(this, t);
-		_J(this), vJ(this);
+		mJ(this), hJ(this);
 		let i = this._filVueApps?.fil_dataset_forge_view?.host;
 		if (i) {
 			i.setAttribute("data-fil-dataset-prototype", "");
-			let t = yJ(i), n = Gq(this, i, e.canvas);
-			gJ.set(this, () => {
+			let t = gJ(i), n = Uq(this, i, e.canvas);
+			pJ.set(this, () => {
 				t(), n();
 			});
 		}
 		return n;
 	}, n.onConfigure = function(...e) {
 		let t = i?.apply(this, e);
-		return _J(this), t;
+		return mJ(this), t;
 	}, n.onRemoved = function(...e) {
-		return gJ.get(this)?.(), gJ.delete(this), a?.apply(this, e);
+		return pJ.get(this)?.(), pJ.delete(this), a?.apply(this, e);
 	};
 }
 //#endregion
 //#region src/ui/provider/provider-motion.js
 vp();
-var xJ = Promise.all([Promise.resolve().then(() => (vj(), aj)), Promise.resolve().then(() => (GA(), UA))]).then(([e, t]) => ({
+var vJ = Promise.all([Promise.resolve().then(() => (yj(), oj)), Promise.resolve().then(() => (KA(), WA))]).then(([e, t]) => ({
 	...e,
 	...t
-})).catch(() => null), SJ = "cubic-bezier(.22, 1, .36, 1)", CJ = matchMedia("(prefers-reduced-motion: reduce)");
-function wJ() {
-	return !CJ.matches && document.documentElement.dataset.filMotion !== "off";
+})).catch(() => null), yJ = "cubic-bezier(.22, 1, .36, 1)", bJ = matchMedia("(prefers-reduced-motion: reduce)");
+function xJ() {
+	return !bJ.matches && document.documentElement.dataset.filMotion !== "off";
 }
-function TJ(e) {
+function SJ(e) {
 	return e.replace(/^[^\p{L}\p{N}]+/u, "");
 }
-function EJ(e, { createSallyJellyMotion: t, widgetMotionPreference: n }, r) {
+function CJ(e, { createSallyJellyMotion: t, widgetMotionPreference: n }, r) {
 	let i = e.querySelector(".fil-w-num"), a = i?.getAttribute("aria-label");
 	if (!a || !i.hasAttribute("min") || !i.hasAttribute("max")) return null;
 	let o = Number(i.getAttribute("min")), s = Number(i.getAttribute("max")), c = Number(i.getAttribute("step") ?? 1);
 	if (!(s > o && c > 0)) return null;
 	let l = document.createElement("span");
-	l.className = "fil-provider-jelly-caption", l.textContent = TJ(a);
+	l.className = "fil-provider-jelly-caption", l.textContent = SJ(a);
 	let u = document.createElement("span");
 	u.className = "fil-jelly fil-provider-jelly", u.title = `${l.textContent} · Enter or double-click to type an exact value`, u.innerHTML = "\n    <span class=\"fil-jelly__slider\">\n      <span class=\"fil-jelly__rail\" aria-hidden=\"true\">\n        <span class=\"fil-jelly__track\"></span><span class=\"fil-jelly__fill\"></span>\n        <span class=\"fil-jelly__marker\"><span class=\"fil-jelly__shape\">\n          <span class=\"fil-jelly__number\"><span></span></span>\n        </span></span>\n      </span>\n      <input type=\"range\">\n    </span>";
 	let d = u.querySelector(".fil-jelly__rail"), f = u.querySelector("input");
@@ -33882,7 +33863,7 @@ function EJ(e, { createSallyJellyMotion: t, widgetMotionPreference: n }, r) {
 	}
 	let C = hp();
 	function w() {
-		let e = TJ(i.getAttribute("aria-label") || a);
+		let e = SJ(i.getAttribute("aria-label") || a);
 		l.textContent !== e && (l.textContent = e, f.setAttribute("aria-label", e)), u.title = e + " · " + C("Enter or double-click to type an exact value", "Для точного ввода нажми Enter или дважды щёлкни"), f.disabled = i.disabled, f.value = i.value, S(f.valueAsNumber);
 	}
 	function T() {
@@ -33892,9 +33873,9 @@ function EJ(e, { createSallyJellyMotion: t, widgetMotionPreference: n }, r) {
 		i.value = f.value, i.dispatchEvent(new Event("input", { bubbles: !0 })), i.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "Enter",
 			cancelable: !0
-		})), S(f.valueAsNumber, wJ()), r();
+		})), S(f.valueAsNumber, xJ()), r();
 	}, x), f.addEventListener("pointerdown", (e) => {
-		e.stopPropagation(), !(!e.isPrimary || e.button !== 0) && (_ = e.pointerId, f.setPointerCapture(_), wJ() && h.setRaised(!0));
+		e.stopPropagation(), !(!e.isPrimary || e.button !== 0) && (_ = e.pointerId, f.setPointerCapture(_), xJ() && h.setRaised(!0));
 	}, x), f.addEventListener("lostpointercapture", () => {
 		_ = void 0, h.setRaised(!1);
 	}, x), f.addEventListener("dblclick", (e) => {
@@ -33902,7 +33883,7 @@ function EJ(e, { createSallyJellyMotion: t, widgetMotionPreference: n }, r) {
 	}, x), f.addEventListener("keydown", (e) => {
 		if (e.key === "Enter" || e.key === "F2") e.preventDefault(), e.stopPropagation(), T();
 		else if (/^(Arrow|Page|Home|End)/.test(e.key)) {
-			if (e.stopPropagation(), !wJ()) return;
+			if (e.stopPropagation(), !xJ()) return;
 			clearTimeout(v), h.setRaised(!0), v = setTimeout(() => h.setRaised(_ !== void 0), 150);
 		}
 	}, x), i.addEventListener("keydown", (t) => {
@@ -33926,7 +33907,7 @@ function EJ(e, { createSallyJellyMotion: t, widgetMotionPreference: n }, r) {
 		}
 	};
 }
-function DJ(e, t) {
+function wJ(e, t) {
 	let n = /* @__PURE__ */ new Map(), r = new AbortController(), i, a, o, s, c, l, u;
 	function d() {
 		o = void 0;
@@ -33938,11 +33919,11 @@ function DJ(e, t) {
 				n.get(e).sync();
 				continue;
 			}
-			let r = EJ(e, i, () => t.graph?.change());
+			let r = CJ(e, i, () => t.graph?.change());
 			r && n.set(e, r);
 		}
 		let s = r.querySelector(".model-name")?.textContent.trim();
-		a && s && s !== a && wJ() && (u?.cancel(), u = r.querySelector(".picker-trigger-btn")?.animate([{
+		a && s && s !== a && xJ() && (u?.cancel(), u = r.querySelector(".picker-trigger-btn")?.animate([{
 			boxShadow: "inset 0 0 0 1px var(--fil-ui-accent)",
 			backgroundColor: "var(--fil-ui-tint)"
 		}, {
@@ -33950,14 +33931,14 @@ function DJ(e, t) {
 			backgroundColor: "var(--fil-ui-panelAlt)"
 		}], {
 			duration: 330,
-			easing: SJ
+			easing: yJ
 		})), a = s;
 	}
 	function f() {
 		o === void 0 && (o = requestAnimationFrame(d));
 	}
 	function p() {
-		if (!wJ()) {
+		if (!xJ()) {
 			l?.cancel(), u?.cancel();
 			for (let e of n.values()) e.finishMotion();
 		}
@@ -33974,7 +33955,7 @@ function DJ(e, t) {
 	return h.observe(document.documentElement, {
 		attributes: !0,
 		attributeFilter: ["data-fil-motion"]
-	}), CJ.addEventListener("change", p, { signal: r.signal }), e.addEventListener("click", ({ target: t }) => {
+	}), bJ.addEventListener("change", p, { signal: r.signal }), e.addEventListener("click", ({ target: t }) => {
 		let n = e.querySelector(".fil-provider-root");
 		if (!n || !(t instanceof Element)) return;
 		if (t.closest(".picker-trigger-btn")) {
@@ -33983,10 +33964,10 @@ function DJ(e, t) {
 				[...document.querySelectorAll(".fb-backdrop:has(.pmp-sort)")].find((t) => !e.has(t))?.setAttribute("data-fil-provider-picker", "");
 			});
 		}
-		if (!t.closest(".fil-w-section") || !wJ()) return;
+		if (!t.closest(".fil-w-section") || !xJ()) return;
 		let r = n.offsetHeight;
 		cancelAnimationFrame(s), s = requestAnimationFrame(() => {
-			if (l?.cancel(), !wJ()) return;
+			if (l?.cancel(), !xJ()) return;
 			let e = n.offsetHeight;
 			r !== e && (l = n.animate([{
 				height: `${r}px`,
@@ -33996,13 +33977,13 @@ function DJ(e, t) {
 				overflow: "clip"
 			}], {
 				duration: 210,
-				easing: SJ
+				easing: yJ
 			}));
 		});
 	}, {
 		capture: !0,
 		signal: r.signal
-	}), xJ.then((e) => {
+	}), vJ.then((e) => {
 		!r.signal.aborted && e?.createSallyJellyMotion && (i = e, f());
 	}), {
 		refresh() {
@@ -34018,16 +33999,16 @@ function DJ(e, t) {
 	};
 }
 tl(), _c();
-var OJ = /* @__PURE__ */ new WeakMap(), kJ = 2;
-function AJ(e) {
-	Object.assign(e, aq());
+var TJ = /* @__PURE__ */ new WeakMap(), EJ = 2;
+function DJ(e) {
+	Object.assign(e, oq());
 }
-function jJ(t) {
+function OJ(t) {
 	let n = t.arrange;
 	t.arrange = function(...t) {
 		let r = globalThis.LiteGraph;
 		if (!r || r.vueNodesMode || this.flags?.collapsed) return n.apply(this, t);
-		let i = getComputedStyle(e.canvas.canvas), a = r.NODE_SLOT_HEIGHT, o = (this.constructor.slot_start_y ?? 0) + .7 * a, s = this.size[0] - kJ, c = !1;
+		let i = getComputedStyle(e.canvas.canvas), a = r.NODE_SLOT_HEIGHT, o = (this.constructor.slot_start_y ?? 0) + .7 * a, s = this.size[0] - EJ, c = !1;
 		this.outputs.forEach((e, t) => {
 			let n = i.getPropertyValue(`--color-datatype-${e.type}`).trim() || "#aaa";
 			e.color_on = n, e.color_off = n;
@@ -34038,7 +34019,7 @@ function jJ(t) {
 		return c && e.canvas.setDirty(!0, !0), l;
 	};
 }
-function MJ(e) {
+function kJ(e) {
 	let t = e.prototype, n = t.onNodeCreated, r = t.onConfigure, i = t.onRemoved;
 	t.onDrawTitleBar = function(e, t, n) {
 		e.save(), e.fillStyle = mc(jc()).header, e.beginPath(), e.roundRect(0, -t, n[0], t, this.collapsed ? [8] : [
@@ -34049,35 +34030,35 @@ function MJ(e) {
 		]), e.fill(), e.restore();
 	}, t.onNodeCreated = function(...e) {
 		let t = n?.apply(this, e);
-		AJ(this);
+		DJ(this);
 		let r = this._filVueApps?.fil_provider_view?.host;
-		return r && (r.setAttribute("data-fil-provider-prototype", ""), OJ.set(this, DJ(r, this))), jJ(this), t;
+		return r && (r.setAttribute("data-fil-provider-prototype", ""), TJ.set(this, wJ(r, this))), OJ(this), t;
 	}, t.onConfigure = function(...e) {
 		let t = r?.apply(this, e);
-		return AJ(this), OJ.get(this)?.refresh(), t;
+		return DJ(this), TJ.get(this)?.refresh(), t;
 	}, t.onRemoved = function(...e) {
-		return OJ.get(this)?.dispose(), OJ.delete(this), i?.apply(this, e);
+		return TJ.get(this)?.dispose(), TJ.delete(this), i?.apply(this, e);
 	};
 }
 //#endregion
 //#region src/ui/lora/lora-catalog.js
-var NJ = /* @__PURE__ */ i({
-	catalogButton: () => IJ,
-	loraFileLabel: () => FJ,
-	loraPath: () => PJ,
-	mountLoraCatalog: () => BJ
+var AJ = /* @__PURE__ */ i({
+	catalogButton: () => NJ,
+	loraFileLabel: () => MJ,
+	loraPath: () => jJ,
+	mountLoraCatalog: () => LJ
 });
-function PJ(e) {
+function jJ(e) {
 	return e.trim().replaceAll("\\", "/");
 }
-function FJ(e) {
-	return PJ(e).split("/").at(-1).replace(/\.(safetensors|ckpt|pt|pth|bin|onnx|gguf)$/i, "");
+function MJ(e) {
+	return jJ(e).split("/").at(-1).replace(/\.(safetensors|ckpt|pt|pth|bin|onnx|gguf)$/i, "");
 }
-function IJ(e, t = "") {
+function NJ(e, t = "") {
 	let n = document.createElement("button");
 	return n.type = "button", n.className = t, n.textContent = e, n;
 }
-function LJ(e = "", t = "") {
+function PJ(e = "", t = "") {
 	return {
 		name: e,
 		path: t,
@@ -34086,29 +34067,29 @@ function LJ(e = "", t = "") {
 		allFiles: []
 	};
 }
-function RJ(e) {
-	let t = LJ();
+function FJ(e) {
+	let t = PJ();
 	for (let n of e) {
-		let e = PJ(n).split("/"), r = t;
+		let e = jJ(n).split("/"), r = t;
 		r.allFiles.push(n);
-		for (let t of e.slice(0, -1)) r.folders.has(t) || r.folders.set(t, LJ(t, r.path ? `${r.path}/${t}` : t)), r = r.folders.get(t), r.allFiles.push(n);
+		for (let t of e.slice(0, -1)) r.folders.has(t) || r.folders.set(t, PJ(t, r.path ? `${r.path}/${t}` : t)), r = r.folders.get(t), r.allFiles.push(n);
 		r.files.push(n);
 	}
 	return t;
 }
-function zJ(e) {
-	return [...e.folders.values()].flatMap((e) => [e.path, ...zJ(e)]);
+function IJ(e) {
+	return [...e.folders.values()].flatMap((e) => [e.path, ...IJ(e)]);
 }
-function BJ(e, { signal: n, existingPaths: r, addModels: i, source: a = "loras", pathKey: o = PJ }) {
+function LJ(e, { signal: n, existingPaths: r, addModels: i, source: a = "loras", pathKey: o = jJ }) {
 	let s = hp(), c = a === "loras", l = c ? "LoRA" : "model", u = c ? "LoRAs" : "models", d = c ? "LoRA" : "моделей", f = /* @__PURE__ */ new Set(), p = /* @__PURE__ */ new Set(), m = /* @__PURE__ */ new Set(), h = document.createElement("input");
 	h.type = "search";
-	let g = IJ(s("Open all", "Раскрыть всё"), "fil-lora-quiet"), _ = document.createElement("div");
+	let g = NJ(s("Open all", "Раскрыть всё"), "fil-lora-quiet"), _ = document.createElement("div");
 	_.className = "fil-lora-popover-head", _.append(h, g);
 	let v = document.createElement("div");
 	v.className = "fil-lora-catalog-list fil-combo-list", v.tabIndex = 0;
 	let y = document.createElement("div");
 	y.className = "fil-lora-catalog-status", y.setAttribute("role", "status");
-	let b = IJ(s("Clear", "Сбросить"), "fil-lora-quiet"), x = IJ(s("Add selected", "Добавить выбранные"), "fil-lora-confirm"), S = document.createElement("div");
+	let b = NJ(s("Clear", "Сбросить"), "fil-lora-quiet"), x = NJ(s("Add selected", "Добавить выбранные"), "fil-lora-confirm"), S = document.createElement("div");
 	S.className = "fil-lora-popover-foot", S.append(y, b, x), e.append(_, v, S);
 	let C, w = [], T = [], E, D = [], O = r();
 	function k(e) {
@@ -34127,7 +34108,7 @@ function BJ(e, { signal: n, existingPaths: r, addModels: i, source: a = "loras",
 		D.push(e);
 		let n = document.createElement("div");
 		n.className = "fil-lora-catalog-row fil-combo-option", n.style.setProperty("--depth", t);
-		let r = k(e), a = IJ(FJ(e), "fil-lora-file-label");
+		let r = k(e), a = NJ(MJ(e), "fil-lora-file-label");
 		if (a.title = e, a.disabled = r, a.addEventListener("click", (t) => {
 			t.ctrlKey || t.metaKey || t.shiftKey ? j(e, !f.has(e), t.shiftKey) : i([e]);
 		}), r) {
@@ -34135,31 +34116,31 @@ function BJ(e, { signal: n, existingPaths: r, addModels: i, source: a = "loras",
 			e.className = "fil-lora-in-stack", e.textContent = c ? s("In stack", "В списке") : s("In queue", "В очереди"), n.append(e);
 		} else {
 			let t = document.createElement("input");
-			t.type = "checkbox", t.value = e, t.setAttribute("aria-label", s(`Select ${PJ(e)}`, `Выбрать ${PJ(e)}`)), t.addEventListener("click", (n) => j(e, t.checked, n.shiftKey)), n.append(t);
+			t.type = "checkbox", t.value = e, t.setAttribute("aria-label", s(`Select ${jJ(e)}`, `Выбрать ${jJ(e)}`)), t.addEventListener("click", (n) => j(e, t.checked, n.shiftKey)), n.append(t);
 		}
 		return n.append(a), n;
 	}
 	function M(e) {
 		if (!C) return;
-		let t = h.value.trim().toLowerCase(), n = (e) => PJ(e).toLowerCase().includes(t), r = [], a = (e) => t ? !m.has(e) : p.has(e);
+		let t = h.value.trim().toLowerCase(), n = (e) => jJ(e).toLowerCase().includes(t), r = [], a = (e) => t ? !m.has(e) : p.has(e);
 		D = [];
 		let o = document.createDocumentFragment(), c;
 		function l(r, u) {
-			for (let d of [...r.folders.values()].sort((e, t) => VJ.compare(e.name, t.name))) {
+			for (let d of [...r.folders.values()].sort((e, t) => RJ.compare(e.name, t.name))) {
 				if (t && !d.allFiles.some(n)) continue;
 				let r = document.createElement("div");
 				r.className = "fil-lora-catalog-row fil-lora-folder fil-combo-option", r.style.setProperty("--depth", u);
-				let f = a(d.path), h = IJ(`${f ? "▾" : "▸"}  ${d.name}`, "fil-lora-folder-label");
+				let f = a(d.path), h = NJ(`${f ? "▾" : "▸"}  ${d.name}`, "fil-lora-folder-label");
 				h.setAttribute("aria-label", `${f ? s("Fold", "Свернуть") : s("Expand", "Раскрыть")} ${d.path}`), h.setAttribute("aria-expanded", String(f)), h.addEventListener("click", () => {
 					t ? f ? m.add(d.path) : m.delete(d.path) : f ? p.delete(d.path) : p.add(d.path), M(d.path);
 				}), d.path === e && (c = h);
-				let g = d.allFiles.filter((e) => !k(e)), _ = IJ(s(`Add all ${g.length}`, `Добавить все (${g.length})`), "fil-lora-quiet");
+				let g = d.allFiles.filter((e) => !k(e)), _ = NJ(s(`Add all ${g.length}`, `Добавить все (${g.length})`), "fil-lora-quiet");
 				_.title = s(`Add all available models in ${d.path}, including subfolders`, `Добавить модели из ${d.path}, включая подпапки`), _.setAttribute("aria-label", s(`Add all ${g.length} from ${d.path}`, `Добавить все (${g.length}) из ${d.path}`)), _.disabled = g.length === 0, _.addEventListener("click", () => i(g)), r.append(h, _), o.append(r), f && l(d, u + 1);
 			}
 			for (let e of r.files.filter(n)) o.append(ee(e, u));
 		}
 		if (l(C, 0), t) for (let e of T.filter(n)) {
-			let t = PJ(e).split("/");
+			let t = jJ(e).split("/");
 			for (let e = 1; e < t.length; e++) r.push(t.slice(0, e).join("/"));
 		}
 		else r.push(...w);
@@ -34195,35 +34176,35 @@ function BJ(e, { signal: n, existingPaths: r, addModels: i, source: a = "loras",
 		if (n.aborted) return;
 		if (!Array.isArray(e)) throw Error("Invalid model catalog");
 		let t = c ? /[:\r\n]|^\s*#/ : /[\r\n]|^\s*#/, r = e.filter((e) => typeof e == "string" && e.trim() && !t.test(e));
-		T = [...new Map(r.map((e) => [o(e), e])).values()].sort((e, t) => VJ.compare(PJ(e), PJ(t))), C = RJ(T), w = zJ(C), M();
+		T = [...new Map(r.map((e) => [o(e), e])).values()].sort((e, t) => RJ.compare(jJ(e), jJ(t))), C = FJ(T), w = IJ(C), M();
 	}).catch(() => {
 		te = !0, n.aborted || (y.textContent = P());
 	}), h;
 }
-var VJ, HJ = r((() => {
-	Z(), vp(), VJ = new Intl.Collator(void 0, {
+var RJ, zJ = r((() => {
+	Z(), vp(), RJ = new Intl.Collator(void 0, {
 		numeric: !0,
 		sensitivity: "base"
 	});
 }));
-vp(), Z(), HJ();
-var UJ = "filLoraPreferences", WJ = .05, GJ = ".fil-weight-cell", KJ = -10, qJ = 10;
-function JJ(e, t, n, r) {
+vp(), Z(), zJ();
+var BJ = "filLoraPreferences", VJ = .05, HJ = ".fil-weight-cell", UJ = -10, WJ = 10;
+function GJ(e, t, n, r) {
 	return typeof e == "number" && Number.isFinite(e) && e >= n && e <= r ? e : t;
 }
-function YJ(e, t) {
-	let n = e.properties?.[UJ], r = JJ(t.strength_model, 1, KJ, qJ), i = JJ(t.strength_clip, 1, KJ, qJ);
+function KJ(e, t) {
+	let n = e.properties?.[BJ], r = GJ(t.strength_model, 1, UJ, WJ), i = GJ(t.strength_clip, 1, UJ, WJ);
 	return {
-		strength: JJ(n?.strength, r, KJ, qJ),
-		clip: JJ(n?.strength, i, KJ, qJ),
-		step: JJ(n?.step, WJ, .01, 2),
+		strength: GJ(n?.strength, r, UJ, WJ),
+		clip: GJ(n?.strength, i, UJ, WJ),
+		step: GJ(n?.step, VJ, .01, 2),
 		names: ["path", "suffix"].includes(n?.names) ? n.names : "short"
 	};
 }
-function XJ(e) {
-	return new Set(e.split("\n").map((e) => PJ(e.trim().replace(/^#\s*/, "").replace(/^<lora:/, "").split(":")[0].replace(/>$/, ""))).filter(Boolean));
+function qJ(e) {
+	return new Set(e.split("\n").map((e) => jJ(e.trim().replace(/^#\s*/, "").replace(/^<lora:/, "").split(":")[0].replace(/>$/, ""))).filter(Boolean));
 }
-function ZJ(e, t) {
+function JJ(e, t) {
 	let n = e.graph;
 	n?.beforeChange?.();
 	try {
@@ -34232,7 +34213,7 @@ function ZJ(e, t) {
 		n?.afterChange?.(), n?.setDirtyCanvas?.(!0, !0);
 	}
 }
-function QJ(e, t) {
+function YJ(e, t) {
 	for (let n of e.querySelectorAll(".fil-cycler-select-wrap[title]")) {
 		let e = n.querySelector(".fil-combo-trigger"), r = n.querySelector(".fil-combo-trigger-label");
 		if (!e || !r) continue;
@@ -34240,21 +34221,21 @@ function QJ(e, t) {
 			e.removeAttribute("aria-label"), delete r.dataset.filLoraName, delete r.dataset.filLoraTail;
 			continue;
 		}
-		let i = t === "path" ? PJ(n.title) : FJ(n.title);
+		let i = t === "path" ? jJ(n.title) : MJ(n.title);
 		r.dataset.filLoraName = t === "suffix" && i.length > 18 ? i.slice(0, -13) : i, r.dataset.filLoraTail = t === "suffix" && i.length > 18 ? i.slice(-13) : "", e.setAttribute("aria-label", i);
 	}
 }
-function $J(e) {
+function XJ(e) {
 	return e.value.trim() ? Number(e.value) : NaN;
 }
-function eY(e, t) {
+function ZJ(e, t) {
 	let n = 0, r = () => {
 		n ||= requestAnimationFrame(() => {
 			n = 0;
-			for (let t of e.querySelectorAll(GJ)) {
+			for (let t of e.querySelectorAll(HJ)) {
 				let e = t.querySelector(".fil-w-num");
 				if (!e) continue;
-				let n = $J(e), r = Math.abs(n), i = Number.isFinite(n) ? r <= 1 ? r / 2 : Math.min(1, .5 + (r - 1) / (2 * (qJ - 1))) : 0;
+				let n = XJ(e), r = Math.abs(n), i = Number.isFinite(n) ? r <= 1 ? r / 2 : Math.min(1, .5 + (r - 1) / (2 * (WJ - 1))) : 0;
 				t.style.setProperty("--fil-lora-weight", String(i)), t.toggleAttribute("data-negative-weight", n < 0);
 			}
 		});
@@ -34266,40 +34247,40 @@ function eY(e, t) {
 		"keydown",
 		"pointermove"
 	]) e.addEventListener(n, (e) => {
-		e.type === "pointermove" && !e.buttons || e.target.closest?.(GJ) && r();
+		e.type === "pointermove" && !e.buttons || e.target.closest?.(HJ) && r();
 	}, {
 		capture: !0,
 		signal: t
 	});
 	return t.addEventListener("abort", () => cancelAnimationFrame(n), { once: !0 }), r;
 }
-function tY(e, t) {
-	let n = String(Math.round(Math.max(KJ, Math.min(qJ, t)) * 100) / 100);
+function QJ(e, t) {
+	let n = String(Math.round(Math.max(UJ, Math.min(WJ, t)) * 100) / 100);
 	e.value !== n && (e.value = n, e.dispatchEvent(new Event("input", { bubbles: !0 })), e.dispatchEvent(new FocusEvent("blur")), document.activeElement === e && e.dispatchEvent(new FocusEvent("focus")));
 }
-function nY(e, t, n) {
+function $J(e, t, n) {
 	let r = {
 		capture: !0,
 		signal: n
 	};
 	e.addEventListener("click", (e) => {
-		let n = t(), r = e.target.closest(`${GJ} .fil-w-num-arrow`);
-		if (!r || n === WJ) return;
+		let n = t(), r = e.target.closest(`${HJ} .fil-w-num-arrow`);
+		if (!r || n === VJ) return;
 		let i = r.closest(".fil-w-num-wrap")?.querySelector(".fil-w-num");
-		if (!i || i.disabled || !Number.isFinite($J(i))) return;
+		if (!i || i.disabled || !Number.isFinite(XJ(i))) return;
 		e.stopPropagation();
 		let a = r.classList.contains("fil-w-num-arrow-left") ? -1 : 1;
-		tY(i, $J(i) + a * n * (e.shiftKey ? 10 : 1));
+		QJ(i, XJ(i) + a * n * (e.shiftKey ? 10 : 1));
 	}, r), e.addEventListener("keydown", (e) => {
 		let n = e.target, r = t();
-		if (r === WJ || !n.matches(`${GJ} .fil-w-num`) || !["ArrowUp", "ArrowDown"].includes(e.key) || !Number.isFinite($J(n))) return;
+		if (r === VJ || !n.matches(`${HJ} .fil-w-num`) || !["ArrowUp", "ArrowDown"].includes(e.key) || !Number.isFinite(XJ(n))) return;
 		e.preventDefault(), e.stopPropagation();
 		let i = e.key === "ArrowUp" ? 1 : -1;
-		tY(n, $J(n) + i * r * (e.shiftKey ? 10 : 1));
+		QJ(n, XJ(n) + i * r * (e.shiftKey ? 10 : 1));
 	}, r), e.addEventListener("pointerdown", (e) => {
-		let r = t(), i = e.target.closest(`${GJ} .fil-w-num-scrub:not(.is-editing)`);
-		if (!i || r === WJ || e.button !== 0 || !e.isPrimary) return;
-		let a = i.parentElement.querySelector(".fil-w-num"), o = a ? $J(a) : NaN;
+		let r = t(), i = e.target.closest(`${HJ} .fil-w-num-scrub:not(.is-editing)`);
+		if (!i || r === VJ || e.button !== 0 || !e.isPrimary) return;
+		let a = i.parentElement.querySelector(".fil-w-num"), o = a ? XJ(a) : NaN;
 		if (!a || a.disabled || !Number.isFinite(o)) return;
 		e.preventDefault(), e.stopPropagation();
 		let s = e.clientX, c = e.pointerId, l = new AbortController(), u = { signal: l.signal }, d = () => l.abort();
@@ -34308,13 +34289,13 @@ function nY(e, t, n) {
 		i.setPointerCapture(c), i.addEventListener("pointermove", (e) => {
 			if (e.pointerId !== c) return;
 			let t = e.clientX - s;
-			!f && Math.abs(t) < 3 || (f = !0, tY(a, o + Math.trunc(t / 10) * r));
+			!f && Math.abs(t) < 3 || (f = !0, QJ(a, o + Math.trunc(t / 10) * r));
 		}, u), i.addEventListener("pointerup", (e) => {
 			e.pointerId === c && (d(), f || (a.focus(), a.select()));
 		}, u), i.addEventListener("lostpointercapture", d, u);
 	}, r);
 }
-function rY(e, t, n) {
+function eY(e, t, n) {
 	let r = hp(), i = document.createElement("form");
 	i.className = "fil-lora-settings-form";
 	let a = document.createElement("strong"), o = /* @__PURE__ */ new Map([[a, ["LoRA settings", "Настройки LoRA"]]]);
@@ -34335,7 +34316,7 @@ function rY(e, t, n) {
 		d.add(n), o.set(n, t);
 	}
 	d.value = e.names, s(["Model names", "Названия моделей"], d);
-	let f = IJ("", "fil-lora-confirm");
+	let f = NJ("", "fil-lora-confirm");
 	o.set(f, ["Apply", "Применить"]);
 	let p = Gn(() => {
 		for (let [e, t] of o) e.textContent = r(...t);
@@ -34351,8 +34332,8 @@ function rY(e, t, n) {
 		focus: l
 	};
 }
-function iY(e, t, n) {
-	let r = t.host, i = t.state.nodeState, a = new AbortController(), { signal: o } = a, s = eY(r, o), c, l, u = () => YJ(e, i), d = hp(), f = IJ("", "fil-lora-gear"), p = Gn(() => {
+function tY(e, t, n) {
+	let r = t.host, i = t.state.nodeState, a = new AbortController(), { signal: o } = a, s = ZJ(r, o), c, l, u = () => KJ(e, i), d = hp(), f = NJ("", "fil-lora-gear"), p = Gn(() => {
 		f.title = d("LoRA settings", "Настройки LoRA"), f.setAttribute("aria-label", f.title);
 	});
 	o.addEventListener("abort", p, { once: !0 }), f.setAttribute("aria-haspopup", "dialog"), f.setAttribute("aria-expanded", "false");
@@ -34364,7 +34345,7 @@ function iY(e, t, n) {
 		let e = r.querySelector(".fil-refresh-loras-btn")?.parentElement;
 		e && f.parentElement !== e && e.append(f);
 		let t = r.querySelector(".fil-band-add");
-		t && t.setAttribute("aria-haspopup", "dialog"), QJ(r, u().names), s();
+		t && t.setAttribute("aria-haspopup", "dialog"), YJ(r, u().names), s();
 	}
 	let _ = new MutationObserver(g);
 	_.observe(r, {
@@ -34372,7 +34353,7 @@ function iY(e, t, n) {
 		childList: !0,
 		attributes: !0,
 		attributeFilter: ["title"]
-	}), g(), nY(r, () => u().step, o);
+	}), g(), $J(r, () => u().step, o);
 	function v(t, r) {
 		if (t.getAttribute("aria-expanded") === "true") {
 			c?.(!0);
@@ -34392,14 +34373,14 @@ function iY(e, t, n) {
 		};
 		c = v;
 		let y;
-		if (r === "catalog") y = BJ(o, {
+		if (r === "catalog") y = LJ(o, {
 			signal: a.signal,
-			existingPaths: () => XJ(String(i.lora_list ?? "")),
+			existingPaths: () => qJ(String(i.lora_list ?? "")),
 			addModels(t) {
-				let n = String(i.lora_list ?? ""), r = XJ(n), a = t.filter((e) => !r.has(PJ(e)));
+				let n = String(i.lora_list ?? ""), r = qJ(n), a = t.filter((e) => !r.has(jJ(e)));
 				if (a.length) {
 					let { strength: t, clip: r } = u(), o = a.map((e) => `${e}:${t}:${r}`), s = n + (n && !n.endsWith("\n") ? "\n" : "") + o.join("\n");
-					ZJ(e, () => {
+					JJ(e, () => {
 						i.lora_list = s;
 					});
 				}
@@ -34407,9 +34388,9 @@ function iY(e, t, n) {
 			}
 		});
 		else {
-			let t = rY(u(), a.signal, (t) => {
-				ZJ(e, () => {
-					e.properties ??= {}, e.properties[UJ] = t;
+			let t = eY(u(), a.signal, (t) => {
+				JJ(e, () => {
+					e.properties ??= {}, e.properties[BJ] = t;
 				}), g(), v(!0);
 			});
 			o.append(t.form), y = t.focus;
@@ -34455,8 +34436,8 @@ function iY(e, t, n) {
 }
 //#endregion
 //#region src/ui/lora/picker-exit.js
-var aY = /* @__PURE__ */ i({ watchPickerExit: () => oY });
-function oY(e, t) {
+var nY = /* @__PURE__ */ i({ watchPickerExit: () => rY });
+function rY(e, t) {
 	let n = e.querySelector(".fil-combo-list"), r = matchMedia("(prefers-reduced-motion: reduce)"), i = n?.scrollTop ?? 0, a = "0", o = "none", s, c, l = () => {
 		i = n.scrollTop;
 	};
@@ -34494,13 +34475,13 @@ function oY(e, t) {
 		d.disconnect(), n?.removeEventListener("scroll", l), cancelAnimationFrame(s), c?.remove();
 	};
 }
-var sY = r((() => {}));
-tl(), _c(), sY();
-var cY = /* @__PURE__ */ new WeakMap();
-function lY(e) {
-	Object.assign(e, aq());
+var iY = r((() => {}));
+tl(), _c(), iY();
+var aY = /* @__PURE__ */ new WeakMap();
+function oY(e) {
+	Object.assign(e, oq());
 }
-function uY(t) {
+function sY(t) {
 	let n = t.arrange;
 	t.arrange = function(...t) {
 		let r = globalThis.LiteGraph;
@@ -34517,7 +34498,7 @@ function uY(t) {
 		return s && e.canvas.setDirty(!0, !0), l;
 	};
 }
-function dY(e) {
+function cY(e) {
 	let t = new AbortController(), n, r;
 	return document.addEventListener("focusin", ({ target: t }) => {
 		if (!(t instanceof Element) || !t.matches(".fil-combo-search")) return;
@@ -34527,7 +34508,7 @@ function dY(e) {
 			let e = a.getBoundingClientRect(), t = Number.parseFloat(i.style.width), n = e.left + t > innerWidth - 12 ? Math.max(12, innerWidth - t - 12) : e.left, o = Math.abs(Number.parseFloat(i.style.bottom) - (innerHeight - e.top + 4)) < 1, s = Math.abs(Number.parseFloat(i.style.top) - (e.bottom + 4)) < 1;
 			if (Math.abs(Number.parseFloat(i.style.left) - n) >= 1 || !(o || s) || i.hasAttribute("data-fil-lora-picker")) return;
 			r?.(), i.setAttribute("data-fil-lora-picker", o ? "above" : "below");
-			let c = oY(i, () => {
+			let c = rY(i, () => {
 				r === c && (r = void 0);
 			});
 			r = c;
@@ -34536,7 +34517,7 @@ function dY(e) {
 		t.abort(), cancelAnimationFrame(n), r?.();
 	};
 }
-function fY(e) {
+function lY(e) {
 	let t = e.prototype, n = t.onNodeCreated, r = t.onConfigure, i = t.onRemoved;
 	t.onDrawTitleBar = function(e, t, n) {
 		e.save(), e.fillStyle = mc(jc()).header, e.beginPath(), e.roundRect(0, -t, n[0], t, this.collapsed ? [8] : [
@@ -34547,51 +34528,41 @@ function fY(e) {
 		]), e.fill(), e.restore();
 	}, t.onNodeCreated = function(...e) {
 		let t = n?.apply(this, e);
-		lY(this);
+		oY(this);
 		let r = this._filVueApps?.fil_lora_loader_view;
 		if (r) {
 			r.host.setAttribute("data-fil-lora-prototype", "");
-			let e = dY(r.host), t = iY(this, r, oY);
-			cY.set(this, {
+			let e = cY(r.host), t = tY(this, r, rY);
+			aY.set(this, {
 				synchronize: t.synchronize,
 				dispose() {
 					e(), t.dispose();
 				}
 			});
 		}
-		return uY(this), t;
+		return sY(this), t;
 	}, t.onConfigure = function(...e) {
 		let t = r?.apply(this, e);
-		return lY(this), cY.get(this)?.synchronize(), t;
+		return oY(this), aY.get(this)?.synchronize(), t;
 	}, t.onRemoved = function(...e) {
-		return cY.get(this)?.dispose(), cY.delete(this), i?.apply(this, e);
+		return aY.get(this)?.dispose(), aY.delete(this), i?.apply(this, e);
 	};
 }
-//#endregion
-//#region src/ui/shared/stage-ports.js
-u();
-var pY;
-async function mY(e) {
-	let t = performance.getEntriesByType("resource").map((e) => new URL(e.name)).find((t) => t.origin === location.origin && t.pathname.startsWith("/assets/" + e + "-"));
-	return t ? import(
-		/* @vite-ignore */
-		t.href
-) : {};
-}
-var hY = [
+FA(), u();
+var uY = [
 	"final_width",
 	"final_height",
 	"upscale_method",
 	"zero_negative_stage2"
 ];
-function gY(e, t) {
+function dY(e, t) {
 	let n = t.inputs.filter((e) => c(t, e)).map((e) => e.name);
 	e.toggleAttribute("data-stack-stages", n.some((e) => /^stage2_(steps|cfg|sampler_name|scheduler)$/.test(e))), e.toggleAttribute("data-stack-extra", n.includes("final_height")), e.toggleAttribute("data-stack-mode", n.includes("settings_mode"));
-	let r = hY.filter((e) => n.includes(e)), i = e.querySelector(".summary"), a = !e.querySelector(".fold.open");
+	let r = uY.filter((e) => n.includes(e)), i = e.querySelector(".summary"), a = !e.querySelector(".fold.open");
 	return i.style.minHeight = a && r.length > 1 ? r.length * 20 + "px" : "", (n) => {
 		let i = n.name, a = e.querySelector(i === "settings_mode" ? ".seg" : "[data-field=\"" + CSS.escape(i) + "\"]");
 		if (!a) return;
-		let o = i === "seed" ? e.querySelector(".fields") : i === "handoff_percent" ? e.querySelector(".handoff .row") : i === "settings_mode" ? a : a.closest(".fil-w-numfield,label,.row,footer") || a, s = hY.includes(i) && !e.querySelector(".fold.open"), l = i === "auto_profile" && !!a.closest("[hidden]"), u = s ? e.querySelector(".summary") : l ? e.querySelector(".handoff .row") : o, d = c(t, n) || /^(seed|handoff_percent|stage[12]_(steps|cfg))$/.test(i);
+		let o = i === "seed" ? e.querySelector(".fields") : i === "handoff_percent" ? e.querySelector(".handoff .row") : i === "settings_mode" ? a : a.closest(".fil-w-numfield,label,.row,footer") || a, s = uY.includes(i) && !e.querySelector(".fold.open"), l = i === "auto_profile" && !!a.closest("[hidden]"), u = s ? e.querySelector(".summary") : l ? e.querySelector(".handoff .row") : o, d = c(t, n) || /^(seed|handoff_percent|stage[12]_(steps|cfg))$/.test(i);
 		return {
 			anchor: u,
 			target: o,
@@ -34601,14 +34572,14 @@ function gY(e, t) {
 		};
 	};
 }
-var _Y = /* @__PURE__ */ new Set([
+var fY = /* @__PURE__ */ new Set([
 	"FiLNoiseControl",
 	"FiLKrea2TiledDiffusion",
 	"FiLEditEncoder",
 	"FiLUpscaleSimple",
 	"FiLUpscaleTileCalc"
 ]);
-function vY(e, t, n) {
+function pY(e, t, n) {
 	let r = /* @__PURE__ */ new Map();
 	for (let t of e.querySelectorAll("[data-fil-field]")) {
 		if (t.closest("[inert]")) continue;
@@ -34647,7 +34618,7 @@ function vY(e, t, n) {
 		};
 	};
 }
-function yY(e, t, n, r = null) {
+function mY(e, t, n, r = null) {
 	let i = /* @__PURE__ */ new Map(), a = !0, o = !1, s, c = () => {
 		a = !0;
 	}, l, u;
@@ -34679,7 +34650,7 @@ function yY(e, t, n, r = null) {
 	function _(n) {
 		let a = !!n, o = r ? e : e.querySelector("[data-fil-stage-panel]");
 		if (!o) return;
-		let s = r ? vY(o, t, r) : gY(o, t), c = /* @__PURE__ */ new Set();
+		let s = r ? pY(o, t, r) : dY(o, t), c = /* @__PURE__ */ new Set();
 		for (let n of e.querySelectorAll("[data-slot-key]")) {
 			let e = Number(n.dataset.slotKey.match(/-in-(\d+)$/)?.[1]), o = t.inputs[e];
 			if (!o?.widget) continue;
@@ -34703,7 +34674,7 @@ function yY(e, t, n, r = null) {
 			}));
 		}
 		for (let e of i.keys()) c.has(e) || (g(e), a = !0);
-		a && (d(), _Y.has(t.type) && p());
+		a && (d(), fY.has(t.type) && p());
 	}
 	function v(r) {
 		if (!e.isConnected || t.collapsed || !t.graph) return;
@@ -34711,7 +34682,7 @@ function yY(e, t, n, r = null) {
 		if (a && !s) return;
 		if (a) for (let e of i.values()) {
 			let n = e.anchor.getBoundingClientRect(), r = e.anchor.closest(".stage"), i = ((r ? r.getBoundingClientRect() : n).left - o.left) / s;
-			e.x = !_Y.has(t.type) && i > 80 ? i - 5 : 0, e.y = ((n.top + n.bottom) / 2 - o.top) / s + e.dy;
+			e.x = !fY.has(t.type) && i > 80 ? i - 5 : 0, e.y = ((n.top + n.bottom) / 2 - o.top) / s + e.dy;
 		}
 		let c = !1;
 		for (let [e, n] of i) {
@@ -34729,12 +34700,12 @@ function yY(e, t, n, r = null) {
 			t.toggleAttribute("data-stage-hover", r);
 		}
 	}
-	return e.addEventListener("pointerover", y), e.addEventListener("pointerleave", y), pY ??= Promise.all([mY("graphTraversalUtil"), mY("litegraph")]), pY.then(([e, r]) => {
-		if (o) return;
-		let i = Object.values(e).find((e) => typeof e?.derivedSlotAnchorOf == "function"), a = Object.values(r).find((e) => typeof e == "function" && e.name === "onCanvasFrame");
-		i && _Y.has(t.type) && (l = i, p()), i && t.type === "FiLColorWizard" && (l = i, u = i.onGeometryChange?.(() => queueMicrotask(() => {
-			o || v(i);
-		})), d()), i && a && (s = a(n, "update", () => v(i)));
+	return e.addEventListener("pointerover", y), e.addEventListener("pointerleave", y), NA().then((e) => {
+		if (o || !e) return;
+		let { store: r, onFrame: i } = e;
+		r && fY.has(t.type) && (l = r, p()), r && t.type === "FiLColorWizard" && (l = r, u = r.onGeometryChange?.(() => queueMicrotask(() => {
+			o || v(r);
+		})), d()), r && i && (s = i(n, "update", () => v(r)));
 	}), {
 		sync: _,
 		dispose() {
@@ -34744,7 +34715,7 @@ function yY(e, t, n, r = null) {
 		}
 	};
 }
-function bY(e, t, n, r = null) {
+function hY(e, t, n, r = null) {
 	let i = r ? t : t.querySelector("[data-fil-stage-panel]");
 	if (!i) return;
 	let a = [], o = () => {}, c = () => n.setDirty(!0, !0), l = e.getSlotInPosition, u = new AbortController(), d = { signal: u.signal }, f = getComputedStyle(n.canvas);
@@ -34766,7 +34737,7 @@ function bY(e, t, n, r = null) {
 		});
 	}
 	function p() {
-		let t = r ? vY(i, e, r) : gY(i, e);
+		let t = r ? pY(i, e, r) : dY(i, e);
 		for (let e of a) {
 			if (e.placement = t(e.slot), r) {
 				let t = !e.placement || e.placement.hidden;
@@ -34837,7 +34808,7 @@ function bY(e, t, n, r = null) {
 					continue;
 				}
 				r && (n.draw = o);
-				let l = a.anchor.getBoundingClientRect(), p = a.anchor.closest(".stage"), h = ((p ? p.getBoundingClientRect() : l).left - u) / c.scale, g = !_Y.has(e.type) && h > 80 ? h - 5 : 0, _ = ((l.top + l.bottom) / 2 - d) / c.scale + a.dy;
+				let l = a.anchor.getBoundingClientRect(), p = a.anchor.closest(".stage"), h = ((p ? p.getBoundingClientRect() : l).left - u) / c.scale, g = !fY.has(e.type) && h > 80 ? h - 5 : 0, _ = ((l.top + l.bottom) / 2 - d) / c.scale + a.dy;
 				n.alwaysVisible = !a.hidden, n.pos = [g, _], e._measureSlot(n, i, !0), m.push([
 					t,
 					g + (u - f.left) / c.scale,
@@ -34855,16 +34826,16 @@ function bY(e, t, n, r = null) {
 		}
 	};
 }
-Gx(), tl(), _c(), mp(), nJ(), u();
-var xY = /* @__PURE__ */ new Set([
+Gx(), tl(), _c(), mp(), $q(), u();
+var gY = /* @__PURE__ */ new Set([
 	"FiLProviderLoader",
 	"FiLOpticScanner",
 	"FiLKSampler",
 	"FiLDatasetForge",
 	"FiLLoraLoader"
-]), SY = "\"Segoe UI Variable Text\", \"Segoe UI\", sans-serif", CY = "Inter, Arial, sans-serif";
-function wY(t, n) {
-	let r = t.onDrawTitleText, i = t.drawSlots, a = n ? SY : CY;
+]), _Y = "\"Segoe UI Variable Text\", \"Segoe UI\", sans-serif", vY = "Inter, Arial, sans-serif";
+function yY(t, n) {
+	let r = t.onDrawTitleText, i = t.drawSlots, a = n ? _Y : vY;
 	return t.onDrawTitleText = function(t, r, i, o, s, c) {
 		if (globalThis.document?.body?.classList.contains("comfyui-easyuse") || e.canvas.low_quality) return;
 		t.save(), t.font = (n ? "14px " : "12px ") + a, t.fillStyle = c ? "#fff" : n ? "#f5f5f5" : "#eee", t.textAlign = "left", t.textBaseline = "middle";
@@ -34882,7 +34853,7 @@ function wY(t, n) {
 		t.onDrawTitleText = r, t.drawSlots = i;
 	};
 }
-var TY = {
+var bY = {
 	FiLKSampler: "seed steps cfg sampler_name scheduler denoise eta add_noise start_at_step end_at_step keep_leftover_noise",
 	FiLPrompter: "prompt",
 	FiLLoraPrompter: "prompt triggers",
@@ -34900,7 +34871,7 @@ var TY = {
 	FiLLatentUpscalePro: "scale_by",
 	FiLUltimateUpscale: "scale_by denoise steps cfg seed refine_strength",
 	FiLShowAny: "text"
-}, EY = /* @__PURE__ */ new Set([
+}, xY = /* @__PURE__ */ new Set([
 	"FiLProviderLoader",
 	"FiLLoraLoader",
 	"FiLModelCycler",
@@ -34910,8 +34881,8 @@ var TY = {
 	"FiLSignalSwitch",
 	"FiLSaveImage"
 ]);
-function DY(e) {
-	if (!EY.has(e.type)) return () => {};
+function SY(e) {
+	if (!xY.has(e.type)) return () => {};
 	let t = e.arrange, n = e.findInputByType, r = /* @__PURE__ */ new Map();
 	function i(t) {
 		return t?.widget && !t.alwaysVisible && !c(e, t) && e.widgets?.some((e) => e.name === t.name && (e.hidden || e.options?.hidden));
@@ -34941,7 +34912,7 @@ function DY(e) {
 		n && (e.findInputByType = n);
 	};
 }
-var OY = /* @__PURE__ */ new Set([
+var CY = /* @__PURE__ */ new Set([
 	"FiLProviderLoader",
 	"FiLDatasetForge",
 	"FiLModelCycler",
@@ -34951,11 +34922,11 @@ var OY = /* @__PURE__ */ new Set([
 	"FiLUpscaleSimple",
 	"FiLPause"
 ]);
-function kY(t, n, r) {
+function wY(t, n, r) {
 	let i = t.type, a = t.widgets.find((e) => e.element === n);
 	if (!a) return () => {};
 	n.dataset.filClassicPanel = r ? "segoe" : "inter";
-	let o = (TY[i] ?? "").split(" ").filter(Boolean), s = t.arrange, c = t.computeSize, l = i === "FiLPromptDirector";
+	let o = (bY[i] ?? "").split(" ").filter(Boolean), s = t.arrange, c = t.computeSize, l = i === "FiLPromptDirector";
 	l && (t.computeSize = function(...e) {
 		let [t, n] = c.apply(this, e);
 		return [t, n - 7];
@@ -34966,7 +34937,7 @@ function kY(t, n, r) {
 		let t = Object.getPrototypeOf(this).computeSize.call(this)[1];
 		e.size = [e.size[0], Math.max(t, this.minSize?.[1] ?? 0)];
 	};
-	let d = t.onDrawForeground, f = t.onMouseDown, p = /* @__PURE__ */ new Map(), m, h, g, _ = [], v = !1, y = t.widgets.filter((e) => e.advanced || e.options?.advanced), b = y.length ? cp().state : null, x = y.map((e) => e.name), S = i === "FiLChannel", C = S ? /* @__PURE__ */ new WeakSet() : null, w = i === "FiLUpscaleTileCalc", T = t.widgets_start_y, E = !1, D = eJ(t), O = i === "FiLPromptDirector" ? -2 : D ? -9 : i === "FiLProviderLoader" || i === "FiLDatasetForge" ? 1 : -9, k = l ? 7 : S ? 4 : D ? 10 : i === "FiLSeed" ? 17 : OY.has(i) ? 37 : 13, A = {
+	let d = t.onDrawForeground, f = t.onMouseDown, p = /* @__PURE__ */ new Map(), m, h, g, _ = [], v = !1, y = t.widgets.filter((e) => e.advanced || e.options?.advanced), b = y.length ? cp().state : null, x = y.map((e) => e.name), S = i === "FiLChannel", C = S ? /* @__PURE__ */ new WeakSet() : null, w = i === "FiLUpscaleTileCalc", T = t.widgets_start_y, E = !1, D = Zq(t), O = i === "FiLPromptDirector" ? -2 : D ? -9 : i === "FiLProviderLoader" || i === "FiLDatasetForge" ? 1 : -9, k = l ? 7 : S ? 4 : D ? 10 : i === "FiLSeed" ? 17 : CY.has(i) ? 37 : 13, A = {
 		FiLDatasetForge: -1,
 		FiLLoraLoader: -1,
 		FiLModelCycler: 1,
@@ -34992,7 +34963,7 @@ function kY(t, n, r) {
 	function ee() {
 		m ||= requestAnimationFrame(j);
 	}
-	let M = D ? bY(t, n, e.canvas) : o.length ? bY(t, n, e.canvas, o) : null;
+	let M = D ? hY(t, n, e.canvas) : o.length ? hY(t, n, e.canvas, o) : null;
 	t.arrange = function(...e) {
 		w && (E = this.size[0] >= 448 && this.outputs.length >= 16, n.toggleAttribute("data-fil-output-lane", E), this.widgets_start_y = E ? 73 : T);
 		let t = s.apply(this, e);
@@ -35005,7 +34976,7 @@ function kY(t, n, r) {
 			}), C.add(n)), n.pos = [2, a.margin + 22 + 37 * e++], this._measureSlot(n, t, !0));
 		}
 		for (let [e, t] of this.inputs.entries()) {
-			if (OY.has(i) && x.includes(t.name) && (p.has(t) || p.set(t, t.alwaysVisible), t.alwaysVisible = v, v)) {
+			if (CY.has(i) && x.includes(t.name) && (p.has(t) || p.set(t, t.alwaysVisible), t.alwaysVisible = v, v)) {
 				t.pos = [2, this.size[1] - 35 - (y.length - 1 - x.indexOf(t.name)) * 22], this._measureSlot(t, e, !0);
 				continue;
 			}
@@ -35015,9 +34986,9 @@ function kY(t, n, r) {
 			t.alwaysVisible = n >= 0, n >= 0 && (t.pos = [2, a.y - (_.length - n) * 22 + 11], this._measureSlot(t, e, !0));
 		}
 		return (h !== this.size[1] || g !== a.y) && ee(), g = a.y, t;
-	}, (o.length || OY.has(i)) && (t.onDrawForeground = function(t, ...n) {
+	}, (o.length || CY.has(i)) && (t.onDrawForeground = function(t, ...n) {
 		if (d?.call(this, t, ...n), !(this.collapsed || e.canvas.low_quality || !Number.isFinite(a.y))) {
-			if (t.save(), OY.has(i)) {
+			if (t.save(), CY.has(i)) {
 				let e = this.size[1] - 24;
 				t.fillStyle = mc(jc()).header, t.beginPath();
 				let n = this.size[0] - (E ? 112 : 0);
@@ -35033,16 +35004,16 @@ function kY(t, n, r) {
 			t.fillStyle = "#bcbcbc", t.font = "11px Inter, Arial, sans-serif", t.textAlign = "left", t.textBaseline = "middle", _.forEach((e) => t.fillText(e.label || e.localized_name || e.name, 12, e.pos[1])), t.restore();
 		}
 	}, t.onMouseDown = function(e, t, ...n) {
-		return !this.collapsed && OY.has(i) && e.button === 0 && t[1] >= this.size[1] - 24 && t[0] < this.size[0] - (E ? 112 : 16) ? (v = !v, ee(), !0) : f?.call(this, e, t, ...n);
+		return !this.collapsed && CY.has(i) && e.button === 0 && t[1] >= this.size[1] - 24 && t[0] < this.size[0] - (E ? 112 : 16) ? (v = !v, ee(), !0) : f?.call(this, e, t, ...n);
 	});
 	let N = new ResizeObserver(ee);
-	return eJ(t) && N.observe(n.querySelector("[data-fil-stage-panel]") ?? n), N.observe(n), t.arrange(), ee(), () => {
+	return Zq(t) && N.observe(n.querySelector("[data-fil-stage-panel]") ?? n), N.observe(n), t.arrange(), ee(), () => {
 		if (C) for (let e of t.inputs ?? []) C.has(e) && delete e.renderingLabel;
-		M?.dispose(), N.disconnect(), cancelAnimationFrame(m), delete n.dataset.filClassicPanel, w && (n.removeAttribute("data-fil-output-lane"), t.widgets_start_y = T), t.arrange = s, t.onSerialize = u, l && (t.computeSize = c), (o.length || OY.has(i)) && (t.onDrawForeground = d, t.onMouseDown = f);
+		M?.dispose(), N.disconnect(), cancelAnimationFrame(m), delete n.dataset.filClassicPanel, w && (n.removeAttribute("data-fil-output-lane"), t.widgets_start_y = T), t.arrange = s, t.onSerialize = u, l && (t.computeSize = c), (o.length || CY.has(i)) && (t.onDrawForeground = d, t.onMouseDown = f);
 		for (let [e, t] of p) e.alwaysVisible = t;
 	};
 }
-function AY(t) {
+function TY(t) {
 	let n = t.setSize;
 	return t.setSize = function(t, ...r) {
 		let i = e.canvas.resizing_node?.id === this.id, a = this.imgs?.length;
@@ -35057,17 +35028,17 @@ function AY(t) {
 		t.setSize = n;
 	};
 }
-function jY(t) {
+function EY(t) {
 	let n = t.type === "FiLKSampler";
 	if (!LiteGraph.vueNodesMode && n) {
-		let n = AY(t), r, i, a;
+		let n = TY(t), r, i, a;
 		function o() {
 			i &&= (t.arrange = a, i.dispose(), null);
 		}
 		return {
 			sync() {
 				let n = Object.values(t._filVueApps ?? {}).find((e) => e.host)?.host, s = n?.querySelector(".fil-ks-root");
-				s !== r && (o(), r = s, r && (i = bY(t, n, e.canvas, TY[t.type].split(" ")), a = t.arrange, t.arrange = function(...e) {
+				s !== r && (o(), r = s, r && (i = hY(t, n, e.canvas, bY[t.type].split(" ")), a = t.arrange, t.arrange = function(...e) {
 					let t = a.apply(this, e);
 					return i.arrange(), t;
 				}));
@@ -35078,17 +35049,17 @@ function jY(t) {
 		};
 	}
 	if (LiteGraph.vueNodesMode) return;
-	let r = DY(t);
+	let r = SY(t);
 	if (t.type === "FiLSaveImage") return {
 		sync() {},
 		dispose: r
 	};
-	let i = t.type === "FiLTileAssembly" ? AY(t) : null, a = xY.has(t.type), o = wY(t, a), s, c;
+	let i = t.type === "FiLTileAssembly" ? TY(t) : null, a = gY.has(t.type), o = yY(t, a), s, c;
 	return {
 		sync() {
 			if (["FiLOpticScanner", "FiLKSampler"].includes(t.type)) return;
 			let e = Object.values(t._filVueApps ?? {}).find((e) => e.host)?.host;
-			e !== s && (c?.(), s = e, c = s && kY(t, s, a));
+			e !== s && (c?.(), s = e, c = s && wY(t, s, a));
 		},
 		dispose() {
 			c?.(), i?.(), r(), o();
@@ -35096,24 +35067,9 @@ function jY(t) {
 	};
 }
 //#endregion
-//#region src/ui/shared/socket-bridge.js
-var MY;
-function NY() {
-	async function e(e) {
-		let t = performance.getEntriesByType("resource").map((e) => new URL(e.name)).find((t) => t.origin === location.origin && t.pathname.startsWith(`/assets/${e}-`));
-		return t ? import(
-			/* @vite-ignore */
-			t.href
-) : {};
-	}
-	return MY ??= Promise.all([e("graphTraversalUtil"), e("litegraph")]).then(([e, t]) => ({
-		store: Object.values(e).find((e) => typeof e?.derivedSlotAnchorOf == "function"),
-		onFrame: Object.values(t).find((e) => typeof e == "function" && e.name === "onCanvasFrame")
-	})).catch(() => null);
-}
-//#endregion
 //#region src/ui/shared/channel-ports.js
-function PY(e, t, n) {
+FA();
+function DY(e, t, n) {
 	let r, i, a, o = !1, s = /* @__PURE__ */ new Map();
 	function c() {
 		if (!t.graph || t.flags?.collapsed || t.graph !== n.graph) return;
@@ -35142,7 +35098,7 @@ function PY(e, t, n) {
 		a ||= requestAnimationFrame(l);
 	}
 	let d = new ResizeObserver(u), f = new MutationObserver(u);
-	return NY().then((t) => {
+	return NA().then((t) => {
 		o || !t?.store || !t.onFrame || (r = t.store, e.setAttribute("data-fil-channel", ""), d.observe(e), f.observe(e, {
 			subtree: !0,
 			childList: !0,
@@ -35155,14 +35111,14 @@ function PY(e, t, n) {
 		}
 	};
 }
-of(), Z(), mp(), u(), hJ();
-var FY = (e) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${e}"/></svg>`, IY = {
+of(), Z(), mp(), u(), fJ();
+var OY = (e) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${e}"/></svg>`, kY = {
 	randomize: "M3 6h3c6 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3q3 0 4-3m4-6q1-3 4-3h3m-3-3 3 3-3 3",
 	fixed: "M7 3h10l-2 7 4 5H5l4-5Zm5 12v6",
 	increment: "M12 19V5m-6 6 6-6 6 6",
 	decrement: "M12 5v14m-6-6 6 6 6-6"
-}, LY = {
+}, AY = {
 	fast: [
 		"Fast",
 		12,
@@ -35181,7 +35137,7 @@ var FY = (e) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 		12,
 		2
 	]
-}, RY = new Map(Object.entries({
+}, jY = new Map(Object.entries({
 	Seed: "Сид",
 	"New fixed random seed": "Новый случайный фиксированный сид",
 	"Decrease seed": "Уменьшить сид",
@@ -35231,25 +35187,25 @@ var FY = (e) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 	bicubic: "Бикубическое",
 	"Auto preserves the aspect ratio when one dimension is set. With both on Auto, the input size or quality profile determines the size.": "Если указана одна сторона, «Авто» сохраняет пропорции. Если обе стороны в режиме «Авто», размер определяет вход или профиль качества."
 }));
-function zY(e, t) {
+function MY(e, t) {
 	return `<select class="fil-w-select-input" data-field="${e}" aria-label="${t}"></select>`;
 }
-function BY(e, t, n, r, i) {
+function NY(e, t, n, r, i) {
 	return `<div class="fil-w-numfield"><div class="fil-w-num-wrap">
     <input type="number" class="fil-w-num" data-field="${e}" aria-label="${t}"
       min="${n}" max="${r}" step="${i}"></div></div>`;
 }
-function VY(e, t, n) {
+function PY(e, t, n) {
 	let r = "stage" + e + "_";
 	return `<section class="stage" aria-label="${t}">
-    <div class="title"><div class="right"><div class="badge">${FY(n)}</div>${t}</div><span>0${e}</span></div>
-    ${BY(r + "steps", "Steps", 2, 1e4, 1)}
-    ${BY(r + "cfg", "CFG", 0, 100, .1)}
-    <label><span data-stage-copy>Sampler</span>${zY(r + "sampler_name", t + " sampler")}</label>
-    <label><span data-stage-copy>Scheduler</span>${zY(r + "scheduler", t + " scheduler")}</label>
+    <div class="title"><div class="right"><div class="badge">${OY(n)}</div>${t}</div><span>0${e}</span></div>
+    ${NY(r + "steps", "Steps", 2, 1e4, 1)}
+    ${NY(r + "cfg", "CFG", 0, 100, .1)}
+    <label><span data-stage-copy>Sampler</span>${MY(r + "sampler_name", t + " sampler")}</label>
+    <label><span data-stage-copy>Scheduler</span>${MY(r + "scheduler", t + " scheduler")}</label>
   </section>`;
 }
-var HY = `
+var FY = `
   <div class="row seed">
     <label data-stage-copy>Seed</label>
     <div class="fields">
@@ -35270,33 +35226,33 @@ var HY = `
         </div>
         <div class="row flow"><span>01 · RAW</span><small></small><span>TURBO · 02</span></div>
       </div>
-      <div class="auto" hidden><div class="row"><span data-stage-copy>Profile</span>${zY("auto_profile", "Quality profile")}</div><p class="note"></p></div>
+      <div class="auto" hidden><div class="row"><span data-stage-copy>Profile</span>${MY("auto_profile", "Quality profile")}</div><p class="note"></p></div>
     </div>
     <div class="pair">
-      ${VY(1, "RAW", "M2 8l10-5 10 5-10 5Zm0 4 10 5 10-5M2 16l10 5 10-5")}
-      ${VY(2, "Turbo", "M13 2 4 14h7l-1 8 10-13h-8Z")}
+      ${PY(1, "RAW", "M2 8l10-5 10 5-10 5Zm0 4 10 5 10-5M2 16l10 5 10-5")}
+      ${PY(2, "Turbo", "M13 2 4 14h7l-1 8 10-13h-8Z")}
     </div>
     <button class="summary" aria-expanded="false">
-      <span class="right">${FY("M6 9l6 6 6-6")}<span data-stage-copy>Advanced</span></span><span class="note"></span>
+      <span class="right">${OY("M6 9l6 6 6-6")}<span data-stage-copy>Advanced</span></span><span class="note"></span>
     </button>
     <div class="fold" inert><div><div class="extra">
       <label class="dimension"><span data-stage-copy>Width</span><input data-field="final_width" type="number" min="0" max="16384" step="8" placeholder="Auto"></label>
-      <button type="button" class="swap-size" aria-label="Swap width and height" title="Swap width and height">${FY("M3 8h17l-4-4M21 16H4l4 4")}</button>
+      <button type="button" class="swap-size" aria-label="Swap width and height" title="Swap width and height">${OY("M3 8h17l-4-4M21 16H4l4 4")}</button>
       <label class="dimension"><span data-stage-copy>Height</span><input data-field="final_height" type="number" min="0" max="16384" step="8" placeholder="Auto"></label>
-      <button type="button" class="reset-size" aria-label="Reset size" title="Reset width and height to Auto">${FY("M4 10a8 8 0 1 1 1 7M4 4v6h6")}</button>
-      <label class="extra-row"><span class="right">${FY("M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5M4 4l5 5m11 11-5-5")}<span data-stage-copy>Latent resize</span></span>${zY("upscale_method", "Latent resize")}</label>
-      <label class="extra-row"><span class="right">${FY("M13 2 4 14h7l-1 8 10-13h-8Z")}<span data-stage-copy>Zero negative</span><small>Turbo</small></span><input data-field="zero_negative_stage2" type="checkbox" role="switch"></label>
+      <button type="button" class="reset-size" aria-label="Reset size" title="Reset width and height to Auto">${OY("M4 10a8 8 0 1 1 1 7M4 4v6h6")}</button>
+      <label class="extra-row"><span class="right">${OY("M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5M4 4l5 5m11 11-5-5")}<span data-stage-copy>Latent resize</span></span>${MY("upscale_method", "Latent resize")}</label>
+      <label class="extra-row"><span class="right">${OY("M13 2 4 14h7l-1 8 10-13h-8Z")}<span data-stage-copy>Zero negative</span><small>Turbo</small></span><input data-field="zero_negative_stage2" type="checkbox" role="switch"></label>
     </div></div></div>
   </div>
-  <footer><div class="right">${FY("M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0")}<span data-stage-copy>Live preview</span></div>
-    ${zY("preview_method", "Live preview")}</footer>`;
-function UY(e, t) {
+  <footer><div class="right">${OY("M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0")}<span data-stage-copy>Live preview</span></div>
+    ${MY("preview_method", "Live preview")}</footer>`;
+function IY(e, t) {
 	let n = e * t / 100, r = n % 1 == .5 && Math.floor(n) % 2 == 0 ? Math.floor(n) : Math.round(n);
 	return Math.max(1, Math.min(e - 1, r));
 }
-function WY(e, t, n) {
-	let r = n.state.nodeState, { state: i } = cp(), a = (e) => i.lang === "ru" ? RY.get(e) ?? e : e, o = document.createElement("div");
-	o.dataset.filStagePanel = "", o.innerHTML = HY;
+function LY(e, t, n) {
+	let r = n.state.nodeState, { state: i } = cp(), a = (e) => i.lang === "ru" ? jY.get(e) ?? e : e, o = document.createElement("div");
+	o.dataset.filStagePanel = "", o.innerHTML = FY;
 	let l = (e) => o.querySelector(e), u = [...o.querySelectorAll("[data-field]")], d = [...o.querySelectorAll("[data-mode]")], f = [...o.querySelectorAll(".stage")], p = l(".fil-new-fixed-seed"), m = l("[data-seed-mode]"), h = l(".pct"), g = l(".swap-size"), _ = l(".reset-size"), v = ["final_width", "final_height"], y = (t) => c(e, t), b = (t) => e.widgets.find((e) => e.name === t), x = (e) => b(e)?.value ?? r[e], S = (e, t) => {
 		e.textContent !== t && (e.textContent = t);
 	}, C = [...o.querySelectorAll("[data-stage-copy]")].map((e) => [e, e.textContent]), w = ["aria-label", "title"].flatMap((e) => [...o.querySelectorAll(`[${e}]`)].map((t) => [
@@ -35306,7 +35262,7 @@ function WY(e, t, n) {
 	]));
 	for (let e of o.querySelectorAll("select")) {
 		let t = e.dataset.field, n = b(t)?.options?.values;
-		for (let r of Array.isArray(n) ? n : [x(t)]) e.add(new Option(t === "auto_profile" ? LY[r]?.[0] ?? r : r, r));
+		for (let r of Array.isArray(n) ? n : [x(t)]) e.add(new Option(t === "auto_profile" ? AY[r]?.[0] ?? r : r, r));
 	}
 	function T() {
 		o.lang = i.lang;
@@ -35314,13 +35270,13 @@ function WY(e, t, n) {
 		for (let [e, t, n] of w) e.setAttribute(t, a(n));
 		for (let e of o.querySelectorAll("select")) {
 			let { field: t } = e.dataset;
-			if (!t.startsWith("stage")) for (let n of e.options) n.textContent = a(t === "auto_profile" ? LY[n.value]?.[0] ?? n.value : n.value);
+			if (!t.startsWith("stage")) for (let n of e.options) n.textContent = a(t === "auto_profile" ? AY[n.value]?.[0] ?? n.value : n.value);
 		}
 		k();
 	}
 	let E = qn(() => i.lang, T, { flush: "sync" }), D, O;
 	function k() {
-		let e = x("settings_mode") === "auto", [, t, n, r] = LY[x("auto_profile")] ?? LY.maximum_detail, s = Number(x("handoff_percent")), c = Number(x("stage1_steps")), b = y("handoff_percent") || y("settings_mode"), C = [!e && !b && s === 0, !e && !b && s === 100], w = {
+		let e = x("settings_mode") === "auto", [, t, n, r] = AY[x("auto_profile")] ?? AY.maximum_detail, s = Number(x("handoff_percent")), c = Number(x("stage1_steps")), b = y("handoff_percent") || y("settings_mode"), C = [!e && !b && s === 0, !e && !b && s === 100], w = {
 			stage1_cfg: 3.5,
 			stage2_cfg: 1,
 			stage2_steps: n,
@@ -35345,13 +35301,13 @@ function WY(e, t, n) {
 		T.disabled && (T.value = a("Connected"));
 		for (let e of o.querySelectorAll("[data-delta]")) e.disabled = T.disabled;
 		let E = x("control_after_generate") ?? "fixed", D = a(E);
-		m.title !== D && (m.title = D, m.setAttribute("aria-label", D)), O !== E && (O = E, m.innerHTML = FY(IY[E] ?? IY.fixed)), m.disabled = T.disabled || y("control_after_generate"), p.disabled = m.disabled;
+		m.title !== D && (m.title = D, m.setAttribute("aria-label", D)), O !== E && (O = E, m.innerHTML = OY(kY[E] ?? kY.fixed)), m.disabled = T.disabled || y("control_after_generate"), p.disabled = m.disabled;
 		for (let e of d) {
 			let t = e.dataset.mode === x("settings_mode");
 			e.disabled = y("settings_mode"), e.classList.toggle("on", t), e.setAttribute("aria-pressed", String(t));
 		}
 		l(".manual").hidden = e, l(".auto").hidden = !e, h.disabled = e || b, document.activeElement !== h && (h.value = e ? a("Auto") : b ? a("Linked") : s.toFixed(2) + "%"), l(".lane").style.setProperty("--x", s + "%");
-		let k = UY(c, s);
+		let k = IY(c, s);
 		S(l(".flow small"), b || y("stage1_steps") ? a("Driven by input") : C[0] ? a("Turbo only") : C[1] ? a("RAW only") : i.lang === "ru" ? `RAW · шаг ${k} из ${c}` : `RAW · step ${k} of ${c}`), S(l(".auto p"), i.lang === "ru" ? `Цель ≈ ${t} шагов · переход по сигме` : `Target ≈ ${t} steps · Handoff by sigma`), f.forEach((e, t) => {
 			e.classList.toggle("off", C[t]), S(e.querySelector(".title span"), C[t] ? a("OFF") : "0" + (t + 1));
 		});
@@ -35404,7 +35360,7 @@ function WY(e, t, n) {
 	p.onclick = () => {
 		y("seed") || y("control_after_generate") || (r.seed = nf(b("seed"), Number(x("seed"))), r.control_after_generate = "fixed", e.graph?.change(), k());
 	}, m.onclick = () => {
-		let e = b("control_after_generate")?.options?.values ?? Object.keys(IY);
+		let e = b("control_after_generate")?.options?.values ?? Object.keys(kY);
 		A("control_after_generate", e[(e.indexOf(x("control_after_generate")) + 1) % e.length]);
 	};
 	let j = l(".summary"), ee = l(".fold");
@@ -35422,7 +35378,7 @@ function WY(e, t, n) {
 	function P() {
 		let n = t.querySelector(".fil-node-shell");
 		if (!n) return;
-		o.parentElement !== n && (n.append(o), T(), te?.(), te = mJ(o, e), N.observe(o), e.size[0] < 496 && e.setSize([496, e.computeSize()[1]]));
+		o.parentElement !== n && (n.append(o), T(), te?.(), te = dJ(o, e), N.observe(o), e.size[0] < 496 && e.setSize([496, e.computeSize()[1]]));
 		let r = JSON.stringify([
 			u.map((e) => x(e.dataset.field)),
 			x("settings_mode"),
@@ -35440,20 +35396,20 @@ function WY(e, t, n) {
 }
 //#endregion
 //#region src/ui/shared/model-cycler-catalog.js
-function GY(e) {
+function RY(e) {
 	return e.trim().replaceAll("\\", "/").toLowerCase();
 }
-function KY(e) {
-	return new Set(e.split("\n").map((e) => GY(e.trim().replace(/^#\s*/, ""))).filter(Boolean));
+function zY(e) {
+	return new Set(e.split("\n").map((e) => RY(e.trim().replace(/^#\s*/, ""))).filter(Boolean));
 }
-function qY(e, t, n) {
+function BY(e, t, n) {
 	let r = new AbortController(), { signal: i } = r, a = ".fil-band-add", o, s, c, l, u;
 	function d() {
 		let t = e.querySelector(a);
 		u !== t && (c && c.trigger !== t && c.close(), u = t, t && (t.setAttribute("aria-haspopup", "dialog"), t.setAttribute("aria-expanded", "false")));
 	}
 	let f;
-	Promise.all([Promise.resolve().then(() => (HJ(), NJ)), Promise.resolve().then(() => (sY(), aY))]).then(([t, n]) => {
+	Promise.all([Promise.resolve().then(() => (zJ(), AJ)), Promise.resolve().then(() => (iY(), nY))]).then(([t, n]) => {
 		i.aborted || (o = t.mountLoraCatalog, s = n.watchPickerExit, d(), f = new MutationObserver(d), f.observe(e, {
 			subtree: !0,
 			childList: !0
@@ -35480,14 +35436,14 @@ function qY(e, t, n) {
 		let v = o(d, {
 			signal: u.signal,
 			source: i,
-			pathKey: GY,
-			existingPaths: () => KY(String(n.model_list ?? "")),
+			pathKey: RY,
+			existingPaths: () => zY(String(n.model_list ?? "")),
 			addModels(e) {
 				if (p() !== r) {
 					_(!0);
 					return;
 				}
-				let i = String(n.model_list ?? ""), a = i.trim() === "#" ? "" : i, o = KY(a), s = e.filter((e) => !o.has(GY(e)));
+				let i = String(n.model_list ?? ""), a = i.trim() === "#" ? "" : i, o = zY(a), s = e.filter((e) => !o.has(RY(e)));
 				if (s.length) {
 					let e = a && !a.endsWith("\n") ? "\n" : "", r = t.graph;
 					r?.beforeChange?.();
@@ -35536,8 +35492,8 @@ function qY(e, t, n) {
 //#endregion
 //#region src/ui/shared/prompt-director-source.js
 u();
-var JY = /* @__PURE__ */ new Set(["PrimitiveString", "PrimitiveStringMultiline"]);
-function YY(e, t) {
+var VY = /* @__PURE__ */ new Set(["PrimitiveString", "PrimitiveStringMultiline"]);
+function HY(e, t) {
 	let n = [];
 	function r(e, i, a) {
 		if (n.length > 1 || a.has(e)) return;
@@ -35550,7 +35506,7 @@ function YY(e, t) {
 	}
 	return r(e, [], /* @__PURE__ */ new Set()), n.length === 1 ? n[0] : null;
 }
-function XY(e) {
+function UY(e) {
 	let t = [], n;
 	function r(e) {
 		let n = e.rootGraph ?? e;
@@ -35560,7 +35516,7 @@ function XY(e) {
 			if (r.getNodeById(i.id) !== i) break;
 			if (r = i.subgraph, r === e) return t.slice(0, n + 1);
 		}
-		return YY(n, e);
+		return HY(n, e);
 	}
 	return e.canvas.addEventListener("subgraph-opening", ({ detail: e }) => {
 		n = {
@@ -35591,16 +35547,16 @@ function XY(e) {
 		};
 	};
 }
-function ZY(e, t) {
+function WY(e, t) {
 	let n = e?.[t]?.inputs?.source_prompt;
 	if (typeof n == "string") return { text: n };
 	if (!Array.isArray(n)) return {};
 	let [r, i] = n, a = e[r];
 	if (!a) return {};
 	let o = a.inputs?.value;
-	return i === 0 && JY.has(a.class_type) && typeof o == "string" ? { text: o } : { link: n };
+	return i === 0 && VY.has(a.class_type) && typeof o == "string" ? { text: o } : { link: n };
 }
-async function QY(e, t, n, r) {
+async function GY(e, t, n, r) {
 	let i = `fil-source-preview-${crypto.randomUUID()}`, a = { [i]: {
 		class_type: "PreviewAny",
 		inputs: { source: n }
@@ -35642,8 +35598,8 @@ async function QY(e, t, n, r) {
 	}
 	l.throwIfAborted();
 }
-Z(), vp(), u(), cJ();
-var $Y = {
+Z(), vp(), u(), aJ();
+var KY = {
 	names: [
 		"instruction",
 		"source_prompt",
@@ -35662,19 +35618,19 @@ var $Y = {
 		return e.querySelector(`[data-slot-key="${CSS.escape(`${t.id}-in-${n}`)}"]`)?.closest(".lg-slot");
 	}
 };
-function eX(e, t, n) {
+function qY(e, t, n) {
 	let r = !1, i;
-	return Promise.resolve().then(() => (Xq(), Vq)).then(({ attachPrototypeDockedInputs: a }) => {
-		r || (i = a(e, t, n, $Y));
+	return Promise.resolve().then(() => (qq(), Bq)).then(({ attachPrototypeDockedInputs: a }) => {
+		r || (i = a(e, t, n, KY));
 	}).catch((e) => console.warn("Prompt Director socket layout unavailable", e)), () => {
 		r = !0, i?.();
 	};
 }
-function tX(e, t, n) {
+function JY(e, t, n) {
 	let r = document.createElement(e);
 	return r.className = t, n && (r.textContent = n), e === "button" && (r.type = "button"), r;
 }
-var nX = /* @__PURE__ */ new Map([
+var YY = /* @__PURE__ */ new Map([
 	["Reading connected source…", "Читаю подключённый источник…"],
 	["Open this subgraph from its node on the parent graph to select the connected source.", "Открой подграф из родительского узла, чтобы выбрать подключённый источник."],
 	["This subgraph input has no source on the parent graph.", "У этого входа подграфа нет источника в родительском графе."],
@@ -35691,21 +35647,21 @@ var nX = /* @__PURE__ */ new Map([
 	["ComfyUI did not return a job for this source.", "ComfyUI не вернул задание для этого источника."],
 	["ComfyUI could not retrieve the source result.", "Не удалось получить результат источника из ComfyUI."],
 	["This run did not return any text. Check the source in the ComfyUI queue.", "Запуск не вернул текста. Проверь источник в очереди ComfyUI."]
-]), rX = {
+]), XY = {
 	fixed: "Фиксированный",
 	randomize: "Случайный",
 	increment: "Увеличивать",
 	decrement: "Уменьшать"
 };
-function iX(n, r) {
-	let i = hp(), a = new AbortController(), { signal: o } = a, s = tX("dialog", "fil-pd-reader"), c = tX("div", "fil-pd-reader-head"), l = tX("button", "fil-pd-action"), u = tX("strong", "fil-pd-reader-title");
+function ZY(n, r) {
+	let i = hp(), a = new AbortController(), { signal: o } = a, s = JY("dialog", "fil-pd-reader"), c = JY("div", "fil-pd-reader-head"), l = JY("button", "fil-pd-action"), u = JY("strong", "fil-pd-reader-title");
 	c.append(u, l);
-	let d = tX("p", "fil-pd-reader-note");
+	let d = JY("p", "fil-pd-reader-note");
 	d.setAttribute("role", "status");
-	let f = tX("button", "fil-pd-action fil-pd-resolve"), p = tX("textarea", "fil-pd-reader-text");
+	let f = JY("button", "fil-pd-action fil-pd-resolve"), p = JY("textarea", "fil-pd-reader-text");
 	p.readOnly = !0, p.spellcheck = !1, s.append(c, d, f, p);
 	let m = !1, h = /* @__PURE__ */ R(""), g = Gn(() => {
-		s.setAttribute("aria-label", i("Source Prompt reader", "Чтение исходного промпта")), l.textContent = i("Close", "Закрыть"), u.textContent = i("Source Prompt", "Исходный промпт"), f.textContent = i("Run source", "Запустить источник"), p.setAttribute("aria-label", i("Full Source Prompt", "Полный исходный промпт")), d.textContent = i(h.value, nX.get(h.value) ?? h.value), d.hidden = !h.value;
+		s.setAttribute("aria-label", i("Source Prompt reader", "Чтение исходного промпта")), l.textContent = i("Close", "Закрыть"), u.textContent = i("Source Prompt", "Исходный промпт"), f.textContent = i("Run source", "Запустить источник"), p.setAttribute("aria-label", i("Full Source Prompt", "Полный исходный промпт")), d.textContent = i(h.value, YY.get(h.value) ?? h.value), d.hidden = !h.value;
 	});
 	o.addEventListener("abort", g, { once: !0 });
 	async function _() {
@@ -35740,7 +35696,7 @@ function iX(n, r) {
 				}
 				let { root: a, executionId: s } = r, { output: c } = await e.graphToPrompt(a);
 				if (o.aborted) return;
-				let { text: l, link: u } = ZY(c, s);
+				let { text: l, link: u } = WY(c, s);
 				if (typeof l == "string") {
 					y(l, l ? "Connected source" : "The connected source is empty.");
 					return;
@@ -35756,9 +35712,9 @@ function iX(n, r) {
 						if (r?.executionId !== s || r.root !== a) throw Error("This subgraph source has changed. Reopen Read to try again.");
 						let { output: c } = await e.graphToPrompt(a);
 						o.throwIfAborted();
-						let l = ZY(c, s);
+						let l = WY(c, s);
 						if (typeof l.text != "string" && !l.link) throw Error("The connected source is unavailable.");
-						let u = l.text ?? await QY(t, c, l.link, o);
+						let u = l.text ?? await GY(t, c, l.link, o);
 						o.aborted || (f.hidden = !0, y(u, u ? "Connected source" : "The connected source is empty."));
 					} catch (e) {
 						o.aborted || y(null, e.name === "TimeoutError" ? "The source has not finished yet. Check the ComfyUI queue." : e.message);
@@ -35775,12 +35731,12 @@ function iX(n, r) {
 		}
 	};
 }
-function aX(e, t, n, r, i) {
-	let a = hp(), o = new AbortController(), { signal: s } = o, l = n.state.nodeState, u = tX("div", "fil-pd-preview-label", "Instruction"), d = tX("div", "fil-pd-preview-label"), f = tX("span", "", "Source Prompt"), p = tX("button", "fil-pd-action", "Read");
+function QY(e, t, n, r, i) {
+	let a = hp(), o = new AbortController(), { signal: s } = o, l = n.state.nodeState, u = JY("div", "fil-pd-preview-label", "Instruction"), d = JY("div", "fil-pd-preview-label"), f = JY("span", "", "Source Prompt"), p = JY("button", "fil-pd-action", "Read");
 	p.setAttribute("aria-label", "Read Source Prompt"), p.setAttribute("aria-haspopup", "dialog"), d.append(f, p);
-	let m = tX("button", "fil-pd-preview-settings");
+	let m = JY("button", "fil-pd-preview-settings");
 	m.dataset.filPdSettings = "", m.setAttribute("aria-label", "Additional settings");
-	let h = tX("span", "fil-pd-settings-label", "Additional settings"), g = tX("span", "fil-pd-settings-summary");
+	let h = JY("span", "fil-pd-settings-label", "Additional settings"), g = JY("span", "fil-pd-settings-summary");
 	m.append(h, g);
 	let _ = !1, v, y, b, x, S, C, w, T = !0;
 	e.dataset.filPdPreview = "";
@@ -35806,14 +35762,14 @@ function aX(e, t, n, r, i) {
 	}
 	function k() {
 		m.setAttribute("aria-expanded", String(_));
-		let e = String(l.mode).toLowerCase().includes("video") ? a("Video", "Видео") : a("Image", "Фото"), t = String(l.language || "en").toUpperCase(), n = String(l.control_after_generate || "fixed"), r = n.replace(/^./, (e) => e.toUpperCase()), i = `${e} · ${t} · ${a(r, Object.hasOwn(rX, n) ? rX[n] : r)}`;
+		let e = String(l.mode).toLowerCase().includes("video") ? a("Video", "Видео") : a("Image", "Фото"), t = String(l.language || "en").toUpperCase(), n = String(l.control_after_generate || "fixed"), r = n.replace(/^./, (e) => e.toUpperCase()), i = `${e} · ${t} · ${a(r, Object.hasOwn(XY, n) ? XY[n] : r)}`;
 		g.textContent !== i && (g.textContent = i), p.disabled = !E() && !C?.value.trim();
 	}
 	m.addEventListener("click", () => {
 		let t = x?.offsetHeight;
 		b?.cancel(), delete m.dataset.closing, _ = !_, k();
 		let n = x?.offsetHeight;
-		if (sJ() && t && n && t !== n) {
+		if (iJ() && t && n && t !== n) {
 			_ || (m.dataset.closing = "");
 			let r = b = x.animate([{
 				height: `${t}px`,
@@ -35823,7 +35779,7 @@ function aX(e, t, n, r, i) {
 				overflow: "clip"
 			}], {
 				duration: 205,
-				easing: oJ
+				easing: rJ
 			});
 			r.finished.then(() => {
 				b === r && (delete m.dataset.closing, e.filResize?.remeasure?.());
@@ -35832,7 +35788,7 @@ function aX(e, t, n, r, i) {
 		D();
 	}, { signal: s }), p.addEventListener("click", () => {
 		let e = E();
-		!e && !C?.value.trim() || (w?.dispose(), w = iX(i, p), w.show(C?.value ?? "", t, e));
+		!e && !C?.value.trim() || (w?.dispose(), w = ZY(i, p), w.show(C?.value ?? "", t, e));
 	}, { signal: s });
 	function A() {
 		v === void 0 && (v = requestAnimationFrame(O));
@@ -35861,15 +35817,15 @@ function aX(e, t, n, r, i) {
 		return A(), t;
 	};
 	t.onConnectionsChange = ne, A();
-	let re = eX(t, e, r);
+	let re = qY(t, e, r);
 	return () => {
 		o.abort(), j(), ee.disconnect(), M.disconnect(), cancelAnimationFrame(v), cancelAnimationFrame(y), b?.cancel(), t.onConfigure === te && (t.onConfigure = N), t.onConnectionsChange === ne && (t.onConnectionsChange = P), re?.(), w?.dispose(), u.remove(), d.remove(), m.remove(), S?.removeAttribute("aria-label"), C?.removeAttribute("aria-label"), delete e.dataset.filPdPreview;
 	};
 }
 //#endregion
 //#region src/ui/shared/rubber.js
-cJ();
-var oX = ".fil-w-pill,.fil-w-chips,.fil-preview-seed-mode,[data-fil-stage-panel] .seg", sX = Object.fromEntries(Object.entries({
+aJ();
+var $Y = ".fil-w-pill,.fil-w-chips,.fil-preview-seed-mode,[data-fil-stage-panel] .seg", eX = Object.fromEntries(Object.entries({
 	globe: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20",
 	detail: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M6 10h8m-4-4v8",
 	tiny: "M4 12h8",
@@ -35906,7 +35862,7 @@ var oX = ".fil-w-pill,.fil-w-chips,.fil-preview-seed-mode,[data-fil-stage-panel]
 	eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
 	tune: "M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M9 4h4v4H9zM14 10h4v4h-4zM6 16h4v4H6z",
 	color: "M12 2Q5 10 5 15a7 7 0 1 0 14 0Q19 10 12 2Z"
-}).map(([e, t]) => [e, "url(\"data:image/svg+xml," + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"black\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"" + t + "\"/></svg>") + "\")"])), cX = {
+}).map(([e, t]) => [e, "url(\"data:image/svg+xml," + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"black\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"" + t + "\"/></svg>") + "\")"])), tX = {
 	detail: "detail",
 	tiny: "tiny",
 	short: "short",
@@ -35988,26 +35944,26 @@ var oX = ".fil-w-pill,.fil-w-chips,.fil-preview-seed-mode,[data-fil-stage-panel]
 	свой: "dice",
 	выкл: "off",
 	вкл: "on"
-}, lX = (e) => e.matches(".active,.on,[aria-pressed=true],[aria-checked=true]");
-function uX(e) {
+}, nX = (e) => e.matches(".active,.on,[aria-pressed=true],[aria-checked=true]");
+function rX(e) {
 	let t = e.textContent.trim(), n = t.replace(/^[^\p{L}\p{N}]+/u, "").trim();
 	/^DiT Image/i.test(n) && (n = "Image"), /^Video \(/i.test(n) && (n = "Video");
-	let r = sX[cX[n.toLowerCase()]];
+	let r = eX[tX[n.toLowerCase()]];
 	r ? e.style.setProperty("--fil-rubber-icon", r) : e.style.removeProperty("--fil-rubber-icon"), e.toggleAttribute("data-fil-rubber-icon", !!r), n !== t && n && r ? e.dataset.filRubberText = n : delete e.dataset.filRubberText;
 }
-function dX(e) {
+function iX(e) {
 	let t, n, r = !1, i, a = !1, o = new AbortController(), s = o.signal, c = () => Array.from(e.children).filter((e) => e.matches("button,[role=radio]") && !e.hidden);
 	function l(t, r, a = !1) {
-		i === t && !n && e.style.getPropertyValue("--rb-w") === r + "px" && e.style.getPropertyValue("--rb-end") === e.clientWidth - t - r + "px" || (e.toggleAttribute("data-rb-left", i > t), e.toggleAttribute("data-rb-snap", a || !sJ()), e.style.setProperty("--rb-x", t + "px"), e.style.setProperty("--rb-w", r + "px"), e.style.setProperty("--rb-end", e.clientWidth - t - r + "px"), i = t);
+		i === t && !n && e.style.getPropertyValue("--rb-w") === r + "px" && e.style.getPropertyValue("--rb-end") === e.clientWidth - t - r + "px" || (e.toggleAttribute("data-rb-left", i > t), e.toggleAttribute("data-rb-snap", a || !iJ()), e.style.setProperty("--rb-x", t + "px"), e.style.setProperty("--rb-w", r + "px"), e.style.setProperty("--rb-end", e.clientWidth - t - r + "px"), i = t);
 	}
 	function u() {
 		if (n || !e.offsetWidth) return;
-		let t = c(), r = t.find(lX);
+		let t = c(), r = t.find(nX);
 		if (!r || t.length < 2 || t.length > (e.closest(".fil-review-scanner") ? 5 : 4) || t.some((e) => e.offsetTop !== r.offsetTop)) {
 			e.removeAttribute("data-fil-rubber"), i = void 0, a = !1;
 			return;
 		}
-		a || (e.dataset.filRubber = "", t.forEach(uX)), e.style.setProperty("--rb-y", r.offsetTop + "px"), e.style.setProperty("--rb-h", r.offsetHeight + "px"), l(r.offsetLeft, r.offsetWidth, !a), a = !0;
+		a || (e.dataset.filRubber = "", t.forEach(rX)), e.style.setProperty("--rb-y", r.offsetTop + "px"), e.style.setProperty("--rb-h", r.offsetHeight + "px"), l(r.offsetLeft, r.offsetWidth, !a), a = !0;
 	}
 	function d() {
 		cancelAnimationFrame(t), t = requestAnimationFrame(u);
@@ -36041,7 +35997,7 @@ function dX(e) {
 	e.addEventListener("pointerdown", (e) => {
 		if (r = !1, !a || e.button !== 0 || !e.isPrimary) return;
 		let t = e.target.closest("button,[role=radio]");
-		!t || t.disabled || !lX(t) || (t.setPointerCapture(e.pointerId), n = {
+		!t || t.disabled || !nX(t) || (t.setPointerCapture(e.pointerId), n = {
 			id: e.pointerId,
 			start: e.clientX,
 			left: t.offsetLeft,
@@ -36057,7 +36013,7 @@ function dX(e) {
 		}
 		if (delete e.dataset.rbDrag, r = !0, t.type === "pointerup") {
 			let e = (e) => Math.abs(e.offsetLeft + e.offsetWidth / 2 - i.center), t = c().filter((e) => !e.disabled).sort((t, n) => e(t) - e(n))[0];
-			t && !lX(t) && t.click();
+			t && !nX(t) && t.click();
 		}
 		d();
 	}
@@ -36072,7 +36028,7 @@ function dX(e) {
 			return;
 		}
 		let t = e.target.closest("button,[role=radio]");
-		a && t && !t.disabled && !lX(t) && (l(t.offsetLeft, t.offsetWidth), d());
+		a && t && !t.disabled && !nX(t) && (l(t.offsetLeft, t.offsetWidth), d());
 	}, {
 		signal: s,
 		capture: !0
@@ -36094,11 +36050,11 @@ function dX(e) {
 		for (let e of c()) e.removeAttribute("data-fil-rubber-icon"), delete e.dataset.filRubberText, e.style.removeProperty("--fil-rubber-icon");
 	};
 }
-function fX(e, t) {
+function aX(e, t) {
 	let n = /* @__PURE__ */ new Map();
 	function r() {
 		for (let [t, r] of n) e.contains(t) || (r(), n.delete(t));
-		for (let t of e.querySelectorAll(oX)) n.has(t) || n.set(t, dX(t));
+		for (let t of e.querySelectorAll($Y)) n.has(t) || n.set(t, iX(t));
 	}
 	let i = new MutationObserver(r);
 	i.observe(e, {
@@ -36112,7 +36068,7 @@ function fX(e, t) {
 }
 //#endregion
 //#region src/ui/shared/list-icons.js
-var pX = {
+var oX = {
 	auto: "M10 3l2.4 6.6L19 12l-6.6 2.4L10 21l-2.4-6.6L1 12l6.6-2.4L10 3ZM19 2v6m-3-3h6",
 	gray: "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20ZM12 2v20M8 4v16M5 6v12",
 	patch: "M4 4h16v16H4zM8 8h8v8H8z",
@@ -36148,7 +36104,7 @@ var pX = {
 	loop: "M3 11V7h16l-3-3m3 3-3 3M21 13v4H5l3 3m-3-3 3-3",
 	stop: "M5 5h14v14H5z",
 	directions: "M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4"
-}, mX = {
+}, sX = {
 	correction: /* @__PURE__ */ new Map([
 		["Full Auto", "auto"],
 		["Gray World", "gray"],
@@ -36167,7 +36123,7 @@ var pX = {
 		["use reference", "image"],
 		["krea2_identity", "identity"]
 	])
-}, hX = [
+}, cX = [
 	[/after generate|после генерации|seed mode/u, "shuffle"],
 	[/overlap|перекрыт|швы|seam fix/u, "layers"],
 	[/color match|цвет|blend curve|look|палитр/u, "style"],
@@ -36190,7 +36146,7 @@ var pX = {
 	[/provider|провайдер/u, "plug"],
 	[/response|output|result|ответ|вывод/u, "file"],
 	[/update policy|sync|синхрон/u, "history"]
-], gX = /* @__PURE__ */ new Map([
+], lX = /* @__PURE__ */ new Map([
 	["text", "text"],
 	["текст", "text"],
 	["tags", "tags"],
@@ -36219,11 +36175,11 @@ var pX = {
 	["name (z-a)", "up"],
 	["size (max to min)", "size"],
 	["active first", "sort"]
-]), _X = ".fil-ui-preview-picker, .fil-combo-panel, [data-fil-lora-picker].fil-lora-catalog", vX = "select.fil-w-select-input, select.fil-motion-picker, select.pmp-sort-select", yX = `${vX}, .fil-combo-trigger, .fil-band-add[aria-haspopup="dialog"]`, bX;
-function xX() {
-	if (bX?.isConnected) return;
-	let e = Object.entries(pX).map(([e, t]) => `[data-fil-list-icon="${e}"] { --fil-list-mask: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${t}"/></svg>`)}"); }`).join("\n");
-	bX = document.createElement("style"), bX.textContent = `${e}
+]), uX = ".fil-ui-preview-picker, .fil-combo-panel, [data-fil-lora-picker].fil-lora-catalog", dX = "select.fil-w-select-input, select.fil-motion-picker, select.pmp-sort-select", fX = `${dX}, .fil-combo-trigger, .fil-band-add[aria-haspopup="dialog"]`, pX;
+function mX() {
+	if (pX?.isConnected) return;
+	let e = Object.entries(oX).map(([e, t]) => `[data-fil-list-icon="${e}"] { --fil-list-mask: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${t}"/></svg>`)}"); }`).join("\n");
+	pX = document.createElement("style"), pX.textContent = `${e}
     [data-fil-list-icon]::before, .fil-list-option-icon {
       content: ""; display: inline-block; flex: 0 0 13px;
       width: 13px; height: 13px; margin-inline-end: 6px; vertical-align: -.16em;
@@ -36249,28 +36205,28 @@ function xX() {
     }
     .fil-ksampler-commit-picker selectedcontent .fil-list-option-icon { display: none; }
     .fil-ui-preview-options [data-fil-list-icon] { display: flex; align-items: center; }
-  `, document.head.append(bX);
+  `, document.head.append(pX);
 }
-function SX(e) {
+function hX(e) {
 	return e.trim().toLowerCase().replaceAll("_", " ");
 }
-function CX(e) {
+function gX(e) {
 	if (e.closest(".fil-color-wizard-root")) return "correction";
 	if (e.closest(".fil-ee-field")) return e.closest(".fil-ee-system-box") ? "preset" : "latents";
 	if (e.closest(".fil-ee-role")) return "image";
 	if (e.closest(".fil-ee-window")) return "history";
 	if (e.closest(".fil-sort-select-wrap")) return "sort";
 	if (e.closest(".fil-cycler-mode-select")) return "loop";
-	let t = e.closest(".fil-ksampler-prototype-widget"), n = e.closest(".fil-w-select, .fil-combo")?.querySelector(".fil-w-select-label, .fil-w-select-inline-label, .fil-combo-label"), r = SX(e.dataset.field || t?.dataset.parameter || e.getAttribute("aria-label") || n?.textContent || e.closest(".fil-krea2-field,.fil-ee-field")?.querySelector("label")?.textContent || "").replace(/^[^\p{L}\p{N}]+/u, "");
-	return e.closest("[data-fil-lora-prototype]") && e.matches(".fil-combo-trigger") ? "lora" : hX.find(([e]) => e.test(r))?.[1];
+	let t = e.closest(".fil-ksampler-prototype-widget"), n = e.closest(".fil-w-select, .fil-combo")?.querySelector(".fil-w-select-label, .fil-w-select-inline-label, .fil-combo-label"), r = hX(e.dataset.field || t?.dataset.parameter || e.getAttribute("aria-label") || n?.textContent || e.closest(".fil-krea2-field,.fil-ee-field")?.querySelector("label")?.textContent || "").replace(/^[^\p{L}\p{N}]+/u, "");
+	return e.closest("[data-fil-lora-prototype]") && e.matches(".fil-combo-trigger") ? "lora" : cX.find(([e]) => e.test(r))?.[1];
 }
-function wX(e, t) {
-	let n = SX(e);
-	return gX.get(n) || t || (/\.safetensors$|\.ckpt$|\.gguf$/.test(n) ? "model" : "");
+function _X(e, t) {
+	let n = hX(e);
+	return lX.get(n) || t || (/\.safetensors$|\.ckpt$|\.gguf$/.test(n) ? "model" : "");
 }
-function TX(e, t) {
+function vX(e, t) {
 	if (t.aborted) return;
-	xX();
+	mX();
 	let n = /* @__PURE__ */ new Set(), r = /* @__PURE__ */ new Set(), i, a;
 	function o(e, t) {
 		!t || !e || e.querySelector("svg, .fil-combo-folder-icon") || e.dataset.filListIcon !== t && (e.dataset.filListIcon = t, n.add(e));
@@ -36288,32 +36244,32 @@ function TX(e, t) {
 				continue;
 			}
 			let a = r?.get(i.textContent) || i.title || i.textContent;
-			if (mX[t]) {
-				let e = mX[t].get(a);
+			if (sX[t]) {
+				let e = sX[t].get(a);
 				e === "identity" && i.textContent.startsWith("🎯") && (i.textContent = i.textContent.slice(2).trimStart()), e && o(i, e);
 				continue;
 			}
-			o(i, wX(a, t));
+			o(i, _X(a, t));
 		}
 	}
 	function c() {
-		for (let t of e.querySelectorAll(vX)) {
-			let e = CX(t), n = t.closest(".fil-w-select, .fil-ksampler-prototype-widget")?.querySelector(".fil-w-select-label, .fil-w-select-inline-label, :scope > span:first-child") || t.closest(".fil-ee-field")?.querySelector(".fil-ee-field-label") || t.closest(".fil-krea2-field")?.querySelector("label.fil-w-label") || (t.matches("[data-field]") ? t.previousElementSibling : null);
+		for (let t of e.querySelectorAll(dX)) {
+			let e = gX(t), n = t.closest(".fil-w-select, .fil-ksampler-prototype-widget")?.querySelector(".fil-w-select-label, .fil-w-select-inline-label, :scope > span:first-child") || t.closest(".fil-ee-field")?.querySelector(".fil-ee-field-label") || t.closest(".fil-krea2-field")?.querySelector("label.fil-w-label") || (t.matches("[data-field]") ? t.previousElementSibling : null);
 			if (!t.matches(".fil-ksampler-commit-picker") && (n?.closest(".fil-krea2-field") || !/^\p{Extended_Pictographic}/u.test(n?.textContent?.trim() || "")) && o(n, e === "latents" ? "layers" : e === "preset" ? "profile" : e), e && t.matches(".fil-ksampler-commit-picker") && window.HTMLSelectedContentElement) {
 				o(t.querySelector("selectedcontent"), e);
 				for (let n of t.options) {
 					if (n.querySelector(".fil-list-option-icon")) continue;
 					let t = document.createElement("span");
-					t.className = "fil-list-option-icon", t.setAttribute("aria-hidden", "true"), t.dataset.filListIcon = wX(n.value, e), n.prepend(t), r.add(t);
+					t.className = "fil-list-option-icon", t.setAttribute("aria-hidden", "true"), t.dataset.filListIcon = _X(n.value, e), n.prepend(t), r.add(t);
 				}
 			}
 		}
 		for (let t of e.querySelectorAll(".fil-combo-trigger")) {
-			let e = CX(t), n = t.querySelector(".fil-combo-trigger-label")?.textContent.trim();
-			o(t, e === "correction" ? mX.correction.get(n) || "lab" : e);
+			let e = gX(t), n = t.querySelector(".fil-combo-trigger-label")?.textContent.trim();
+			o(t, e === "correction" ? sX.correction.get(n) || "lab" : e);
 		}
-		for (let t of e.querySelectorAll(".fil-review-seed-menu button, .fil-ksampler-classic-seed-menu button")) o(t, wX(t.textContent));
-		e.matches(_X) && s(e);
+		for (let t of e.querySelectorAll(".fil-review-seed-menu button, .fil-ksampler-classic-seed-menu button")) o(t, _X(t.textContent));
+		e.matches(uX) && s(e);
 		for (let e of n) e.isConnected || n.delete(e);
 	}
 	function l(t) {
@@ -36323,13 +36279,13 @@ function TX(e, t) {
 			"ArrowUp",
 			"ArrowDown"
 		].includes(t.key)) return;
-		let n = t.target.closest?.(yX);
-		if (!n || !e.contains(n) || t.type === "click" && n.matches(vX) || t.type === "mousedown" && !n.matches(vX)) return;
-		let r = new Set(document.querySelectorAll(_X));
+		let n = t.target.closest?.(fX);
+		if (!n || !e.contains(n) || t.type === "click" && n.matches(dX) || t.type === "mousedown" && !n.matches(dX)) return;
+		let r = new Set(document.querySelectorAll(uX));
 		cancelAnimationFrame(i), i = requestAnimationFrame(() => {
-			let e = [...document.querySelectorAll(_X)].find((e) => !r.has(e));
+			let e = [...document.querySelectorAll(uX)].find((e) => !r.has(e));
 			if (!e) return;
-			let t = CX(n);
+			let t = gX(n);
 			a?.disconnect(), a = new MutationObserver(() => s(e, t, n)), a.observe(e, {
 				subtree: !0,
 				childList: !0
@@ -36356,8 +36312,8 @@ function TX(e, t) {
 		for (let e of r) e.remove();
 	}, { once: !0 });
 }
-tl(), _c(), vp(), Z(), u(), bu(), al(), nJ(), hJ(), cJ();
-var EX = /* @__PURE__ */ new Map(), DX = [
+tl(), _c(), vp(), Z(), u(), bu(), al(), $q(), fJ(), aJ();
+var yX = /* @__PURE__ */ new Map(), bX = [
 	"[data-fil-ui-preview-host]",
 	".fil-review-scanner",
 	"[data-fil-dataset-prototype]",
@@ -36368,43 +36324,43 @@ var EX = /* @__PURE__ */ new Map(), DX = [
 	"[data-fil-lora-picker]",
 	"[data-fil-provider-picker]"
 ].join(",");
-function OX() {
-	let e = new Set(document.querySelectorAll(DX));
-	for (let [t, n] of EX) e.has(t) || (n.abort(), EX.delete(t));
+function xX() {
+	let e = new Set(document.querySelectorAll(bX));
+	for (let [t, n] of yX) e.has(t) || (n.abort(), yX.delete(t));
 	for (let t of e) {
-		if (EX.has(t)) continue;
+		if (yX.has(t)) continue;
 		let e = new AbortController();
-		EX.set(t, e), fX(t, e.signal), TX(t, e.signal);
+		yX.set(t, e), aX(t, e.signal), vX(t, e.signal);
 	}
 }
-function kX(e) {
+function SX(e) {
 	if (!e.target.closest?.("[data-fil-ui-preview-host], [data-fil-review-compact], [data-fil-ui-dialog], [data-fil-provider-picker]")) return;
 	let t = "body > .fil-modal-backdrop, body > .fb-backdrop", n = new Set(document.querySelectorAll(t));
 	requestAnimationFrame(() => {
 		for (let e of document.querySelectorAll(t)) n.has(e) || (e.dataset.filUiDialog = "");
 	});
 }
-var AX = /* @__PURE__ */ new Map();
-function jX() {
-	for (let [e, t] of AX) e.isConnected || (t.abort(), AX.delete(e));
+var CX = /* @__PURE__ */ new Map();
+function wX() {
+	for (let [e, t] of CX) e.isConnected || (t.abort(), CX.delete(e));
 	for (let e of document.querySelectorAll("[data-fil-lora-prototype], .fil-review-scanner, .fil-ks-root.is-modern")) {
-		if (AX.has(e)) continue;
+		if (CX.has(e)) continue;
 		let t = new AbortController();
-		iJ(e, t.signal), AX.set(e, t);
+		tJ(e, t.signal), CX.set(e, t);
 	}
 }
-var MX = /* @__PURE__ */ new Map(), NX = /* @__PURE__ */ new Map(), PX, FX, IX = /* @__PURE__ */ new Set([
+var TX = /* @__PURE__ */ new Map(), EX = /* @__PURE__ */ new Map(), DX, OX, kX = /* @__PURE__ */ new Set([
 	"FiLProviderLoader",
 	"FiLOpticScanner",
 	"FiLDatasetForge",
 	"FiLLoraLoader"
 ]);
-function LX(e) {
-	return rl(e.type) && !IX.has(e.type);
+function AX(e) {
+	return rl(e.type) && !kX.has(e.type);
 }
-var RX = /* @__PURE__ */ new WeakMap();
-function zX(t, n) {
-	let r = RX.get(t);
+var jX = /* @__PURE__ */ new WeakMap();
+function MX(t, n) {
+	let r = jX.get(t);
 	if (r == null || !LiteGraph.vueNodesMode) return;
 	let i, a = new ResizeObserver(s);
 	function o() {
@@ -36416,14 +36372,14 @@ function zX(t, n) {
 		i = requestAnimationFrame(() => {
 			if (!n.isConnected || !t.graph || !n.offsetHeight) return;
 			if (a !== t.computeSize()[1]) return s();
-			o(), RX.delete(t);
+			o(), jX.delete(t);
 			let i = Math.max(a, r);
 			t.size[1] > i + .5 && (t.setSize([t.size[0], i]), e.canvas.setDirty(!0, !0));
 		});
 	}
 	return a.observe(n), o;
 }
-function BX(t) {
+function NX(t) {
 	let n = t.arrange, r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Map(), a = t.getSlotInPosition;
 	t.type === "FiLChannel" && a && (t.getSlotInPosition = function(e, t) {
 		let n = a.call(this, e, t);
@@ -36444,7 +36400,7 @@ function BX(t) {
 		let n = getComputedStyle(e.canvas.canvas), a = globalThis.LiteGraph.NODE_SLOT_HEIGHT, o = (t.constructor.slot_start_y ?? 0) + .7 * a;
 		for (let [e, s] of [[t.inputs, !0], [t.outputs, !1]]) (e?.filter((e) => !e || e.widget || e.hidden ? !1 : t.type !== "FiLChannel" || e.type !== "COMFY_AUTOGROW_V3" || s && c(t, e) ? !0 : (i.has(e) || (i.set(e, [e.draw, e.isValidTarget]), e.draw = () => {}, e.isValidTarget = () => !1), !1)) ?? []).forEach((e, i) => {
 			let c = r.get(e), l = s ? 2 : t.size[0] - 2, u = e.pos?.[0] === l;
-			if (e.pos && e.pos !== c?.position && !u && !(eJ(t) && !s)) return;
+			if (e.pos && e.pos !== c?.position && !u && !(Zq(t) && !s)) return;
 			let d = c ?? {
 				originalPos: u ? void 0 : e.pos,
 				colorOn: e.color_on,
@@ -36463,20 +36419,20 @@ function BX(t) {
 		for (let [e, t] of r) e.pos === t.position && (e.pos = t.originalPos), e.color_on = t.colorOn, e.color_off = t.colorOff;
 	};
 }
-function VX(t, n) {
-	if (n.type === "FiLChannel" && LiteGraph.vueNodesMode) return PY(t, n, e.canvas);
-	if (eJ(n) && LiteGraph.vueNodesMode) return yY(t, n, e.canvas);
-	let r = TY[n.type];
-	if (r && LiteGraph.vueNodesMode) return yY(t, n, e.canvas, r.split(" "));
+function PX(t, n) {
+	if (n.type === "FiLChannel" && LiteGraph.vueNodesMode) return DY(t, n, e.canvas);
+	if (Zq(n) && LiteGraph.vueNodesMode) return mY(t, n, e.canvas);
+	let r = bY[n.type];
+	if (r && LiteGraph.vueNodesMode) return mY(t, n, e.canvas, r.split(" "));
 }
-function HX(e) {
+function FX(e) {
 	let t = hp(), n = e.inputs.filter((t) => !c(e, t)).map((e) => e.name);
 	return {
 		connected: !n.length,
 		text: n.length ? t("Connect ", "Подключи ") + n.join(" + ") : t("Inputs connected", "Входы подключены")
 	};
 }
-function UX(t) {
+function IX(t) {
 	let n = t.onDrawTitleBar, r = t.onDrawForeground;
 	if (t.onDrawTitleBar = function(e, t, n) {
 		e.save(), e.fillStyle = mc(jc()).header, e.beginPath(), e.roundRect(0, -t, n[0], t, this.collapsed ? [8] : [
@@ -36492,8 +36448,8 @@ function UX(t) {
 		}
 		t.onDrawForeground = function(t, ...n) {
 			if (r?.call(this, t, ...n), this.collapsed || e.canvas.low_quality) return;
-			let i = HX(this), a = Math.max(this.inputs.length, this.outputs.length) * LiteGraph.NODE_SLOT_HEIGHT + 8;
-			t.save(), t.fillStyle = aq().color, t.beginPath(), t.roundRect(12, a, this.size[0] - 24, 38, 6), t.fill(), t.fillStyle = aq().boxcolor, t.font = "12px system-ui, sans-serif", t.textAlign = "left", t.textBaseline = "middle";
+			let i = FX(this), a = Math.max(this.inputs.length, this.outputs.length) * LiteGraph.NODE_SLOT_HEIGHT + 8;
+			t.save(), t.fillStyle = oq().color, t.beginPath(), t.roundRect(12, a, this.size[0] - 24, 38, 6), t.fill(), t.fillStyle = oq().boxcolor, t.font = "12px system-ui, sans-serif", t.textAlign = "left", t.textBaseline = "middle";
 			let o = "Gemini · ", s = 22 + t.measureText(o).width;
 			t.fillText(o, 22, a + 19), i.connected || (t.fillStyle = "#ccc"), t.fillText(i.text, s, a + 19, this.size[0] - s - 22), t.restore();
 		};
@@ -36502,41 +36458,41 @@ function UX(t) {
 		t.onDrawTitleBar = n, t.type === "FiLPhotoReconstruction" && (t.onDrawForeground = r);
 	};
 }
-function WX(t) {
+function LX(t) {
 	let n = [
 		t.color,
 		t.bgcolor,
 		t.boxcolor
-	], r = UX(t);
-	Object.assign(t, aq());
-	let i = t.type === "FiLKSampler", a = i ? () => {} : BX(t), o = /* @__PURE__ */ new Map(), s, c, l, u, d = t.onConnectionsChange;
+	], r = IX(t);
+	Object.assign(t, oq());
+	let i = t.type === "FiLKSampler", a = i ? () => {} : NX(t), o = /* @__PURE__ */ new Map(), s, c, l, u, d = t.onConnectionsChange;
 	function f(...e) {
-		return KX(), d?.apply(this, e);
+		return zX(), d?.apply(this, e);
 	}
-	return (t.type === "FiLPhotoReconstruction" || eJ(t) || TY[t.type]) && (t.onConnectionsChange = f), {
+	return (t.type === "FiLPhotoReconstruction" || Zq(t) || bY[t.type]) && (t.onConnectionsChange = f), {
 		sync() {
 			let n = new Set(Object.values(t._filVueApps ?? {}).map((e) => e.host).filter(Boolean));
 			for (let [e, t] of o) n.has(e) || (t(), o.delete(e));
 			for (let r of n) {
 				if (o.has(r)) continue;
 				r.dataset.filUiPreviewHost = "";
-				let n = eJ(t) && t._filVueApps?.fil_two_stage_sampler_view;
-				n?.host === r && (s = WY(t, r, n));
-				let a = s || i ? null : mJ(r, t), c = zX(t, r), l = t.type === "FiLModelCycler" ? t._filVueApps?.fil_cycler_view : null, u = l?.host === r ? qY(r, t, l.state.nodeState) : null, d = t.type === "FiLPromptDirector" ? t._filVueApps?.fil_prompt_director_view : null, f = d?.host === r ? aX(r, t, d, e.canvas, FX) : null;
+				let n = Zq(t) && t._filVueApps?.fil_two_stage_sampler_view;
+				n?.host === r && (s = LY(t, r, n));
+				let a = s || i ? null : dJ(r, t), c = MX(t, r), l = t.type === "FiLModelCycler" ? t._filVueApps?.fil_cycler_view : null, u = l?.host === r ? BY(r, t, l.state.nodeState) : null, d = t.type === "FiLPromptDirector" ? t._filVueApps?.fil_prompt_director_view : null, f = d?.host === r ? QY(r, t, d, e.canvas, OX) : null;
 				o.set(r, () => {
 					c?.(), f?.(), u?.(), s?.dispose(), s = void 0, a?.(), delete r.dataset.filUiPreviewHost;
 				});
 			}
 			s?.sync();
 			let r = [...n].map((e) => e.closest(".lg-node")).find(Boolean) ?? document.querySelector(`.lg-node[data-node-id="${CSS.escape(String(t.id))}"][data-node-type="${CSS.escape(t.type)}"]`);
-			if (c !== r && (u?.remove(), u = void 0, l?.dispose(), c && delete c.dataset.filUiPreviewFrame, c = r, c && (c.dataset.filUiPreviewFrame = t.type), l = c && n.size ? VX(c, t) : void 0), c && t.type === "FiLPhotoReconstruction") {
+			if (c !== r && (u?.remove(), u = void 0, l?.dispose(), c && delete c.dataset.filUiPreviewFrame, c = r, c && (c.dataset.filUiPreviewFrame = t.type), l = c && n.size ? PX(c, t) : void 0), c && t.type === "FiLPhotoReconstruction") {
 				let e = c.querySelector("[data-part=\"node-body\"]");
 				if (e && u?.parentElement !== e && (u || (u = document.createElement("div"), u.className = "fil-ui-photo-status", u.setAttribute("role", "status")), e.append(u)), u) {
-					let { text: e, connected: n } = HX(t);
+					let { text: e, connected: n } = FX(t);
 					u.textContent !== e && (u.textContent = e), u.toggleAttribute("data-connected", n);
 				}
 			}
-			c && n.size && !l && (l = VX(c, t)), l?.sync();
+			c && n.size && !l && (l = PX(c, t)), l?.sync();
 		},
 		dispose() {
 			t.onConnectionsChange === f && (t.onConnectionsChange = d), u?.remove();
@@ -36545,41 +36501,41 @@ function WX(t) {
 		}
 	};
 }
-function GX() {
-	if (PX = void 0, jX(), LiteGraph.vueNodesMode) {
+function RX() {
+	if (DX = void 0, wX(), LiteGraph.vueNodesMode) {
 		for (let t of document.querySelectorAll(".lg-node[data-node-type]")) if (!(!rl(t.dataset.nodeType) || t.hasAttribute("data-fil-modern-frame"))) {
-			if (t.setAttribute("data-fil-modern-frame", ""), qX(t)) {
+			if (t.setAttribute("data-fil-modern-frame", ""), BX(t)) {
 				let n = e.canvas.graph?.getNodeById(t.dataset.nodeId)?.properties?.filPreviewHeight;
 				Number.isFinite(n) && t.style.setProperty("--fil-preview-height", n + "px");
 			}
 			for (let [e, n] of Object.entries(yu)) t.style.setProperty("--color-datatype-" + e, n);
 		}
 	}
-	let t = e.canvas?.graph?._nodes ?? e.graph?._nodes ?? [], n = new Set(t.filter(LX));
-	for (let [e, r] of NX) !LiteGraph.vueNodesMode && t.includes(e) && (n.has(e) || !r.optIn) || (r.dispose(), NX.delete(e));
-	for (let [e, t] of MX) n.has(e) || (t.dispose(), MX.delete(e));
-	for (let e of n) MX.has(e) || MX.set(e, WX(e)), MX.get(e).sync();
-	if (OX(), !LiteGraph.vueNodesMode) {
+	let t = e.canvas?.graph?._nodes ?? e.graph?._nodes ?? [], n = new Set(t.filter(AX));
+	for (let [e, r] of EX) !LiteGraph.vueNodesMode && t.includes(e) && (n.has(e) || !r.optIn) || (r.dispose(), EX.delete(e));
+	for (let [e, t] of TX) n.has(e) || (t.dispose(), TX.delete(e));
+	for (let e of n) TX.has(e) || TX.set(e, LX(e)), TX.get(e).sync();
+	if (xX(), !LiteGraph.vueNodesMode) {
 		for (let e of t) if (rl(e.type)) {
-			if (!NX.has(e)) {
-				let t = jY(e);
-				t && NX.set(e, {
+			if (!EX.has(e)) {
+				let t = EY(e);
+				t && EX.set(e, {
 					...t,
 					optIn: n.has(e)
 				});
 			}
-			NX.get(e)?.sync();
+			EX.get(e)?.sync();
 		}
 	}
 }
-function KX() {
-	PX === void 0 && (PX = requestAnimationFrame(GX));
+function zX() {
+	DX === void 0 && (DX = requestAnimationFrame(RX));
 }
-function qX(e) {
+function BX(e) {
 	return e?.dataset.nodeType === "FiLKSampler" || e?.dataset.nodeType === "FiLTileAssembly";
 }
-function JX(t) {
-	if (!qX(t)) return;
+function VX(t) {
+	if (!BX(t)) return;
 	let n = t.querySelector(".image-preview"), r = e.canvas.graph?.getNodeById(t.dataset.nodeId);
 	if (!n?.offsetHeight || !r?.properties) return;
 	let i = n.offsetHeight;
@@ -36590,11 +36546,11 @@ function JX(t) {
 		}
 	};
 }
-function YX(e) {
+function HX(e) {
 	if (e.button !== 0) return;
 	let t = e.target.closest?.(".fil-sa-grow .fil-w-resize-grip"), n = e.target.closest?.("[data-corner=\"SE\"],[data-corner=\"SW\"]");
 	if (!t && !n) return;
-	let r = n?.closest(".lg-node"), i = t?.closest("[data-fil-growable]") ?? r?.querySelector("[data-fil-growable]"), a = i?.filResize ?? JX(r);
+	let r = n?.closest(".lg-node"), i = t?.closest("[data-fil-growable]") ?? r?.querySelector("[data-fil-growable]"), a = i?.filResize ?? VX(r);
 	if (!a) return;
 	t && (e.preventDefault(), e.stopPropagation(), t.setPointerCapture(e.pointerId));
 	let o = i ?? r, s = o.getBoundingClientRect().width / o.offsetWidth, c = a.stretch(), l = new AbortController(), u = {
@@ -36611,52 +36567,52 @@ function YX(e) {
 	}
 	window.addEventListener("pointermove", d, u), window.addEventListener("pointerup", f, u), window.addEventListener("pointercancel", f, u), window.addEventListener("blur", () => l.abort(), { signal: l.signal });
 }
-var XX = {
+var UX = {
 	name: "FiL.PanelRuntime",
 	setup() {
-		window.addEventListener("pointerdown", YX, !0), document.addEventListener("dblclick", (e) => {
+		window.addEventListener("pointerdown", HX, !0), document.addEventListener("dblclick", (e) => {
 			(e.target.closest?.(".fil-sa-grow .fil-w-resize-grip"))?.closest("[data-fil-growable]")?.filResize?.resizePanel(0);
-		}, !0), document.addEventListener("click", kX, !0), FX = XY(e.canvas);
+		}, !0), document.addEventListener("click", SX, !0), OX = UY(e.canvas);
 		let t = hp();
 		qn(() => t("en", "ru"), () => {
-			e.canvas?.setDirty(!0, !0), KX();
-		}), document.addEventListener("fil-panel-theme", KX), new MutationObserver(KX).observe(document.body, {
+			e.canvas?.setDirty(!0, !0), zX();
+		}), document.addEventListener("fil-panel-theme", zX), new MutationObserver(zX).observe(document.body, {
 			childList: !0,
 			subtree: !0
-		}), KX();
+		}), zX();
 	},
-	nodeCreated: KX,
+	nodeCreated: zX,
 	loadedGraphNode(e) {
-		LX(e) && LiteGraph.vueNodesMode && e.type === "FiLKrea2TiledDiffusion" && e.properties?.filPanelStretch == null && RX.set(e, e.size[1]), KX();
+		AX(e) && LiteGraph.vueNodesMode && e.type === "FiLKrea2TiledDiffusion" && e.properties?.filPanelStretch == null && jX.set(e, e.size[1]), zX();
 	},
-	afterConfigureGraph: KX
-}, ZX = ".lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]){height:var(--node-slot-height,20px)!important}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style])>[data-part=row-slot]{height:100%}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]{background:0 0;border:0;min-height:0!important}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]>div{height:100%;padding:0}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea] label{font-size:12px}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]>div>:not(label),.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]>textarea,.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style])>[data-testid=growable-region-handle]{display:none}.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port]{inset-inline-start:0;top:var(--fil-review-port-center);z-index:20;width:12px;margin:0;position:absolute;transform:translateY(-50%);height:20px!important}.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port]>[data-part=row-slot]{height:100%;opacity:1!important;transition:none!important}.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port]>:not([data-part=row-slot]),.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port] [data-part=slot-label]{display:none}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]){min-height:0}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]) [data-part=node-body]{padding-bottom:6px!important}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]) [data-widget-name=fil_scanner_view]{grid-template-rows:auto!important;height:auto!important}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]) .fil-scanner-root{padding-block:8px 7px}.fil-vue-host[data-fil-review-compact]:not(.lg-node *){box-sizing:border-box;margin-block-start:-10px;padding-inline:2px}.fil-vue-host[data-fil-review-compact]:not(.lg-node *) .fil-review-scanner{padding-block:8px 7px}.lg-node[data-node-type=FiLOpticScanner]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLOpticScanner] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLOpticScanner] :is([data-part=node-body],[data-testid=advanced-inputs-button]){background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLOpticScanner] .lg-node-header{letter-spacing:-.012em;color:#f5f5f5!important;border-radius:10px 10px 0 0!important}.lg-node[data-node-type=FiLOpticScanner] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLOpticScanner] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLOpticScanner] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}.fil-scanner-root.fil-review-scanner{--fil-review-font:\"Segoe UI Variable Text\", \"Segoe UI\", sans-serif;--fil-review-label-col:104px;--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:4px;--fil-pill-radius:4px;--fil-control-h:28px;--fil-node-gap:7px;font:400 12px/1.35 var(--fil-review-font);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none!important;background:0 0!important;border:0!important}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor]{scrollbar-width:thin;font:400 12px/17px var(--fil-review-font);border-radius:5px;padding:5px 8px;overflow-y:auto}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor=prompt]{height:38px;min-height:38px}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor=short]{height:30px;min-height:30px}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor]:not(.is-linked)::placeholder{color:#0000}.fil-scanner-root.fil-review-scanner .fil-w-textarea:not(:focus,.is-linked){border-color:var(--fil-ui-hover)}.fil-scanner-root.fil-review-scanner .fil-w-textarea.is-linked{background:var(--fil-ui-hover)}.fil-scanner-root.fil-review-scanner .fil-review-field-label,.fil-scanner-root.fil-review-scanner .fil-review-style-label{color:var(--fil-muted);font:inherit}.fil-scanner-root.fil-review-scanner .fil-review-field-label{cursor:text}.fil-scanner-root.fil-review-scanner .fil-section-block.is-growable{gap:7px}.fil-scanner-root.fil-review-scanner .fil-single-style-block:has(.fil-review-style-label){grid-template-columns:minmax(0, var(--fil-review-label-col)) minmax(0, 1fr) auto;align-items:center;gap:0;margin:0;display:grid}.fil-scanner-root.fil-review-scanner .fil-style-picker-btn[data-fil-review-style]{border-color:var(--fil-ui-hover);border-radius:5px;justify-content:space-between;gap:8px;padding-inline:8px;font-size:0}.fil-scanner-root.fil-review-scanner .fil-style-picker-btn[data-fil-review-style]:before{content:attr(data-fil-review-style);text-overflow:ellipsis;white-space:nowrap;font:550 12px/1.35 var(--fil-review-font);overflow:hidden}.fil-scanner-root.fil-review-scanner .fil-style-picker-btn[data-fil-review-style]:after,.fil-scanner-root.fil-review-scanner .scene-map-editor>summary:after{content:\"\";border-right:1px solid var(--fil-muted);border-bottom:1px solid var(--fil-muted);flex:none;width:5px;height:5px;transform:translateY(-1px)rotate(45deg)}.fil-scanner-root.fil-review-scanner .fil-single-style-block:has(.fil-review-style-label) .fil-style-clear-btn{width:28px;margin-inline-start:4px}.fil-scanner-root.fil-review-scanner .fil-single-style-block:has(.fil-review-style-label):not(:has(.fil-style-picker-btn.has-styles)) .fil-style-clear-btn{display:none}.fil-scanner-root.fil-review-scanner .fil-w-section{border-top:1px solid var(--fil-ui-hover);min-height:26px;font:550 12px/1.3 var(--fil-review-font);letter-spacing:0;text-transform:none;background:0 0;border-radius:0;padding:3px 8px 3px 0}.fil-scanner-root.fil-review-scanner .fil-w-section:hover{background:var(--fil-ui-panelAlt)}.fil-scanner-root.fil-review-scanner .fil-w-section-summary{color:var(--fil-ui-muted)}.fil-scanner-root.fil-review-scanner .fil-w-section-arrow{border-right:1px solid var(--fil-ui-muted);border-bottom:1px solid var(--fil-ui-muted);order:2;width:5px;height:5px;margin-inline-start:auto;font-size:0;transition:transform .14s ease-out;transform:translateY(1px)rotate(225deg)}.fil-scanner-root.fil-review-scanner .fil-w-section:has(.fil-w-section-summary) .fil-w-section-arrow{margin-inline-start:2px}.fil-scanner-root.fil-review-scanner .fil-w-section[aria-expanded=false] .fil-w-section-arrow{transform:translateY(-2px)rotate(45deg)}.fil-scanner-root.fil-review-scanner .fil-section-block:has([data-fil-review-editor=short]):has(>.fil-w-section) .fil-w-section{min-height:0;color:var(--fil-muted);border-top:0;padding-block:0;font-weight:400}.fil-scanner-root.fil-review-scanner>.fil-w-toggle:has(+.scene-map){border:1px solid var(--fil-ui-hover);background:var(--fil-ui-header);border-bottom:0;border-radius:6px 6px 0 0;padding:7px 9px 0}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-toggle-label{color:var(--fil-text);font-size:12px;font-weight:600}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch{border:1px solid var(--fil-ui-edge);background:var(--fil-ui-hover);width:27px;height:15px}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch-thumb{width:9px;height:9px}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch.on{border-color:var(--fil-accent);background:var(--fil-accent)}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch.on .fil-w-switch-thumb{background:var(--fil-accent-ink);transform:translate(12px)}.fil-scanner-root.fil-review-scanner .scene-map{margin-top:calc(-1 * var(--fil-node-gap));border:1px solid var(--fil-ui-hover);background:var(--fil-ui-header);font:400 11px/1.35 var(--fil-review-font);border-top:0;border-radius:0 0 6px 6px;padding:1px 9px 6px}.fil-scanner-root.fil-review-scanner .scene-map-bar{min-height:27px}.fil-scanner-root.fil-review-scanner .scene-map-bar .fil-w-btn{height:23px;font:500 11px/1 var(--fil-review-font)}.fil-scanner-root.fil-review-scanner .scene-map-bar:has(>.fil-review-map-saved:not([hidden]))>[role=status]:not(.fil-review-map-saved){display:none}.fil-scanner-root.fil-review-scanner .scene-map .map-check:has(>.map-clear:only-child){display:none}.fil-scanner-root.fil-review-scanner .scene-map-editor{border:0;border-top:1px solid var(--fil-ui-hover);background:0 0;border-radius:0;margin-top:1px}.fil-scanner-root.fil-review-scanner .scene-map .scene-map-editor>summary{background:var(--fil-ui-header);color:var(--fil-text);justify-content:space-between;align-items:center;padding:5px 1px 0;font-size:12px;list-style:none;display:flex}.fil-scanner-root.fil-review-scanner .scene-map-editor>summary::-webkit-details-marker{display:none}.fil-scanner-root.fil-review-scanner .scene-map-editor[open]>summary:after{transform:translateY(1px)rotate(225deg)}.fil-scanner-root.fil-review-scanner .fil-w-segmented{grid-template-columns:minmax(0, var(--fil-review-label-col)) minmax(60px, 1fr);gap:0}.fil-scanner-root.fil-review-scanner .fil-w-segmented-label{font-size:12px}.fil-scanner-root.fil-review-scanner .fil-w-pill{border:1px solid var(--fil-ui-hover);background:var(--fil-ui-header)}.fil-scanner-root.fil-review-scanner .fil-w-pill.few .fil-w-seg{flex:1 1 0}.fil-scanner-root.fil-review-scanner .fil-w-seg.active{font-weight:600}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) .fil-review-scanner .scene-map-editor>summary:after{transition:transform .14s ease-out}}@supports (appearance:base-select){.fil-review-scanner .fil-w-select-input{appearance:base-select}.fil-review-scanner .fil-w-select-input::picker(select){appearance:base-select}.fil-review-scanner .fil-w-select-input::picker(select){border:1px solid var(--fil-ui-line);background:var(--fil-ui-panelAlt);color:#fff;border-radius:4px;margin-block:4px}.fil-review-scanner .fil-w-select-input::picker-icon{color:var(--fil-ui-muted)}.fil-review-scanner .fil-w-select-input option:is(:hover,:focus-visible){background:var(--fil-ui-line)}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) .fil-review-scanner .fil-w-select-input::picker(select){opacity:0;transition:opacity .16s ease-out, translate .16s ease-out, display .16s allow-discrete, overlay .16s allow-discrete;translate:0 -4px}:root:not([data-fil-motion=off]) .fil-review-scanner .fil-w-select-input:open::picker(select){opacity:1;translate:0}@starting-style{:root:not([data-fil-motion=off]) .fil-review-scanner .fil-w-select-input:open::picker(select){opacity:0;translate:0 -4px}}}}.fil-review-scanner [data-fil-review-seed]{isolation:isolate;grid-template-columns:minmax(0, var(--fil-review-label-col)) minmax(0, 1fr) 16px 16px 24px 35px;grid-template-rows:var(--fil-control-h);align-items:center;gap:0;display:grid;position:relative}.fil-review-scanner [data-fil-review-seed]:before{content:\"\";z-index:-1;border:1px solid var(--fil-ui-hover);background:var(--fil-panel-alt);border-radius:5px;grid-area:1/2/2/-1;align-self:stretch}.fil-review-scanner [data-fil-review-seed]:focus-within:before{box-shadow:inset 0 0 0 1px var(--fil-ui-accent)}.fil-review-scanner [data-fil-review-seed]>.fil-w-seedrow-pill{display:none}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-label{color:var(--fil-ui-muted);font:400 12px/1.35 var(--fil-review-font);grid-area:1/1}.fil-review-scanner [data-fil-review-seed]>.fil-w-seedrow-field{width:100%;font:550 12px/1.35 var(--fil-review-font);font-variant-numeric:lining-nums tabular-nums;text-align:left;background:0 0;border:0;grid-area:1/2;padding-inline:7px 0}.fil-review-scanner [data-fil-review-seed]>.fil-w-seedrow-field:focus-visible{outline:none}.fil-review-scanner [data-fil-review-seed]>button{color:var(--fil-ui-muted);cursor:pointer;background:0 0;border:0}.fil-review-scanner [data-fil-review-seed]>button[data-delta=\"-1\"]{grid-area:1/3}.fil-review-scanner [data-fil-review-seed]>button[data-delta=\"1\"]{grid-area:1/4}.fil-review-scanner [data-fil-review-seed]>button:disabled{opacity:.4;cursor:default}.fil-review-scanner [data-fil-review-seed]>button:focus-visible{outline:1px solid var(--fil-ui-accent);outline-offset:-1px}.fil-review-scanner [data-fil-review-seed]>.fil-new-fixed-seed{grid-area:1/5}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode{border:1px solid var(--fil-ui-line);background:var(--fil-ui-hover);width:30px;height:19px;color:var(--fil-accent);border-radius:3px;grid-area:1/6;justify-content:center;align-items:center;gap:3px;margin-inline-start:3px;display:flex}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode i{width:12px;height:12px}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode:after{content:\"\";border-bottom:1px solid;border-right:1px solid;width:3px;height:3px;transform:translateY(-1px)rotate(45deg)}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode[aria-expanded=true]:after{transform:translateY(1px)rotate(225deg)}.fil-review-scanner [data-fil-review-seed]>button:hover:not(:disabled){background:var(--fil-ui-line);color:var(--fil-ui-accent)}.fil-review-seed-menu{border:1px solid var(--fil-ui-line);background:var(--fil-ui-panelAlt);color:#fff;border-radius:5px;min-width:126px;margin:0;padding:4px;font:500 12px/1.3 system-ui,sans-serif;position:fixed;inset:auto;box-shadow:0 6px 18px #0006}.fil-review-seed-menu button{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:3px;padding:5px 8px;display:block}.fil-review-seed-menu button:is(:hover,:focus-visible,[data-selected]){background:var(--fil-ui-line);color:var(--fil-ui-bright)}.fil-review-launch{border:1px solid var(--fil-ui-accent);background:var(--fil-ui-accent);color:#121212;cursor:pointer;width:100%;min-height:28px;font:700 12px/1.3 var(--fil-review-font,\"Segoe UI\", sans-serif);text-align:center;border-radius:4px;padding:4px 8px;display:block}.fil-review-launch:hover{background:var(--fil-ui-bright)}.fil-review-dialog{--review-line:var(--fil-ui-line);--review-accent:var(--fil-ui-accent);--review-muted:var(--fil-ui-muted);border:1px solid var(--review-line);background:var(--fil-ui-panel);color:#fff;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;border-radius:12px;width:min(805px,100vw - 36px);max-width:none;max-height:calc(100dvh - clamp(58px,9vh,85px) - 16px);margin:0;padding:0;font:14px/1.4 Segoe UI,system-ui,sans-serif;position:fixed;inset:clamp(58px,9vh,85px) 18px auto auto;overflow:auto;box-shadow:0 16px 48px #000b}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) :is(.fil-review-dialog,.fil-review-seed-menu){opacity:0;transform-origin:0 100%;transition:opacity .17s ease-in, transform .185s ease-in, display .185s allow-discrete, overlay .185s allow-discrete;transform:translate(-5px,7px)scale(.985)}:root:not([data-fil-motion=off]) :is(.fil-review-dialog,.fil-review-seed-menu):popover-open{opacity:1;transition-timing-function:cubic-bezier(.22,1,.36,1);transform:none}@starting-style{:root:not([data-fil-motion=off]) :is(.fil-review-dialog,.fil-review-seed-menu):popover-open{opacity:0;transform:translate(-8px,11px)scale(.976)}}:root:not([data-fil-motion=off]) .fil-review-dialog:popover-open{transition-duration:.245s}}.fil-review-dialog *,.fil-review-dialog :before,.fil-review-dialog :after{box-sizing:border-box}.fil-review-dialog [hidden]{display:none!important}.fil-review-dialog button{color:inherit;font:inherit;cursor:pointer}.fil-review-dialog button:disabled{cursor:default;opacity:.63}.fil-review-dialog :is(button,textarea):focus-visible,.fil-review-launch:focus-visible{outline:2px solid var(--fil-ui-accent);outline-offset:2px}.fil-review-dialog .fil-review-header{z-index:3;border-bottom:1px solid var(--review-line);background:var(--fil-ui-header);justify-content:space-between;align-items:center;gap:8px;min-height:43px;padding:6px 12px;display:flex;position:sticky;top:0}.fil-review-dialog h2,.fil-review-dialog h3{color:#fff;margin:0;font-weight:650}.fil-review-dialog h2{margin-inline-end:auto;font-size:15px}.fil-review-dialog h2:focus{outline:none}.fil-review-dialog h3{font-size:13px}.fil-review-dialog .fil-review-close,.fil-review-dialog .fil-review-copy{border:1px solid var(--review-line);background:var(--fil-ui-panelAlt);border-radius:5px;padding:4px 7px;font-size:11px}.fil-review-dialog .fil-review-close{width:26px;height:26px;padding:0;font-size:17px;line-height:1}.fil-review-dialog :is(.fil-review-copy,.fil-review-close):hover:not(:disabled){background:var(--fil-ui-line)}.fil-review-dialog .fil-review-transitions{border:1px solid var(--review-line);background:var(--fil-ui-panelAlt);border-radius:6px;gap:2px;padding:2px;display:flex}.fil-review-dialog .fil-review-transitions button{background:0 0;border:0;border-radius:3px;min-height:23px;padding:2px 6px;font-size:11px}.fil-review-dialog .fil-review-transitions button:hover{background:var(--fil-ui-line)}.fil-review-dialog .fil-review-transitions button[aria-pressed=true]{background:var(--review-accent);color:#121212;font-weight:650}.fil-review-dialog .fil-review-grid{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);display:grid;position:relative}.fil-review-dialog .fil-review-figure{border-right:1px solid var(--review-line);background:var(--fil-ui-panel);align-content:start;justify-items:center;gap:7px;min-width:0;margin:0;padding:10px 11px 12px;display:grid}.fil-review-dialog figcaption{color:#fff;width:min(100%,288px);font-size:11px;font-weight:650}.fil-review-dialog .fil-review-stage{isolation:isolate;width:min(100%, 288px, calc(56dvh * var(--review-ratio,.667)));background:var(--fil-ui-header);border-radius:7px;position:relative;overflow:hidden}.fil-review-dialog .fil-review-photo{width:100%;height:auto;display:block}.fil-review-dialog .fil-review-figure:not([data-has-frame=true]) .fil-review-stage,.fil-review-dialog .fil-review-figure[data-has-frame=true] .fil-review-missing{display:none}.fil-review-dialog .fil-review-missing{color:var(--review-muted);margin:6px 0;font-size:12px}.fil-review-dialog .fil-review-box{z-index:1;inset:var(--y) auto auto var(--x);width:var(--w);height:var(--h);border:2px solid var(--review-accent);box-shadow:0 0 0 1px #15190cbd, 0 0 14px color-mix(in srgb,var(--fil-ui-accent) 24%,transparent);transform-origin:0 0;pointer-events:none;border-radius:4px;position:absolute}.fil-review-dialog .fil-review-location{z-index:2;pointer-events:none;background:var(--review-accent);color:#121212;white-space:nowrap;border-radius:3px;margin:4px 0 0 5px;padding:2px 5px;font-size:10px;font-weight:650;position:absolute}.fil-review-dialog .fil-review-hotspot{z-index:2;color:#fff;background:#121212e6;border:1px solid #909090bd;border-radius:50%;place-items:center;width:22px;height:22px;padding:0;display:grid;position:absolute;transform:translate(-50%,-50%)}.fil-review-dialog .fil-review-hotspot:after{content:\"\";background:currentColor;border-radius:50%;width:5px;height:5px}.fil-review-dialog .fil-review-hotspot[aria-pressed=true]{border-color:var(--review-accent);color:var(--review-accent)}.fil-review-dialog .fil-review-text{align-content:start;gap:8px;min-width:0;padding:10px 12px 12px;display:grid}.fil-review-dialog .fil-review-text-head{justify-content:space-between;align-items:center;gap:7px;display:flex}.fil-review-dialog .fil-review-prompt{border:1px solid var(--fil-ui-line);background:var(--fil-ui-panelAlt);color:#fff;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:7px;max-height:29dvh;margin:0;padding:8px 9px;font-size:13px;line-height:1.65;overflow:auto}.fil-review-dialog .fil-review-chip{background:color-mix(in srgb,var(--fil-ui-accent) 10%,transparent);color:var(--fil-ui-bright);text-align:inherit;overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone;text-underline-offset:2px;border:0;border-radius:3px;max-width:100%;padding:0 2px;-webkit-text-decoration:underline dotted #909090b0;text-decoration:underline dotted #909090b0;display:inline}.fil-review-dialog .fil-review-chip[data-region=true]{text-decoration-style:solid;-webkit-text-decoration-color:var(--fil-ui-accent);text-decoration-color:var(--fil-ui-accent)}.fil-review-dialog .fil-review-chip:hover{background:color-mix(in srgb,var(--fil-ui-accent) 23%,transparent)}.fil-review-dialog .fil-review-chip[aria-pressed=true]{background:var(--review-accent);color:#121212}.fil-review-dialog .fil-review-chip[data-corrected=true]{-webkit-text-decoration:underline solid var(--review-accent);text-decoration:underline solid var(--review-accent)}.fil-review-dialog .fil-review-editor{border:1px solid var(--review-line);background:var(--fil-ui-panelAlt);border-radius:7px;gap:6px;padding:8px 9px;display:grid}.fil-review-dialog .fil-review-editor label{color:var(--fil-ui-muted);gap:4px;font-size:11px;display:grid}.fil-review-dialog textarea{resize:vertical;border:1px solid var(--fil-ui-line);background:var(--fil-ui-panel);color:#fff;border-radius:5px;width:100%;min-height:50px;padding:6px 7px;font:12px/1.4 Segoe UI,system-ui,sans-serif;display:block}.fil-review-dialog .fil-review-actions{flex-wrap:wrap;align-items:center;gap:5px;display:flex}.fil-review-dialog .fil-review-apply{border:1px solid var(--fil-ui-accent);background:var(--fil-ui-accent);color:#121212;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:700}.fil-review-dialog .fil-review-apply:hover:not(:disabled){background:var(--fil-ui-bright)}.fil-review-dialog :is(.fil-review-status,.fil-review-previous){color:var(--review-muted);margin:0;font-size:11px}.fil-review-dialog .fil-review-status[data-error=true]{color:#ffd1b4}@media (width<=620px){.fil-review-dialog{width:calc(100vw - 16px);inset-inline:8px}.fil-review-dialog .fil-review-header{flex-wrap:wrap}.fil-review-dialog .fil-review-transitions{flex-basis:100%;order:1}.fil-review-dialog .fil-review-grid{grid-template-columns:1fr}.fil-review-dialog .fil-review-figure{border-right:0;border-bottom:1px solid var(--review-line)}.fil-review-dialog .fil-review-stage{width:min(100%,185px)}.fil-review-dialog .fil-review-photo{max-height:none}}@media (prefers-reduced-motion:reduce){.fil-review-scanner .fil-w-section-arrow{transition:none}}:root[data-fil-motion=off] .fil-review-scanner .fil-w-section-arrow{transition:none}@media (width<=1080px) and (height>=960px) and (width>=621px){.fil-review-dialog{max-height:min(680px,100dvh - 285px);top:auto;bottom:58px}}", QX = ".lg-node[data-node-type=FiLDatasetForge]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLDatasetForge] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=node-body]{background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLDatasetForge] [data-testid=advanced-inputs-button]{color:#bcbcbc;background:var(--fil-ui-header)!important}.lg-node[data-node-type=FiLDatasetForge] [data-testid=advanced-inputs-button]:is(:hover,:focus-visible){color:var(--fil-ui-accent)}.lg-node[data-node-type=FiLDatasetForge] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLDatasetForge] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}.lg-node[data-node-type=FiLDatasetForge] [data-part=widget-row]:is([data-widget-name=dataset_name],[data-widget-name=captions],[data-widget-name=trigger_word],[data-widget-name=class_token],[data-widget-name=repeats],[data-widget-name=dont_caption],[data-widget-name=caption_instruction],[data-widget-name=seed]){height:var(--node-slot-height,20px)!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=widget-row]:is([data-widget-name=dataset_name],[data-widget-name=captions],[data-widget-name=trigger_word],[data-widget-name=class_token],[data-widget-name=repeats],[data-widget-name=dont_caption],[data-widget-name=caption_instruction],[data-widget-name=seed])>:not([data-part=row-slot]){display:none!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=widget-row]:is([data-widget-name=dataset_name],[data-widget-name=captions],[data-widget-name=trigger_word],[data-widget-name=class_token],[data-widget-name=repeats],[data-widget-name=dont_caption],[data-widget-name=caption_instruction],[data-widget-name=seed])>[data-part=row-slot]{height:100%}.lg-node[data-node-type=FiLDatasetForge] [data-fil-dataset-docked]{inset-inline-start:0;top:var(--fil-dataset-port-center);z-index:20;width:12px;min-height:0;margin:0;position:absolute;transform:translateY(-50%);height:20px!important}.lg-node[data-node-type=FiLDatasetForge] [data-fil-dataset-docked]>[data-part=row-slot]{opacity:1!important;transition:none!important}.lg-node[data-node-type=FiLDatasetForge] [data-fil-dataset-docked] [data-part=slot-label]{display:none}[data-fil-dataset-prototype]:not(.lg-node *){margin-block-start:-10px}[data-fil-dataset-prototype] .fil-ds-root{--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:5px;--fil-pill-radius:4px;--fil-node-gap:7px;--fil-node-pad:8px;-webkit-backdrop-filter:none;backdrop-filter:none;gap:8px;font:400 12px/1.35 Segoe UI Variable Text,Segoe UI,sans-serif;box-shadow:none!important;background:0 0!important;border:0!important}[data-fil-dataset-prototype] .fil-ds-root .fil-w-section{border-top:1px solid var(--fil-ui-hover);min-height:26px;font:inherit;letter-spacing:0;text-transform:none;background:0 0;border-radius:0;padding:3px 8px 3px 0;font-weight:550}[data-fil-dataset-prototype] .fil-ds-root .fil-w-section:hover{background:var(--fil-ui-panelAlt)}[data-fil-dataset-prototype] .fil-ds-root .fil-ds-card.is-ready strong{color:var(--fil-accent-text)}[data-fil-dataset-picker]{--fil-panel:var(--fil-ui-header);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent)}[data-fil-dataset-picker][data-fil-ui-preview-exit]{pointer-events:none}@keyframes fil-dataset-reveal{0%{opacity:0;translate:0 -4px}to{opacity:1;translate:0}}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) :is([data-fil-dataset-picker]:not([data-fil-ui-preview-exit]),[data-fil-dataset-prototype] .fil-ds-result,[data-fil-dataset-prototype] .fil-ds-group>.fil-w-section[aria-expanded=true]~*,[data-fil-dataset-prototype] .fil-ds-group>.fil-w-row){animation:.175s cubic-bezier(.22,1,.36,1) both fil-dataset-reveal}}", $X = ".lg-node[data-node-type=FiLProviderLoader]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLProviderLoader] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLProviderLoader] [data-part=node-body]{background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLProviderLoader] [data-testid=advanced-inputs-button]{color:#bcbcbc;background:var(--fil-ui-header)!important}.lg-node[data-node-type=FiLProviderLoader] [data-testid=advanced-inputs-button]:is(:hover,:focus-visible){color:var(--fil-ui-accent)}.lg-node[data-node-type=FiLProviderLoader] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLProviderLoader] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLProviderLoader] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}@supports (appearance:base-select){[data-fil-provider-picker] .pmp-sort-select{appearance:base-select}[data-fil-provider-picker] .pmp-sort-select::picker(select){appearance:base-select}[data-fil-provider-picker] .pmp-sort-select::picker(select){background:var(--fil-ui-panelAlt);color:#f5f5f5;border:1px solid var(--fil-ui-line);border-radius:6px;margin-block:4px}[data-fil-provider-picker] .pmp-sort-select option:is(:hover,:focus-visible){background:var(--fil-ui-line)}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-provider-picker] .pmp-sort-select::picker(select){opacity:0;transition:opacity .16s ease-out, translate .16s ease-out, display .16s allow-discrete, overlay .16s allow-discrete;translate:0 -4px}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .pmp-sort-select:open::picker(select){opacity:1;translate:0}@starting-style{:root:not([data-fil-motion=off]) [data-fil-provider-picker] .pmp-sort-select:open::picker(select){opacity:0;translate:0 -4px}}}}[data-fil-provider-prototype]:not(.lg-node *){margin-block-start:-10px}[data-fil-provider-prototype] .fil-provider-root{--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:5px;--fil-pill-radius:4px;--fil-node-gap:7px;--fil-node-pad:8px;-webkit-backdrop-filter:none;backdrop-filter:none;font:400 12px/1.35 Segoe UI Variable Text,Segoe UI,sans-serif;box-shadow:none!important;background:0 0!important;border:0!important}[data-fil-provider-prototype] .fil-provider-root .picker-trigger-btn{border-color:var(--fil-ui-line);gap:5px;padding:8px 9px}[data-fil-provider-prototype] .fil-provider-root .picker-trigger-btn:is(:hover,:focus-visible){border-color:var(--fil-accent)}[data-fil-provider-prototype] .fil-provider-root .provider-badge{color:var(--fil-text)}[data-fil-provider-prototype] .fil-provider-root .provider-badge svg{color:var(--fil-accent)}[data-fil-provider-prototype] .fil-provider-root .open-icon{background:var(--fil-ui-hover);padding:2px 6px}[data-fil-provider-prototype] .fil-provider-root .model-name{font-weight:600}[data-fil-provider-prototype] .fil-provider-root .fil-w-section{border-top:1px solid var(--fil-ui-hover);letter-spacing:0;text-transform:none;background:0 0;border-radius:0;min-height:26px;padding:3px 8px 3px 0;font:550 12px/1.3 Segoe UI Variable Text,Segoe UI,sans-serif}[data-fil-provider-prototype] .fil-provider-root .fil-w-section:hover{background:var(--fil-ui-panelAlt)}[data-fil-provider-prototype] .fil-provider-root .fil-w-section-arrow{border-right:1px solid var(--fil-accent-text);border-bottom:1px solid var(--fil-accent-text);width:6px;height:6px;font-size:0;transform:translateY(-2px)rotate(45deg)}[data-fil-provider-prototype] .fil-provider-root .fil-w-section[aria-expanded=false] .fil-w-section-arrow{transform:rotate(-45deg)}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-row{grid-template-columns:minmax(0,100px) minmax(0,1fr);align-items:center;min-height:28px}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-caption{color:var(--fil-muted);text-overflow:ellipsis;white-space:nowrap;grid-area:1/1;min-width:0;overflow:hidden}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly,[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-row>.fil-w-num-wrap{grid-area:1/2}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-row:not(.fil-provider-jelly-exact)>.fil-w-num-wrap,[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-exact>.fil-provider-jelly,[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-exact .fil-w-num-inline-label{display:none}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly{--accent:var(--fil-accent);--accent-bright:var(--fil-accent);background:0 0;border:0;border-radius:4px;grid-template-rows:28px;height:28px;padding:0 2px 0 0}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__slider{height:28px}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__track{background:var(--fil-ui-line)}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__fill{background:linear-gradient(90deg, var(--fil-ui-edge), var(--fil-accent))}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__number{color:var(--fil-ui-header)}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__number [data-tight]{letter-spacing:-.025em;font-size:.79em}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly:has(input:focus-visible){outline-color:var(--fil-accent)}@keyframes fil-provider-reveal{0%{opacity:0;translate:0 5px}to{opacity:1;translate:0}}@keyframes fil-provider-picker-open{0%{opacity:.4;translate:0 10px;scale:.98}to{opacity:1;translate:0;scale:1}}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-provider-prototype] .fil-w-section-arrow{transition:transform .155s ease-out}:root:not([data-fil-motion=off]) [data-fil-provider-prototype] .fil-provider-jelly-row{animation:.205s cubic-bezier(.22,1,.36,1) both fil-provider-reveal}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-win{transition:translate .14s ease-in,scale .14s ease-in;animation:.22s cubic-bezier(.22,1,.36,1) backwards fil-provider-picker-open}:root:not([data-fil-motion=off]) [data-fil-provider-picker].fb-fade-leave-to .fb-win{translate:0 6px;scale:.985}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-list>.fb-item:nth-child(-n+8){animation:.18s cubic-bezier(.22,1,.36,1) both fil-provider-reveal}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-list>.fb-item:nth-child(n+3){animation-delay:24ms}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-list>.fb-item:nth-child(n+6){animation-delay:48ms}}:root[data-fil-motion=off] [data-fil-provider-picker].fb-backdrop{transition:none}@media (prefers-reduced-motion:reduce){[data-fil-provider-picker].fb-backdrop{transition:none}}", eZ = ".lg-node[data-node-type=FiLLoraLoader]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLLoraLoader] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLLoraLoader] [data-part=node-body]{background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLLoraLoader] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLLoraLoader] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLLoraLoader] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}:is([data-fil-lora-prototype] .fil-cycler-root,[data-fil-lora-picker]){--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-header);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-line);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-strong:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:5px;--fil-pill-radius:4px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}[data-fil-lora-prototype] .fil-cycler-root{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none!important;background:0 0!important}[data-fil-lora-prototype] .fil-cycler-root .fil-band-add{box-shadow:none}[data-fil-lora-prototype] .fil-cycler-root .fil-lora-row{border-radius:5px}[data-fil-lora-prototype] .fil-cycler-root .fil-lora-row .fil-combo-trigger{background-color:var(--fil-ui-panelAlt)}[data-fil-lora-prototype] .fil-cycler-root .fil-lora-row .fil-combo-trigger:is(:hover,:focus-visible){border-color:var(--fil-accent)}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-wrap{background:var(--fil-ui-header);box-shadow:none;position:relative}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-wrap:after{background:var(--fil-accent);content:\"\";opacity:.75;pointer-events:none;height:2px;transform:scaleX(var(--fil-lora-weight,0));transform-origin:0;border-radius:2px;position:absolute;inset:auto 4px 1px}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell[data-negative-weight] .fil-w-num-wrap:after{transform-origin:100%}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-wrap:focus-within{border-color:var(--fil-accent)}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num{font-variant-numeric:tabular-nums}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-arrow:is(:hover,:focus-visible):not(:disabled){color:var(--fil-accent)}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-lora-prototype] .fil-weight-cell .fil-w-num-wrap:after{transition:transform .14s cubic-bezier(.22,1,.36,1)}}[data-fil-lora-picker]{--fil-panel:var(--fil-ui-header);--picker-rise:-7px;background:var(--fil-ui-header);border-color:var(--fil-ui-line);border-radius:8px}[data-fil-lora-picker][data-fil-lora-picker=above]{--picker-rise:7px}[data-fil-lora-picker] .fil-combo-option:is(.active,.selected){color:var(--fil-accent-text);background:var(--fil-ui-tint)}[data-fil-lora-picker-exit]{pointer-events:none!important}[data-fil-lora-prototype] .fil-cycler-root .fil-band-line .fil-refresh-loras-btn{order:2;margin-left:0}[data-fil-lora-prototype] .fil-lora-gear{color:#b7b7b7;background:var(--fil-ui-panelAlt);cursor:pointer;border:1px solid #444;border-radius:6px;place-items:center;width:28px;height:24px;margin-inline-start:auto;padding:0;display:grid}[data-fil-lora-prototype] .fil-lora-gear svg{fill:none;stroke:currentColor;stroke-width:1.65px;width:15px;height:15px}[data-fil-lora-prototype] .fil-lora-gear:is(:hover,[aria-expanded=true]){color:var(--fil-ui-accent);border-color:var(--fil-ui-edge)}[data-fil-lora-prototype] .fil-combo-trigger-label[data-fil-lora-name]{font-size:0;display:flex}[data-fil-lora-prototype] .fil-combo-trigger-label[data-fil-lora-name]:before{content:attr(data-fil-lora-name);text-overflow:ellipsis;white-space:nowrap;font-size:11px;overflow:hidden}[data-fil-lora-prototype] .fil-combo-trigger-label[data-fil-lora-name]:after{content:attr(data-fil-lora-tail);flex-shrink:0;font-size:11px}.fil-lora-popover{z-index:9999;box-sizing:border-box;color:var(--fil-text);border:1px solid var(--fil-border);--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;flex-direction:column;font-size:12px;display:flex;position:fixed;overflow:auto;box-shadow:0 12px 32px #0009}.fil-lora-popover button,.fil-lora-popover input,.fil-lora-popover select{font:inherit}.fil-lora-popover button{cursor:pointer}.fil-lora-popover button:disabled{cursor:default;opacity:.46}.fil-lora-popover :is(input:not([type=checkbox]),select){box-sizing:border-box;min-width:0;height:30px;color:var(--fil-text);background:var(--fil-ui-panel);border:1px solid #434343;border-radius:5px;padding:0 8px}.fil-lora-popover :is(button,input,select,[tabindex]):focus-visible{outline:1px solid var(--fil-accent);outline-offset:-1px}.fil-lora-popover-head,.fil-lora-popover-foot{flex:none;align-items:center;gap:7px;padding:8px;display:flex}.fil-lora-popover-head{border-bottom:1px solid var(--fil-border)}.fil-lora-popover-head input{flex:1}.fil-lora-popover-foot{border-top:1px solid var(--fil-border)}.fil-lora-catalog-status{color:var(--fil-muted);flex:1}.fil-lora-catalog-list{scrollbar-width:thin;flex:auto;min-height:0;padding:4px;overflow:auto}.fil-lora-catalog-list p{color:var(--fil-muted);margin:8px}.fil-lora-catalog-row{min-height:29px;padding:1px 5px 1px calc(7px + var(--depth,0) * 13px);border-radius:4px;align-items:center;gap:7px;display:flex}.fil-lora-catalog-row:hover{background:var(--fil-ui-hover)}.fil-lora-catalog-row:has(:checked){background:var(--fil-ui-tint)}.fil-lora-catalog-row input[type=checkbox]{width:14px;height:14px;accent-color:var(--fil-accent);margin:0}.fil-lora-folder-label,.fil-lora-file-label{min-width:0;color:inherit;white-space:nowrap;text-overflow:ellipsis;text-align:left;background:0 0;border:0;flex:1;padding:4px 2px;overflow:hidden}.fil-lora-folder-label{color:#e4e6d9;font-weight:600!important}.fil-lora-in-stack{color:var(--fil-muted);white-space:nowrap;font-size:10px}.fil-lora-quiet,.fil-lora-confirm{min-height:26px;color:var(--fil-text);background:var(--fil-ui-panelAlt);border:1px solid #444;border-radius:5px;flex-shrink:0;padding:3px 8px}.fil-lora-quiet:hover:not(:disabled){background:var(--fil-ui-hover)}.fil-lora-confirm{color:#121212;background:var(--fil-ui-accent);border-color:var(--fil-ui-accent);font-weight:650!important}.fil-lora-settings-form{gap:9px;padding:10px;display:grid}.fil-lora-settings-form strong{font-size:13px}.fil-lora-settings-form label{grid-template-columns:minmax(0,1fr) 120px;align-items:center;gap:6px;display:grid}.fil-lora-settings-form .fil-lora-confirm{justify-self:end}@keyframes fil-lora-picker-open{0%{opacity:0;translate:0 var(--picker-rise)}to{opacity:1;translate:0}}@keyframes fil-lora-option-reveal{0%{opacity:0;translate:0 4px}to{opacity:1;translate:0}}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-lora-picker]:not([data-fil-lora-picker-exit]){animation:.21s cubic-bezier(.22,1,.36,1) backwards fil-lora-picker-open}:root:not([data-fil-motion=off]) [data-fil-lora-picker]:not([data-fil-lora-picker-exit]) .fil-combo-option:nth-child(-n+8){animation:.17s cubic-bezier(.22,1,.36,1) backwards fil-lora-option-reveal}:root:not([data-fil-motion=off]) [data-fil-lora-picker] .fil-combo-option:nth-child(n+3){animation-delay:24ms}:root:not([data-fil-motion=off]) [data-fil-lora-picker] .fil-combo-option:nth-child(n+6){animation-delay:47ms}}";
+	afterConfigureGraph: zX
+}, WX = ".lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]){height:var(--node-slot-height,20px)!important}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style])>[data-part=row-slot]{height:100%}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]{background:0 0;border:0;min-height:0!important}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]>div{height:100%;padding:0}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea] label{font-size:12px}.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]>div>:not(label),.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style]) [data-part=widget-textarea]>textarea,.lg-node[data-node-type=FiLOpticScanner] [data-part=widget-row]:is([data-widget-name=prompt],[data-widget-name=negative_prompt],[data-widget-name=custom_style])>[data-testid=growable-region-handle]{display:none}.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port]{inset-inline-start:0;top:var(--fil-review-port-center);z-index:20;width:12px;margin:0;position:absolute;transform:translateY(-50%);height:20px!important}.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port]>[data-part=row-slot]{height:100%;opacity:1!important;transition:none!important}.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port]>:not([data-part=row-slot]),.lg-node[data-node-type=FiLOpticScanner] [data-fil-review-port] [data-part=slot-label]{display:none}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]){min-height:0}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]) [data-part=node-body]{padding-bottom:6px!important}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]) [data-widget-name=fil_scanner_view]{grid-template-rows:auto!important;height:auto!important}.lg-node[data-node-type=FiLOpticScanner]:has([data-fil-review-port]) .fil-scanner-root{padding-block:8px 7px}.fil-vue-host[data-fil-review-compact]:not(.lg-node *){box-sizing:border-box;margin-block-start:-10px;padding-inline:2px}.fil-vue-host[data-fil-review-compact]:not(.lg-node *) .fil-review-scanner{padding-block:8px 7px}.lg-node[data-node-type=FiLOpticScanner]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLOpticScanner] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLOpticScanner] :is([data-part=node-body],[data-testid=advanced-inputs-button]){background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLOpticScanner] .lg-node-header{letter-spacing:-.012em;color:#f5f5f5!important;border-radius:10px 10px 0 0!important}.lg-node[data-node-type=FiLOpticScanner] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLOpticScanner] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLOpticScanner] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}.fil-scanner-root.fil-review-scanner{--fil-review-font:\"Segoe UI Variable Text\", \"Segoe UI\", sans-serif;--fil-review-label-col:104px;--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:4px;--fil-pill-radius:4px;--fil-control-h:28px;--fil-node-gap:7px;font:400 12px/1.35 var(--fil-review-font);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none!important;background:0 0!important;border:0!important}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor]{scrollbar-width:thin;font:400 12px/17px var(--fil-review-font);border-radius:5px;padding:5px 8px;overflow-y:auto}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor=prompt]{height:38px;min-height:38px}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor=short]{height:30px;min-height:30px}.fil-scanner-root.fil-review-scanner .fil-w-textarea[data-fil-review-editor]:not(.is-linked)::placeholder{color:#0000}.fil-scanner-root.fil-review-scanner .fil-w-textarea:not(:focus,.is-linked){border-color:var(--fil-ui-hover)}.fil-scanner-root.fil-review-scanner .fil-w-textarea.is-linked{background:var(--fil-ui-hover)}.fil-scanner-root.fil-review-scanner .fil-review-field-label,.fil-scanner-root.fil-review-scanner .fil-review-style-label{color:var(--fil-muted);font:inherit}.fil-scanner-root.fil-review-scanner .fil-review-field-label{cursor:text}.fil-scanner-root.fil-review-scanner .fil-section-block.is-growable{gap:7px}.fil-scanner-root.fil-review-scanner .fil-single-style-block:has(.fil-review-style-label){grid-template-columns:minmax(0, var(--fil-review-label-col)) minmax(0, 1fr) auto;align-items:center;gap:0;margin:0;display:grid}.fil-scanner-root.fil-review-scanner .fil-style-picker-btn[data-fil-review-style]{border-color:var(--fil-ui-hover);border-radius:5px;justify-content:space-between;gap:8px;padding-inline:8px;font-size:0}.fil-scanner-root.fil-review-scanner .fil-style-picker-btn[data-fil-review-style]:before{content:attr(data-fil-review-style);text-overflow:ellipsis;white-space:nowrap;font:550 12px/1.35 var(--fil-review-font);overflow:hidden}.fil-scanner-root.fil-review-scanner .fil-style-picker-btn[data-fil-review-style]:after,.fil-scanner-root.fil-review-scanner .scene-map-editor>summary:after{content:\"\";border-right:1px solid var(--fil-muted);border-bottom:1px solid var(--fil-muted);flex:none;width:5px;height:5px;transform:translateY(-1px)rotate(45deg)}.fil-scanner-root.fil-review-scanner .fil-single-style-block:has(.fil-review-style-label) .fil-style-clear-btn{width:28px;margin-inline-start:4px}.fil-scanner-root.fil-review-scanner .fil-single-style-block:has(.fil-review-style-label):not(:has(.fil-style-picker-btn.has-styles)) .fil-style-clear-btn{display:none}.fil-scanner-root.fil-review-scanner .fil-w-section{border-top:1px solid var(--fil-ui-hover);min-height:26px;font:550 12px/1.3 var(--fil-review-font);letter-spacing:0;text-transform:none;background:0 0;border-radius:0;padding:3px 8px 3px 0}.fil-scanner-root.fil-review-scanner .fil-w-section:hover{background:var(--fil-ui-panelAlt)}.fil-scanner-root.fil-review-scanner .fil-w-section-summary{color:var(--fil-ui-muted)}.fil-scanner-root.fil-review-scanner .fil-w-section-arrow{border-right:1px solid var(--fil-ui-muted);border-bottom:1px solid var(--fil-ui-muted);order:2;width:5px;height:5px;margin-inline-start:auto;font-size:0;transition:transform .14s ease-out;transform:translateY(1px)rotate(225deg)}.fil-scanner-root.fil-review-scanner .fil-w-section:has(.fil-w-section-summary) .fil-w-section-arrow{margin-inline-start:2px}.fil-scanner-root.fil-review-scanner .fil-w-section[aria-expanded=false] .fil-w-section-arrow{transform:translateY(-2px)rotate(45deg)}.fil-scanner-root.fil-review-scanner .fil-section-block:has([data-fil-review-editor=short]):has(>.fil-w-section) .fil-w-section{min-height:0;color:var(--fil-muted);border-top:0;padding-block:0;font-weight:400}.fil-scanner-root.fil-review-scanner>.fil-w-toggle:has(+.scene-map){border:1px solid var(--fil-ui-hover);background:var(--fil-ui-header);border-bottom:0;border-radius:6px 6px 0 0;padding:7px 9px 0}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-toggle-label{color:var(--fil-text);font-size:12px;font-weight:600}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch{border:1px solid var(--fil-ui-edge);background:var(--fil-ui-hover);width:27px;height:15px}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch-thumb{width:9px;height:9px}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch.on{border-color:var(--fil-accent);background:var(--fil-accent)}.fil-scanner-root.fil-review-scanner>.fil-w-toggle .fil-w-switch.on .fil-w-switch-thumb{background:var(--fil-accent-ink);transform:translate(12px)}.fil-scanner-root.fil-review-scanner .scene-map{margin-top:calc(-1 * var(--fil-node-gap));border:1px solid var(--fil-ui-hover);background:var(--fil-ui-header);font:400 11px/1.35 var(--fil-review-font);border-top:0;border-radius:0 0 6px 6px;padding:1px 9px 6px}.fil-scanner-root.fil-review-scanner .scene-map-bar{min-height:27px}.fil-scanner-root.fil-review-scanner .scene-map-bar .fil-w-btn{height:23px;font:500 11px/1 var(--fil-review-font)}.fil-scanner-root.fil-review-scanner .scene-map-bar:has(>.fil-review-map-saved:not([hidden]))>[role=status]:not(.fil-review-map-saved){display:none}.fil-scanner-root.fil-review-scanner .scene-map .map-check:has(>.map-clear:only-child){display:none}.fil-scanner-root.fil-review-scanner .scene-map-editor{border:0;border-top:1px solid var(--fil-ui-hover);background:0 0;border-radius:0;margin-top:1px}.fil-scanner-root.fil-review-scanner .scene-map .scene-map-editor>summary{background:var(--fil-ui-header);color:var(--fil-text);justify-content:space-between;align-items:center;padding:5px 1px 0;font-size:12px;list-style:none;display:flex}.fil-scanner-root.fil-review-scanner .scene-map-editor>summary::-webkit-details-marker{display:none}.fil-scanner-root.fil-review-scanner .scene-map-editor[open]>summary:after{transform:translateY(1px)rotate(225deg)}.fil-scanner-root.fil-review-scanner .fil-w-segmented{grid-template-columns:minmax(0, var(--fil-review-label-col)) minmax(60px, 1fr);gap:0}.fil-scanner-root.fil-review-scanner .fil-w-segmented-label{font-size:12px}.fil-scanner-root.fil-review-scanner .fil-w-pill{border:1px solid var(--fil-ui-hover);background:var(--fil-ui-header)}.fil-scanner-root.fil-review-scanner .fil-w-pill.few .fil-w-seg{flex:1 1 0}.fil-scanner-root.fil-review-scanner .fil-w-seg.active{font-weight:600}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) .fil-review-scanner .scene-map-editor>summary:after{transition:transform .14s ease-out}}@supports (appearance:base-select){.fil-review-scanner .fil-w-select-input{appearance:base-select}.fil-review-scanner .fil-w-select-input::picker(select){appearance:base-select}.fil-review-scanner .fil-w-select-input::picker(select){border:1px solid var(--fil-ui-line);background:var(--fil-ui-panelAlt);color:#fff;border-radius:4px;margin-block:4px}.fil-review-scanner .fil-w-select-input::picker-icon{color:var(--fil-ui-muted)}.fil-review-scanner .fil-w-select-input option:is(:hover,:focus-visible){background:var(--fil-ui-line)}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) .fil-review-scanner .fil-w-select-input::picker(select){opacity:0;transition:opacity .16s ease-out, translate .16s ease-out, display .16s allow-discrete, overlay .16s allow-discrete;translate:0 -4px}:root:not([data-fil-motion=off]) .fil-review-scanner .fil-w-select-input:open::picker(select){opacity:1;translate:0}@starting-style{:root:not([data-fil-motion=off]) .fil-review-scanner .fil-w-select-input:open::picker(select){opacity:0;translate:0 -4px}}}}.fil-review-scanner [data-fil-review-seed]{isolation:isolate;grid-template-columns:minmax(0, var(--fil-review-label-col)) minmax(0, 1fr) 16px 16px 24px 35px;grid-template-rows:var(--fil-control-h);align-items:center;gap:0;display:grid;position:relative}.fil-review-scanner [data-fil-review-seed]:before{content:\"\";z-index:-1;border:1px solid var(--fil-ui-hover);background:var(--fil-panel-alt);border-radius:5px;grid-area:1/2/2/-1;align-self:stretch}.fil-review-scanner [data-fil-review-seed]:focus-within:before{box-shadow:inset 0 0 0 1px var(--fil-ui-accent)}.fil-review-scanner [data-fil-review-seed]>.fil-w-seedrow-pill{display:none}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-label{color:var(--fil-ui-muted);font:400 12px/1.35 var(--fil-review-font);grid-area:1/1}.fil-review-scanner [data-fil-review-seed]>.fil-w-seedrow-field{width:100%;font:550 12px/1.35 var(--fil-review-font);font-variant-numeric:lining-nums tabular-nums;text-align:left;background:0 0;border:0;grid-area:1/2;padding-inline:7px 0}.fil-review-scanner [data-fil-review-seed]>.fil-w-seedrow-field:focus-visible{outline:none}.fil-review-scanner [data-fil-review-seed]>button{color:var(--fil-ui-muted);cursor:pointer;background:0 0;border:0}.fil-review-scanner [data-fil-review-seed]>button[data-delta=\"-1\"]{grid-area:1/3}.fil-review-scanner [data-fil-review-seed]>button[data-delta=\"1\"]{grid-area:1/4}.fil-review-scanner [data-fil-review-seed]>button:disabled{opacity:.4;cursor:default}.fil-review-scanner [data-fil-review-seed]>button:focus-visible{outline:1px solid var(--fil-ui-accent);outline-offset:-1px}.fil-review-scanner [data-fil-review-seed]>.fil-new-fixed-seed{grid-area:1/5}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode{border:1px solid var(--fil-ui-line);background:var(--fil-ui-hover);width:30px;height:19px;color:var(--fil-accent);border-radius:3px;grid-area:1/6;justify-content:center;align-items:center;gap:3px;margin-inline-start:3px;display:flex}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode i{width:12px;height:12px}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode:after{content:\"\";border-bottom:1px solid;border-right:1px solid;width:3px;height:3px;transform:translateY(-1px)rotate(45deg)}.fil-review-scanner [data-fil-review-seed]>.fil-review-seed-mode[aria-expanded=true]:after{transform:translateY(1px)rotate(225deg)}.fil-review-scanner [data-fil-review-seed]>button:hover:not(:disabled){background:var(--fil-ui-line);color:var(--fil-ui-accent)}.fil-review-seed-menu{border:1px solid var(--fil-ui-line);background:var(--fil-ui-panelAlt);color:#fff;border-radius:5px;min-width:126px;margin:0;padding:4px;font:500 12px/1.3 system-ui,sans-serif;position:fixed;inset:auto;box-shadow:0 6px 18px #0006}.fil-review-seed-menu button{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:3px;padding:5px 8px;display:block}.fil-review-seed-menu button:is(:hover,:focus-visible,[data-selected]){background:var(--fil-ui-line);color:var(--fil-ui-bright)}.fil-review-launch{border:1px solid var(--fil-ui-accent);background:var(--fil-ui-accent);color:#121212;cursor:pointer;width:100%;min-height:28px;font:700 12px/1.3 var(--fil-review-font,\"Segoe UI\", sans-serif);text-align:center;border-radius:4px;padding:4px 8px;display:block}.fil-review-launch:hover{background:var(--fil-ui-bright)}.fil-review-dialog{--review-line:var(--fil-ui-line);--review-accent:var(--fil-ui-accent);--review-muted:var(--fil-ui-muted);border:1px solid var(--review-line);background:var(--fil-ui-panel);color:#fff;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;border-radius:12px;width:min(805px,100vw - 36px);max-width:none;max-height:calc(100dvh - clamp(58px,9vh,85px) - 16px);margin:0;padding:0;font:14px/1.4 Segoe UI,system-ui,sans-serif;position:fixed;inset:clamp(58px,9vh,85px) 18px auto auto;overflow:auto;box-shadow:0 16px 48px #000b}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) :is(.fil-review-dialog,.fil-review-seed-menu){opacity:0;transform-origin:0 100%;transition:opacity .17s ease-in, transform .185s ease-in, display .185s allow-discrete, overlay .185s allow-discrete;transform:translate(-5px,7px)scale(.985)}:root:not([data-fil-motion=off]) :is(.fil-review-dialog,.fil-review-seed-menu):popover-open{opacity:1;transition-timing-function:cubic-bezier(.22,1,.36,1);transform:none}@starting-style{:root:not([data-fil-motion=off]) :is(.fil-review-dialog,.fil-review-seed-menu):popover-open{opacity:0;transform:translate(-8px,11px)scale(.976)}}:root:not([data-fil-motion=off]) .fil-review-dialog:popover-open{transition-duration:.245s}}.fil-review-dialog *,.fil-review-dialog :before,.fil-review-dialog :after{box-sizing:border-box}.fil-review-dialog [hidden]{display:none!important}.fil-review-dialog button{color:inherit;font:inherit;cursor:pointer}.fil-review-dialog button:disabled{cursor:default;opacity:.63}.fil-review-dialog :is(button,textarea):focus-visible,.fil-review-launch:focus-visible{outline:2px solid var(--fil-ui-accent);outline-offset:2px}.fil-review-dialog .fil-review-header{z-index:3;border-bottom:1px solid var(--review-line);background:var(--fil-ui-header);justify-content:space-between;align-items:center;gap:8px;min-height:43px;padding:6px 12px;display:flex;position:sticky;top:0}.fil-review-dialog h2,.fil-review-dialog h3{color:#fff;margin:0;font-weight:650}.fil-review-dialog h2{margin-inline-end:auto;font-size:15px}.fil-review-dialog h2:focus{outline:none}.fil-review-dialog h3{font-size:13px}.fil-review-dialog .fil-review-close,.fil-review-dialog .fil-review-copy{border:1px solid var(--review-line);background:var(--fil-ui-panelAlt);border-radius:5px;padding:4px 7px;font-size:11px}.fil-review-dialog .fil-review-close{width:26px;height:26px;padding:0;font-size:17px;line-height:1}.fil-review-dialog :is(.fil-review-copy,.fil-review-close):hover:not(:disabled){background:var(--fil-ui-line)}.fil-review-dialog .fil-review-transitions{border:1px solid var(--review-line);background:var(--fil-ui-panelAlt);border-radius:6px;gap:2px;padding:2px;display:flex}.fil-review-dialog .fil-review-transitions button{background:0 0;border:0;border-radius:3px;min-height:23px;padding:2px 6px;font-size:11px}.fil-review-dialog .fil-review-transitions button:hover{background:var(--fil-ui-line)}.fil-review-dialog .fil-review-transitions button[aria-pressed=true]{background:var(--review-accent);color:#121212;font-weight:650}.fil-review-dialog .fil-review-grid{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);display:grid;position:relative}.fil-review-dialog .fil-review-figure{border-right:1px solid var(--review-line);background:var(--fil-ui-panel);align-content:start;justify-items:center;gap:7px;min-width:0;margin:0;padding:10px 11px 12px;display:grid}.fil-review-dialog figcaption{color:#fff;width:min(100%,288px);font-size:11px;font-weight:650}.fil-review-dialog .fil-review-stage{isolation:isolate;width:min(100%, 288px, calc(56dvh * var(--review-ratio,.667)));background:var(--fil-ui-header);border-radius:7px;position:relative;overflow:hidden}.fil-review-dialog .fil-review-photo{width:100%;height:auto;display:block}.fil-review-dialog .fil-review-figure:not([data-has-frame=true]) .fil-review-stage,.fil-review-dialog .fil-review-figure[data-has-frame=true] .fil-review-missing{display:none}.fil-review-dialog .fil-review-missing{color:var(--review-muted);margin:6px 0;font-size:12px}.fil-review-dialog .fil-review-box{z-index:1;inset:var(--y) auto auto var(--x);width:var(--w);height:var(--h);border:2px solid var(--review-accent);box-shadow:0 0 0 1px #15190cbd, 0 0 14px color-mix(in srgb,var(--fil-ui-accent) 24%,transparent);transform-origin:0 0;pointer-events:none;border-radius:4px;position:absolute}.fil-review-dialog .fil-review-location{z-index:2;pointer-events:none;background:var(--review-accent);color:#121212;white-space:nowrap;border-radius:3px;margin:4px 0 0 5px;padding:2px 5px;font-size:10px;font-weight:650;position:absolute}.fil-review-dialog .fil-review-hotspot{z-index:2;color:#fff;background:#121212e6;border:1px solid #909090bd;border-radius:50%;place-items:center;width:22px;height:22px;padding:0;display:grid;position:absolute;transform:translate(-50%,-50%)}.fil-review-dialog .fil-review-hotspot:after{content:\"\";background:currentColor;border-radius:50%;width:5px;height:5px}.fil-review-dialog .fil-review-hotspot[aria-pressed=true]{border-color:var(--review-accent);color:var(--review-accent)}.fil-review-dialog .fil-review-text{align-content:start;gap:8px;min-width:0;padding:10px 12px 12px;display:grid}.fil-review-dialog .fil-review-text-head{justify-content:space-between;align-items:center;gap:7px;display:flex}.fil-review-dialog .fil-review-prompt{border:1px solid var(--fil-ui-line);background:var(--fil-ui-panelAlt);color:#fff;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:7px;max-height:29dvh;margin:0;padding:8px 9px;font-size:13px;line-height:1.65;overflow:auto}.fil-review-dialog .fil-review-chip{background:color-mix(in srgb,var(--fil-ui-accent) 10%,transparent);color:var(--fil-ui-bright);text-align:inherit;overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone;text-underline-offset:2px;border:0;border-radius:3px;max-width:100%;padding:0 2px;-webkit-text-decoration:underline dotted #909090b0;text-decoration:underline dotted #909090b0;display:inline}.fil-review-dialog .fil-review-chip[data-region=true]{text-decoration-style:solid;-webkit-text-decoration-color:var(--fil-ui-accent);text-decoration-color:var(--fil-ui-accent)}.fil-review-dialog .fil-review-chip:hover{background:color-mix(in srgb,var(--fil-ui-accent) 23%,transparent)}.fil-review-dialog .fil-review-chip[aria-pressed=true]{background:var(--review-accent);color:#121212}.fil-review-dialog .fil-review-chip[data-corrected=true]{-webkit-text-decoration:underline solid var(--review-accent);text-decoration:underline solid var(--review-accent)}.fil-review-dialog .fil-review-editor{border:1px solid var(--review-line);background:var(--fil-ui-panelAlt);border-radius:7px;gap:6px;padding:8px 9px;display:grid}.fil-review-dialog .fil-review-editor label{color:var(--fil-ui-muted);gap:4px;font-size:11px;display:grid}.fil-review-dialog textarea{resize:vertical;border:1px solid var(--fil-ui-line);background:var(--fil-ui-panel);color:#fff;border-radius:5px;width:100%;min-height:50px;padding:6px 7px;font:12px/1.4 Segoe UI,system-ui,sans-serif;display:block}.fil-review-dialog .fil-review-actions{flex-wrap:wrap;align-items:center;gap:5px;display:flex}.fil-review-dialog .fil-review-apply{border:1px solid var(--fil-ui-accent);background:var(--fil-ui-accent);color:#121212;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:700}.fil-review-dialog .fil-review-apply:hover:not(:disabled){background:var(--fil-ui-bright)}.fil-review-dialog :is(.fil-review-status,.fil-review-previous){color:var(--review-muted);margin:0;font-size:11px}.fil-review-dialog .fil-review-status[data-error=true]{color:#ffd1b4}@media (width<=620px){.fil-review-dialog{width:calc(100vw - 16px);inset-inline:8px}.fil-review-dialog .fil-review-header{flex-wrap:wrap}.fil-review-dialog .fil-review-transitions{flex-basis:100%;order:1}.fil-review-dialog .fil-review-grid{grid-template-columns:1fr}.fil-review-dialog .fil-review-figure{border-right:0;border-bottom:1px solid var(--review-line)}.fil-review-dialog .fil-review-stage{width:min(100%,185px)}.fil-review-dialog .fil-review-photo{max-height:none}}@media (prefers-reduced-motion:reduce){.fil-review-scanner .fil-w-section-arrow{transition:none}}:root[data-fil-motion=off] .fil-review-scanner .fil-w-section-arrow{transition:none}@media (width<=1080px) and (height>=960px) and (width>=621px){.fil-review-dialog{max-height:min(680px,100dvh - 285px);top:auto;bottom:58px}}", GX = ".lg-node[data-node-type=FiLDatasetForge]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLDatasetForge] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=node-body]{background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLDatasetForge] [data-testid=advanced-inputs-button]{color:#bcbcbc;background:var(--fil-ui-header)!important}.lg-node[data-node-type=FiLDatasetForge] [data-testid=advanced-inputs-button]:is(:hover,:focus-visible){color:var(--fil-ui-accent)}.lg-node[data-node-type=FiLDatasetForge] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLDatasetForge] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}.lg-node[data-node-type=FiLDatasetForge] [data-part=widget-row]:is([data-widget-name=dataset_name],[data-widget-name=captions],[data-widget-name=trigger_word],[data-widget-name=class_token],[data-widget-name=repeats],[data-widget-name=dont_caption],[data-widget-name=caption_instruction],[data-widget-name=seed]){height:var(--node-slot-height,20px)!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=widget-row]:is([data-widget-name=dataset_name],[data-widget-name=captions],[data-widget-name=trigger_word],[data-widget-name=class_token],[data-widget-name=repeats],[data-widget-name=dont_caption],[data-widget-name=caption_instruction],[data-widget-name=seed])>:not([data-part=row-slot]){display:none!important}.lg-node[data-node-type=FiLDatasetForge] [data-part=widget-row]:is([data-widget-name=dataset_name],[data-widget-name=captions],[data-widget-name=trigger_word],[data-widget-name=class_token],[data-widget-name=repeats],[data-widget-name=dont_caption],[data-widget-name=caption_instruction],[data-widget-name=seed])>[data-part=row-slot]{height:100%}.lg-node[data-node-type=FiLDatasetForge] [data-fil-dataset-docked]{inset-inline-start:0;top:var(--fil-dataset-port-center);z-index:20;width:12px;min-height:0;margin:0;position:absolute;transform:translateY(-50%);height:20px!important}.lg-node[data-node-type=FiLDatasetForge] [data-fil-dataset-docked]>[data-part=row-slot]{opacity:1!important;transition:none!important}.lg-node[data-node-type=FiLDatasetForge] [data-fil-dataset-docked] [data-part=slot-label]{display:none}[data-fil-dataset-prototype]:not(.lg-node *){margin-block-start:-10px}[data-fil-dataset-prototype] .fil-ds-root{--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:5px;--fil-pill-radius:4px;--fil-node-gap:7px;--fil-node-pad:8px;-webkit-backdrop-filter:none;backdrop-filter:none;gap:8px;font:400 12px/1.35 Segoe UI Variable Text,Segoe UI,sans-serif;box-shadow:none!important;background:0 0!important;border:0!important}[data-fil-dataset-prototype] .fil-ds-root .fil-w-section{border-top:1px solid var(--fil-ui-hover);min-height:26px;font:inherit;letter-spacing:0;text-transform:none;background:0 0;border-radius:0;padding:3px 8px 3px 0;font-weight:550}[data-fil-dataset-prototype] .fil-ds-root .fil-w-section:hover{background:var(--fil-ui-panelAlt)}[data-fil-dataset-prototype] .fil-ds-root .fil-ds-card.is-ready strong{color:var(--fil-accent-text)}[data-fil-dataset-picker]{--fil-panel:var(--fil-ui-header);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent)}[data-fil-dataset-picker][data-fil-ui-preview-exit]{pointer-events:none}@keyframes fil-dataset-reveal{0%{opacity:0;translate:0 -4px}to{opacity:1;translate:0}}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) :is([data-fil-dataset-picker]:not([data-fil-ui-preview-exit]),[data-fil-dataset-prototype] .fil-ds-result,[data-fil-dataset-prototype] .fil-ds-group>.fil-w-section[aria-expanded=true]~*,[data-fil-dataset-prototype] .fil-ds-group>.fil-w-row){animation:.175s cubic-bezier(.22,1,.36,1) both fil-dataset-reveal}}", KX = ".lg-node[data-node-type=FiLProviderLoader]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLProviderLoader] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLProviderLoader] [data-part=node-body]{background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLProviderLoader] [data-testid=advanced-inputs-button]{color:#bcbcbc;background:var(--fil-ui-header)!important}.lg-node[data-node-type=FiLProviderLoader] [data-testid=advanced-inputs-button]:is(:hover,:focus-visible){color:var(--fil-ui-accent)}.lg-node[data-node-type=FiLProviderLoader] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLProviderLoader] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLProviderLoader] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}@supports (appearance:base-select){[data-fil-provider-picker] .pmp-sort-select{appearance:base-select}[data-fil-provider-picker] .pmp-sort-select::picker(select){appearance:base-select}[data-fil-provider-picker] .pmp-sort-select::picker(select){background:var(--fil-ui-panelAlt);color:#f5f5f5;border:1px solid var(--fil-ui-line);border-radius:6px;margin-block:4px}[data-fil-provider-picker] .pmp-sort-select option:is(:hover,:focus-visible){background:var(--fil-ui-line)}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-provider-picker] .pmp-sort-select::picker(select){opacity:0;transition:opacity .16s ease-out, translate .16s ease-out, display .16s allow-discrete, overlay .16s allow-discrete;translate:0 -4px}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .pmp-sort-select:open::picker(select){opacity:1;translate:0}@starting-style{:root:not([data-fil-motion=off]) [data-fil-provider-picker] .pmp-sort-select:open::picker(select){opacity:0;translate:0 -4px}}}}[data-fil-provider-prototype]:not(.lg-node *){margin-block-start:-10px}[data-fil-provider-prototype] .fil-provider-root{--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-panelAlt);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-hover);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:5px;--fil-pill-radius:4px;--fil-node-gap:7px;--fil-node-pad:8px;-webkit-backdrop-filter:none;backdrop-filter:none;font:400 12px/1.35 Segoe UI Variable Text,Segoe UI,sans-serif;box-shadow:none!important;background:0 0!important;border:0!important}[data-fil-provider-prototype] .fil-provider-root .picker-trigger-btn{border-color:var(--fil-ui-line);gap:5px;padding:8px 9px}[data-fil-provider-prototype] .fil-provider-root .picker-trigger-btn:is(:hover,:focus-visible){border-color:var(--fil-accent)}[data-fil-provider-prototype] .fil-provider-root .provider-badge{color:var(--fil-text)}[data-fil-provider-prototype] .fil-provider-root .provider-badge svg{color:var(--fil-accent)}[data-fil-provider-prototype] .fil-provider-root .open-icon{background:var(--fil-ui-hover);padding:2px 6px}[data-fil-provider-prototype] .fil-provider-root .model-name{font-weight:600}[data-fil-provider-prototype] .fil-provider-root .fil-w-section{border-top:1px solid var(--fil-ui-hover);letter-spacing:0;text-transform:none;background:0 0;border-radius:0;min-height:26px;padding:3px 8px 3px 0;font:550 12px/1.3 Segoe UI Variable Text,Segoe UI,sans-serif}[data-fil-provider-prototype] .fil-provider-root .fil-w-section:hover{background:var(--fil-ui-panelAlt)}[data-fil-provider-prototype] .fil-provider-root .fil-w-section-arrow{border-right:1px solid var(--fil-accent-text);border-bottom:1px solid var(--fil-accent-text);width:6px;height:6px;font-size:0;transform:translateY(-2px)rotate(45deg)}[data-fil-provider-prototype] .fil-provider-root .fil-w-section[aria-expanded=false] .fil-w-section-arrow{transform:rotate(-45deg)}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-row{grid-template-columns:minmax(0,100px) minmax(0,1fr);align-items:center;min-height:28px}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-caption{color:var(--fil-muted);text-overflow:ellipsis;white-space:nowrap;grid-area:1/1;min-width:0;overflow:hidden}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly,[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-row>.fil-w-num-wrap{grid-area:1/2}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-row:not(.fil-provider-jelly-exact)>.fil-w-num-wrap,[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-exact>.fil-provider-jelly,[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly-exact .fil-w-num-inline-label{display:none}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly{--accent:var(--fil-accent);--accent-bright:var(--fil-accent);background:0 0;border:0;border-radius:4px;grid-template-rows:28px;height:28px;padding:0 2px 0 0}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__slider{height:28px}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__track{background:var(--fil-ui-line)}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__fill{background:linear-gradient(90deg, var(--fil-ui-edge), var(--fil-accent))}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__number{color:var(--fil-ui-header)}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly .fil-jelly__number [data-tight]{letter-spacing:-.025em;font-size:.79em}[data-fil-provider-prototype] .fil-provider-root .fil-provider-jelly:has(input:focus-visible){outline-color:var(--fil-accent)}@keyframes fil-provider-reveal{0%{opacity:0;translate:0 5px}to{opacity:1;translate:0}}@keyframes fil-provider-picker-open{0%{opacity:.4;translate:0 10px;scale:.98}to{opacity:1;translate:0;scale:1}}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-provider-prototype] .fil-w-section-arrow{transition:transform .155s ease-out}:root:not([data-fil-motion=off]) [data-fil-provider-prototype] .fil-provider-jelly-row{animation:.205s cubic-bezier(.22,1,.36,1) both fil-provider-reveal}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-win{transition:translate .14s ease-in,scale .14s ease-in;animation:.22s cubic-bezier(.22,1,.36,1) backwards fil-provider-picker-open}:root:not([data-fil-motion=off]) [data-fil-provider-picker].fb-fade-leave-to .fb-win{translate:0 6px;scale:.985}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-list>.fb-item:nth-child(-n+8){animation:.18s cubic-bezier(.22,1,.36,1) both fil-provider-reveal}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-list>.fb-item:nth-child(n+3){animation-delay:24ms}:root:not([data-fil-motion=off]) [data-fil-provider-picker] .fb-list>.fb-item:nth-child(n+6){animation-delay:48ms}}:root[data-fil-motion=off] [data-fil-provider-picker].fb-backdrop{transition:none}@media (prefers-reduced-motion:reduce){[data-fil-provider-picker].fb-backdrop{transition:none}}", qX = ".lg-node[data-node-type=FiLLoraLoader]{--node-foreground:#f5f5f5;--node-title-font-size:14px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}.lg-node[data-node-type=FiLLoraLoader] [data-part=node-frame]{box-shadow:inset 0 0 0 1px var(--fil-ui-line);background:var(--fil-ui-header)!important;border-radius:10px!important}.lg-node[data-node-type=FiLLoraLoader] [data-part=node-body]{background:var(--fil-ui-panel)!important}.lg-node[data-node-type=FiLLoraLoader] .lg-node-header:before{background:0 0!important}.lg-node[data-node-type=FiLLoraLoader] [data-part=node-slots]{box-shadow:inset 0 -1px var(--fil-ui-hover)}.lg-node[data-node-type=FiLLoraLoader] [data-part=slot-label]{color:var(--fil-ui-muted);font-size:11px}:is([data-fil-lora-prototype] .fil-cycler-root,[data-fil-lora-picker]){--fil-panel:var(--fil-ui-panel);--fil-panel-alt:var(--fil-ui-panelAlt);--fil-inset:var(--fil-ui-header);--fil-surface-1:var(--fil-ui-panelAlt);--fil-surface-2:var(--fil-ui-hover);--fil-surface-3:var(--fil-ui-line);--fil-pill-bg:var(--fil-ui-panelAlt);--fil-pill-border:var(--fil-ui-line);--fil-border:var(--fil-ui-line);--fil-text:#f5f5f5;--fil-muted:var(--fil-ui-muted);--fil-accent:var(--fil-ui-accent);--fil-accent-strong:var(--fil-ui-accent);--fil-accent-text:var(--fil-ui-accent);--fil-accent-ink:#121212;--fil-field-radius:5px;--fil-pill-radius:4px;font-family:Segoe UI Variable Text,Segoe UI,sans-serif}[data-fil-lora-prototype] .fil-cycler-root{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none!important;background:0 0!important}[data-fil-lora-prototype] .fil-cycler-root .fil-band-add{box-shadow:none}[data-fil-lora-prototype] .fil-cycler-root .fil-lora-row{border-radius:5px}[data-fil-lora-prototype] .fil-cycler-root .fil-lora-row .fil-combo-trigger{background-color:var(--fil-ui-panelAlt)}[data-fil-lora-prototype] .fil-cycler-root .fil-lora-row .fil-combo-trigger:is(:hover,:focus-visible){border-color:var(--fil-accent)}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-wrap{background:var(--fil-ui-header);box-shadow:none;position:relative}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-wrap:after{background:var(--fil-accent);content:\"\";opacity:.75;pointer-events:none;height:2px;transform:scaleX(var(--fil-lora-weight,0));transform-origin:0;border-radius:2px;position:absolute;inset:auto 4px 1px}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell[data-negative-weight] .fil-w-num-wrap:after{transform-origin:100%}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-wrap:focus-within{border-color:var(--fil-accent)}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num{font-variant-numeric:tabular-nums}[data-fil-lora-prototype] .fil-cycler-root .fil-weight-cell .fil-w-num-arrow:is(:hover,:focus-visible):not(:disabled){color:var(--fil-accent)}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-lora-prototype] .fil-weight-cell .fil-w-num-wrap:after{transition:transform .14s cubic-bezier(.22,1,.36,1)}}[data-fil-lora-picker]{--fil-panel:var(--fil-ui-header);--picker-rise:-7px;background:var(--fil-ui-header);border-color:var(--fil-ui-line);border-radius:8px}[data-fil-lora-picker][data-fil-lora-picker=above]{--picker-rise:7px}[data-fil-lora-picker] .fil-combo-option:is(.active,.selected){color:var(--fil-accent-text);background:var(--fil-ui-tint)}[data-fil-lora-picker-exit]{pointer-events:none!important}[data-fil-lora-prototype] .fil-cycler-root .fil-band-line .fil-refresh-loras-btn{order:2;margin-left:0}[data-fil-lora-prototype] .fil-lora-gear{color:#b7b7b7;background:var(--fil-ui-panelAlt);cursor:pointer;border:1px solid #444;border-radius:6px;place-items:center;width:28px;height:24px;margin-inline-start:auto;padding:0;display:grid}[data-fil-lora-prototype] .fil-lora-gear svg{fill:none;stroke:currentColor;stroke-width:1.65px;width:15px;height:15px}[data-fil-lora-prototype] .fil-lora-gear:is(:hover,[aria-expanded=true]){color:var(--fil-ui-accent);border-color:var(--fil-ui-edge)}[data-fil-lora-prototype] .fil-combo-trigger-label[data-fil-lora-name]{font-size:0;display:flex}[data-fil-lora-prototype] .fil-combo-trigger-label[data-fil-lora-name]:before{content:attr(data-fil-lora-name);text-overflow:ellipsis;white-space:nowrap;font-size:11px;overflow:hidden}[data-fil-lora-prototype] .fil-combo-trigger-label[data-fil-lora-name]:after{content:attr(data-fil-lora-tail);flex-shrink:0;font-size:11px}.fil-lora-popover{z-index:9999;box-sizing:border-box;color:var(--fil-text);border:1px solid var(--fil-border);--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;flex-direction:column;font-size:12px;display:flex;position:fixed;overflow:auto;box-shadow:0 12px 32px #0009}.fil-lora-popover button,.fil-lora-popover input,.fil-lora-popover select{font:inherit}.fil-lora-popover button{cursor:pointer}.fil-lora-popover button:disabled{cursor:default;opacity:.46}.fil-lora-popover :is(input:not([type=checkbox]),select){box-sizing:border-box;min-width:0;height:30px;color:var(--fil-text);background:var(--fil-ui-panel);border:1px solid #434343;border-radius:5px;padding:0 8px}.fil-lora-popover :is(button,input,select,[tabindex]):focus-visible{outline:1px solid var(--fil-accent);outline-offset:-1px}.fil-lora-popover-head,.fil-lora-popover-foot{flex:none;align-items:center;gap:7px;padding:8px;display:flex}.fil-lora-popover-head{border-bottom:1px solid var(--fil-border)}.fil-lora-popover-head input{flex:1}.fil-lora-popover-foot{border-top:1px solid var(--fil-border)}.fil-lora-catalog-status{color:var(--fil-muted);flex:1}.fil-lora-catalog-list{scrollbar-width:thin;flex:auto;min-height:0;padding:4px;overflow:auto}.fil-lora-catalog-list p{color:var(--fil-muted);margin:8px}.fil-lora-catalog-row{min-height:29px;padding:1px 5px 1px calc(7px + var(--depth,0) * 13px);border-radius:4px;align-items:center;gap:7px;display:flex}.fil-lora-catalog-row:hover{background:var(--fil-ui-hover)}.fil-lora-catalog-row:has(:checked){background:var(--fil-ui-tint)}.fil-lora-catalog-row input[type=checkbox]{width:14px;height:14px;accent-color:var(--fil-accent);margin:0}.fil-lora-folder-label,.fil-lora-file-label{min-width:0;color:inherit;white-space:nowrap;text-overflow:ellipsis;text-align:left;background:0 0;border:0;flex:1;padding:4px 2px;overflow:hidden}.fil-lora-folder-label{color:#e4e6d9;font-weight:600!important}.fil-lora-in-stack{color:var(--fil-muted);white-space:nowrap;font-size:10px}.fil-lora-quiet,.fil-lora-confirm{min-height:26px;color:var(--fil-text);background:var(--fil-ui-panelAlt);border:1px solid #444;border-radius:5px;flex-shrink:0;padding:3px 8px}.fil-lora-quiet:hover:not(:disabled){background:var(--fil-ui-hover)}.fil-lora-confirm{color:#121212;background:var(--fil-ui-accent);border-color:var(--fil-ui-accent);font-weight:650!important}.fil-lora-settings-form{gap:9px;padding:10px;display:grid}.fil-lora-settings-form strong{font-size:13px}.fil-lora-settings-form label{grid-template-columns:minmax(0,1fr) 120px;align-items:center;gap:6px;display:grid}.fil-lora-settings-form .fil-lora-confirm{justify-self:end}@keyframes fil-lora-picker-open{0%{opacity:0;translate:0 var(--picker-rise)}to{opacity:1;translate:0}}@keyframes fil-lora-option-reveal{0%{opacity:0;translate:0 4px}to{opacity:1;translate:0}}@media (prefers-reduced-motion:no-preference){:root:not([data-fil-motion=off]) [data-fil-lora-picker]:not([data-fil-lora-picker-exit]){animation:.21s cubic-bezier(.22,1,.36,1) backwards fil-lora-picker-open}:root:not([data-fil-motion=off]) [data-fil-lora-picker]:not([data-fil-lora-picker-exit]) .fil-combo-option:nth-child(-n+8){animation:.17s cubic-bezier(.22,1,.36,1) backwards fil-lora-option-reveal}:root:not([data-fil-motion=off]) [data-fil-lora-picker] .fil-combo-option:nth-child(n+3){animation-delay:24ms}:root:not([data-fil-motion=off]) [data-fil-lora-picker] .fil-combo-option:nth-child(n+6){animation-delay:47ms}}";
 //#endregion
 //#region src/ui/register.js
 al();
-var tZ = /* @__PURE__ */ new Map([
-	["FiLOpticScanner", [Bq, ZX]],
-	["FiLProviderLoader", [MJ, $X]],
-	["FiLDatasetForge", [bJ, QX]],
-	["FiLLoraLoader", [fY, eZ]]
+var JX = /* @__PURE__ */ new Map([
+	["FiLOpticScanner", [zq, WX]],
+	["FiLProviderLoader", [kJ, KX]],
+	["FiLDatasetForge", [_J, GX]],
+	["FiLLoraLoader", [lY, qX]]
 ]);
-function nZ(t, n) {
+function YX(t, n) {
 	let r = t.beforeRegisterNodeDef, i = /* @__PURE__ */ new WeakSet(), a = /* @__PURE__ */ new Set();
 	nl(n), t.beforeRegisterNodeDef = async function(e, t) {
-		if (await r.call(this, e, t), !rl(t.name) || i.has(e) || (i.add(e), lq(e.prototype), !tZ.has(t.name))) return;
-		let [n, o] = tZ.get(t.name);
+		if (await r.call(this, e, t), !rl(t.name) || i.has(e) || (i.add(e), uq(e.prototype), !JX.has(t.name))) return;
+		let [n, o] = JX.get(t.name);
 		if (!a.has(t.name)) {
 			let e = document.createElement("style");
 			e.textContent = o, document.head.append(e), a.add(t.name);
 		}
 		n(e);
-	}, e.registerExtension(XX);
+	}, e.registerExtension(UX);
 }
-tl(), md(), Pc(), dd(e), iq().catch((e) => {
+tl(), md(), Pc(), dd(e), aq().catch((e) => {
 	console.warn("[FiL_Design_ImageMind] contract self-check failed:", e);
 });
-var rZ = rq(e);
-nZ(rZ, Object.keys(NW)), e.registerExtension(rZ), console.info(`[FiL_Design_ImageMind] extension registered as "${rZ.name}"`);
+var XX = iq(e);
+YX(XX, Object.keys(PW)), e.registerExtension(XX), console.info(`[FiL_Design_ImageMind] extension registered as "${XX.name}"`);
 //#endregion
 
 //# sourceMappingURL=fil_design_imagemind.js.map

@@ -12,7 +12,8 @@ export function loadSocketBridge() {
   }
   return bridgePromise ??= Promise.all([loadedChunk("graphTraversalUtil"), loadedChunk("litegraph")])
     .then(([layout, canvas]) => ({
-      store: Object.values(layout).find(value => typeof value?.derivedSlotAnchorOf === "function"),
+      // ComfyUI frontend 1.62 moved the layout store into the LiteGraph chunk.
+      store: [...Object.values(layout), ...Object.values(canvas)].find(value => typeof value?.derivedSlotAnchorOf === "function"),
       onFrame: Object.values(canvas).find(value => typeof value === "function" && value.name === "onCanvasFrame"),
     }))
     .catch(() => null);

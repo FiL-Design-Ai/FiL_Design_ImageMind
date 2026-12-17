@@ -247,7 +247,12 @@ export function rememberShowAnyPrompt(prompt: unknown, graph: LGraphLike | null)
     const node = toRaw(owner?.getNodeById?.(leaf));
     if (node) owners.set(executionId, { node, kind });
   }
-  if (owners.size) promptOwners.set(prompt, owners);
+  if (!owners.size) return;
+  promptOwners.set(prompt, owners);
+  // Newer ComfyUI versions pass a shallow copy with a pruned output map.
+  // The serialized workflow object still identifies this submission.
+  const workflow = (prompt as { workflow?: unknown }).workflow;
+  if (workflow && typeof workflow === "object") promptOwners.set(workflow, owners);
 }
 
 export function installShowAnyEarlyResults(app: ComfyApp): void {
@@ -273,7 +278,9 @@ export function installShowAnyEarlyResults(app: ComfyApp): void {
 
   api.queuePrompt = async function (...args: unknown[]) {
     const submitted = args[1];
-    const owners = submitted && typeof submitted === "object" ? promptOwners.get(submitted) : undefined;
+    const workflow = (submitted as { workflow?: unknown } | null)?.workflow;
+    const owners = (submitted && typeof submitted === "object" ? promptOwners.get(submitted) : undefined)
+      ?? (workflow && typeof workflow === "object" ? promptOwners.get(workflow) : undefined);
     if (!owners) return nativeQueue.apply(this, args);
     awaiting++;
     try {

@@ -1,11 +1,10 @@
+import { loadSocketBridge } from "../shared/socket-bridge.js";
 const inputNames = ["model", "positive", "negative", "latent", "noise", "guider", "sampler", "sigmas", "vae", "script"];
 const outputNames = ["latent", "denoised_output", "image", "model", "positive", "negative", "vae"];
 const nodeSelector = '.lg-node[data-node-type="FiLKSampler"]';
 // Classic draws wires behind the frame. Let the dots overlap the edges,
 // with their centers still inside the node for pointer hit testing.
 const classicPortInset = 2;
-
-let bridgePromise;
 
 function rank(names, slot) {
   const index = names.indexOf(slot?.name);
@@ -22,22 +21,6 @@ function placeClassicPorts(slots, names, x, firstY, pitch) {
     moved = true;
   });
   return moved;
-}
-
-function loadVueBridge() {
-  async function loadedChunk(prefix) {
-    const url = performance.getEntriesByType("resource")
-      .map(entry => new URL(entry.name))
-      .find(url => url.origin === location.origin && url.pathname.startsWith(`/assets/${prefix}-`));
-    return url ? import(/* @vite-ignore */ url.href) : {};
-  }
-
-  return bridgePromise ??= Promise.all([loadedChunk("graphTraversalUtil"), loadedChunk("litegraph")])
-    .then(([layout, canvas]) => ({
-      store: Object.values(layout).find(value => typeof value?.derivedSlotAnchorOf === "function"),
-      onFrame: Object.values(canvas).find(value => typeof value === "function" && value.name === "onCanvasFrame"),
-    }))
-    .catch(() => null);
 }
 
 export function attachKSamplerPortOrder(node, canvas) {
@@ -151,7 +134,7 @@ export function attachKSamplerPortOrder(node, canvas) {
   const setup = requestAnimationFrame(() => {
     canvas ??= globalThis.app?.canvas;
     if (!canvas || disposed) return;
-    void loadVueBridge().then(installBridge);
+    void loadSocketBridge().then(installBridge);
   });
 
   function installBridge(bridge) {

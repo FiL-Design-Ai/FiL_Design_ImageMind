@@ -1,25 +1,8 @@
+import { loadSocketBridge } from "../shared/socket-bridge.js";
 import { inputConnected } from "@/nodes2/graphAccess";
 const viewSelector = '.lg-node[data-node-type="FiLDatasetForge"]';
 const dockedNames = ["captions", "dataset_name", "seed", "caption_instruction", "dont_caption", "trigger_word", "class_token", "repeats"];
 const classicInset = 2;
-
-let bridgePromise;
-
-function loadSocketBridge() {
-  async function loadedChunk(prefix) {
-    const url = performance.getEntriesByType("resource")
-      .map(entry => new URL(entry.name))
-      .find(url => url.origin === location.origin && url.pathname.startsWith(`/assets/${prefix}-`));
-    return url ? import(/* @vite-ignore */ url.href) : {};
-  }
-
-  return bridgePromise ??= Promise.all([loadedChunk("graphTraversalUtil"), loadedChunk("litegraph")])
-    .then(([layout, canvas]) => ({
-      store: Object.values(layout).find(value => typeof value?.derivedSlotAnchorOf === "function"),
-      onFrame: Object.values(canvas).find(value => typeof value === "function" && value.name === "onCanvasFrame"),
-    }))
-    .catch(() => null);
-}
 
 function measureFields(node, host, getCenter, { names, findField }) {
   return names.flatMap(name => {

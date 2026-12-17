@@ -1,12 +1,7 @@
+import { loadSocketBridge } from "./socket-bridge.js";
 import { inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 // Keep Comfy's actual input elements, including drag, reconnect and type checks.
 // Same layout API as the Dataset Forge dock, without requiring that extension.
-let bridge;
-async function chunk(prefix) {
-  const url = performance.getEntriesByType("resource").map(e => new URL(e.name))
-    .find(u => u.origin === location.origin && u.pathname.startsWith("/assets/" + prefix + "-"));
-  return url ? import(/* @vite-ignore */ url.href) : {};
-}
 const advanced = ["final_width","final_height","upscale_method","zero_negative_stage2"];
 function stageTargets(panel,node) {
     const linked = node.inputs.filter(s=>inputConnected(node, s)).map(s=>s.name);
@@ -178,11 +173,9 @@ export function dockStagePorts(frame, node, canvas, names = null) {
   }
   frame.addEventListener("pointerover",hover);
   frame.addEventListener("pointerleave",hover);
-  bridge ??= Promise.all([chunk("graphTraversalUtil"),chunk("litegraph")]);
-  bridge.then(([layoutApi,canvasApi])=>{
-    if (stopped) return;
-    const store = Object.values(layoutApi).find(v=>typeof v?.derivedSlotAnchorOf==="function");
-    const onFrame = Object.values(canvasApi).find(v=>typeof v==="function" && v.name==="onCanvasFrame");
+  void loadSocketBridge().then(bridge => {
+    if (stopped || !bridge) return;
+    const { store, onFrame } = bridge;
     if (store && edgePorts.has(node.type)) {
       eagerStore = store;
       settleRows();
