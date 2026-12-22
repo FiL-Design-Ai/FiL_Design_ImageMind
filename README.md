@@ -440,7 +440,7 @@ range.
 Classic and Nodes 2.0 use the same FiL panels. Select the canvas mode in ComfyUI.
 
 - **Two Stage Sampler V2** (`FiLTwoStageSamplerV2`) places RAW and Turbo controls side by side. Open Advanced to resize or swap the output dimensions. In older workflows replace the original sampler with V2. Its input and output order is unchanged.
-- **Save Image** (`FiLSaveImage`) saves batches with filename tags, optional workflow metadata and a preview switch. Use the viewer to inspect a result or open it in a separate tab.
+- **Save Image** (`FiLSaveImage`) saves batches with filename tags, optional workflow metadata and a preview switch. On local Windows installations, **Folder** lets you select or create folders within the configured ComfyUI output directory. Use the viewer to inspect a result or open it in a separate tab.
 
 <details>
 <summary><b>🎲 Two Stage Sampler V2</b> — <code>FiLTwoStageSamplerV2</code> — base/refine sampling with a sigma-locked handoff</summary>
@@ -784,7 +784,7 @@ reference encoded, carrying the mask)
 **🔀 Cyber Switch** — `input` (ANY, optional) + `enable` BOOLEAN → `output` (ANY). ON forwards the
 value untouched; OFF passes `None` on the wire without blocking optional downstream nodes.
 
-**🖥️ Show Any** — `source` (ANY, optional) + `text` (STRING) → `output` (ANY). Universal data inspector & pass-through monitor. Displays interactive image/mask previews or formatted text/JSON/latents with counters and 1-click clipboard copy.
+**🖥️ Show Any** — Connect one wire to `source` (ANY) or type text when disconnected. Existing `text` links are preserved. The value passes through to `output` (ANY). Universal data inspector & pass-through monitor. Displays interactive image/mask previews or formatted text/JSON/latents with counters and 1-click clipboard copy.
 
 **⏸️ Pause** — `image` (IMAGE) + `latent` (LATENT) → `image` + `latent`. Connect either input or both. **Run** pauses the connected branch for review, **Continue** replays the captured values downstream, **Regenerate** queues a new preview using the workflow's seed settings, and **Pass** runs through. Paused data lives in memory until evicted or ComfyUI restarts.
 
@@ -875,7 +875,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 #### 🎨 FiL Design/⚡ Sampling
 - ⚡ **KSampler** (`FiLKSampler`) — сэмплер с passthrough и скриптами.
 - 🎲 **Two Stage Sampler V2** (`FiLTwoStageSamplerV2`) — отдельный узел с двумя колонками RAW и Turbo, настройкой перехода и обменом размеров в Advanced. В старых графах замени прежний Sampler на V2. Порядок входов и выходов сохранён.
-- 💾 **Save Image** (`FiLSaveImage`) — сохранение пакетов с тегами имени, настройкой метаданных и отключаемым предпросмотром.
+- 💾 **Save Image** (`FiLSaveImage`) — сохранение пакетов с тегами имени, настройкой метаданных и отключаемым предпросмотром. В локальной установке Windows кнопка **Folder** позволяет выбирать и создавать папки внутри выходной папки ComfyUI.
 - 🔬 **HighRes Fix** (`FiLHighResFix`) — скрипт двухстадийного апскейла и повторного сэмплинга.
 - 🎛️ **Noise Control** (`FiLNoiseControl`) — управление RNG и вариативный шум.
 
@@ -906,7 +906,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 #### 🎨 FiL Design/🧰 Tools
 - 🧹 **Cleaner** (`FiLNeuroCleaner`) — очищает кэш VRAM и выгружает модели.
 - 🔀 **Cyber Switch** (`FiLSignalSwitch`) — универсальный переключатель сигналов с пробросом `None`.
-- 🖥️ **Show Any** (`FiLShowAny`) — универсальный инспектор и монитор любых данных со сквозной передачей, счётчиком и копированием.
+- 🖥️ **Show Any** (`FiLShowAny`) — универсальный инспектор и монитор любых данных со сквозной передачей, счётчиком и копированием. Подключи один провод к `source` или введи текст вручную без провода. Старые подключения к `text` сохраняются.
 - ⏸️ **Pause** (`FiLPause`) — пауза с предпросмотром IMAGE. Можно подключить IMAGE, LATENT или оба. Continue передаёт сохранённые данные дальше, Pass пропускает паузу.
 - 📡 **Channel** (`FiLChannel`) — беспроводная трансляция сигналов по всему графу.
 
