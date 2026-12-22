@@ -103,4 +103,31 @@ describe("Save Image panel language", () => {
     expect(logs.open).toBe(true);
     expect(root.querySelector("#items")?.textContent).toBe("Нажми «Сохранить», чтобы добавить первый кадр.");
   });
+
+  it("uses the native folder picker, persists the selected path, and leaves it alone on cancel", async () => {
+    let response: { folder: string | null } = { folder: "output/Chosen folder" };
+    const fetch = vi.fn(async (url: string, _options?: RequestInit) => new Response(
+      JSON.stringify(url.endsWith("/pick_folder") ? response : {}),
+      { headers: { "Content-Type": "application/json" } },
+    ));
+    vi.stubGlobal("api", { fetchApi: fetch });
+    const widget = { value: JSON.stringify({ folder: "output/Original" }) } as ComfyLikeWidget;
+    controller = mountSaveImagePanel(host, {} as LGraphNode, widget, vi.fn());
+    const root = host.shadowRoot!;
+    const button = root.querySelector<HTMLButtonElement>("#browse")!;
+    const folder = root.querySelector<HTMLInputElement>("#folder")!;
+    button.click();
+    expect(button.disabled).toBe(true);
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/pick_folder$/),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ folder: "output/Original" }) }),
+    );
+    expect(folder.value).toBe("output/Chosen folder");
+    expect(JSON.parse(String(widget.value)).folder).toBe(folder.value);
+    response = { folder: null };
+    button.click();
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(folder.value).toBe("output/Chosen folder");
+  });
 });

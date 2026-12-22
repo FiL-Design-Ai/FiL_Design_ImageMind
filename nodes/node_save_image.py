@@ -18,6 +18,7 @@ from comfy_api.latest import io
 from PIL import Image
 
 from ..common.brand import CATEGORY_IMAGE
+from ..common.save_image_folder import LOCAL_ONLY, initial_folder, local_windows_client, pick_folder, selected_folder
 from ..common.save_image_storage import Frame, generation_data, read_settings, save_frame, supported_formats
 
 LOGGER = logging.getLogger(__name__)
@@ -98,9 +99,39 @@ class FiLSaveImage(io.ComfyNode):
 
 
 def register_save_image_routes(routes, prefix, reject_cross_site):
+    picker_lock = asyncio.Lock()
+
     @routes.get(f"{prefix}/formats")
     async def formats_route(request):
         return web.json_response({"formats": supported_formats()})
+
+    @routes.post(f"{prefix}/pick_folder")
+    async def pick_folder_route(request):
+        if reject_cross_site(request):
+            return web.json_response({"error": "forbidden"}, status=403)
+        if not local_windows_client(request):
+            return web.json_response({"error": LOCAL_ONLY}, status=403)
+        if request.content_type != "application/json":
+            return web.json_response({"error": "Expected JSON."}, status=415)
+        try:
+            body = await request.json()
+            folder = body.get("folder") if isinstance(body, dict) else None
+            if not isinstance(folder, str) or len(folder) > 1200:
+                raise ValueError
+        except ValueError:
+            return web.json_response({"error": "Expected a folder path."}, status=400)
+        if picker_lock.locked():
+            return web.json_response({"error": "A folder selection dialog is already open."}, status=409)
+        async with picker_lock:
+            try:
+                root = Path(folder_paths.get_output_directory()).resolve()
+                choice = await pick_folder(initial_folder(folder, root), root)
+                return web.json_response({"folder": selected_folder(choice, root) if choice else None})
+            except (OSError, RuntimeError, TimeoutError, KeyError, UnicodeError):
+                LOGGER.exception("FiL Save Image could not open the folder picker")
+                return web.json_response({"error": "Could not open the folder selection dialog."}, status=500)
+            except ValueError as error:
+                return web.json_response({"error": str(error)}, status=400)
 
     @routes.post(f"{prefix}/save")
     async def save_route(request):

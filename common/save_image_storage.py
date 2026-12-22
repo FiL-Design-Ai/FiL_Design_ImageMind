@@ -113,6 +113,25 @@ def safe_directory(root, parts):
     return path
 
 
+def output_folder_parts(value, root, *, outside_message=None):
+    """Translate a local absolute directory into safe parts within output."""
+    relative = Path(value)
+    if not relative.is_absolute() or ".." in relative.parts:
+        raise ValueError(outside_message or "The save folder must be inside the configured ComfyUI output directory.")
+    try:
+        relative = relative.relative_to(root)
+    except ValueError:
+        raise ValueError(
+            outside_message or "The save folder must be inside the configured ComfyUI output directory."
+        ) from None
+    parts = [] if relative == Path(".") else safe_parts(relative.as_posix())
+    current = root
+    for part in parts:
+        current = current / part
+        reject_links(current)
+    return parts
+
+
 def branch(prompt, node_id):
     """Read dependencies of this node's IMAGE input nearest to farthest."""
     if not isinstance(prompt, dict):
@@ -212,7 +231,7 @@ class Frame:
         }
 
 
-def render_path(frame, settings, serial):
+def render_path(frame, settings, serial, *, output_root=None):
     name = frame.name.strip().replace("\\", "/")
     if name:
         name_parts = safe_parts(name)
@@ -237,12 +256,16 @@ def render_path(frame, settings, serial):
             raise ValueError(f"Unknown filename tag {token.group()}.")
         return mapped[name]
 
-    folder = settings["folder"].strip().rstrip("/\\")
-    if settings["folder"].strip().startswith(("/", "\\")):
-        raise ValueError("Folder must be relative to ComfyUI output.")
-    parts = safe_parts(TOKEN.sub(replace, folder))
-    if parts and parts[0].lower() == "output":
-        parts.pop(0)
+    folder = settings["folder"].strip()
+    if Path(folder).is_absolute():
+        root = output_root if output_root is not None else Path(folder_paths.get_output_directory()).resolve()
+        parts = output_folder_parts(folder, root)
+    else:
+        if folder.startswith(("/", "\\")):
+            raise ValueError("Folder must be relative to ComfyUI output.")
+        parts = safe_parts(TOKEN.sub(replace, folder.rstrip("/\\")))
+        if parts and parts[0].lower() == "output":
+            parts.pop(0)
     auto = TOKEN.sub(replace, settings["autoDir"].strip())
     pattern = settings["pattern"].strip() or ("{input}" if frame.name else "Image")
     basename = TOKEN.sub(replace, pattern)
@@ -316,7 +339,7 @@ def save_frame(frame, settings, *, confirmed=False, global_disabled=False):
     caption = frame.caption if frame.caption else settings["text"]
     with TAKEN_LOCK:
         for index in range(frame.index + 1, frame.index + 10001):
-            parts = render_path(frame, settings, index)
+            parts = render_path(frame, settings, index, output_root=root)
             path = safe_directory(root, parts[:-1]) / parts[-1]
             rel = path.relative_to(root).as_posix()
             sidecars = {}

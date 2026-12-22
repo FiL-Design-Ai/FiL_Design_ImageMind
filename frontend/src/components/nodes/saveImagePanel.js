@@ -1200,7 +1200,7 @@ button:disabled {
 }
 </style><section>
 <div class="row"><label for="preset"><span data-si-text>Preset</span></label><select id="preset"><option value="Generate" data-si-option>Generate</option><option value="Dataset" data-si-option>Dataset</option><option value="Upscale" data-si-option>Upscale</option><option value="Publish" data-si-option>Publish</option></select><button class="flat" id="gear" title="Settings" data-si-attrs="title"><i>gear</i></button></div>
-<div class="row"><label for="folder"><span data-si-text>Folder</span></label><input id="folder" value="output"><button id="browse" title="Folder templates" data-si-attrs="title"><i>folder</i></button></div>
+<div class="row"><label for="folder"><span data-si-text>Folder</span></label><input id="folder" value="output"><button id="browse" type="button" title="Choose output folder" aria-label="Choose output folder" data-si-attrs="title aria-label"><i>folder</i></button></div>
 <div class="row"><label for="pattern"><span data-si-text>Filename</span></label><input id="pattern" value="FiL_{counter}" spellcheck=false></div>
 <div class="tags" aria-label="Filename tag order" data-si-attrs="aria-label"></div><div class="path"><i>turn</i><span id="resolved"></span></div>
 <div class="row"><label><span data-si-text>Format</span></label><div class="bar"></div></div>
@@ -1212,7 +1212,6 @@ button:disabled {
 <label class="opt"><span data-si-text>Auto folders</span><select id="autoDir"><option value="" data-si-option>Off</option><option value="{date}" data-si-option>Date</option><option value="{model}" data-si-option>Model</option><option value="{project}" data-si-option>Project</option><option value="{project}/{model}/{date}" data-si-option>Project / Model / Date</option><option value="{date}/{project}/{model}" data-si-option>Date / Project / Model</option></select></label><label class="opt" for="dateStyle"><span data-si-text>Date format</span><select id="dateStyle"><option>YYYY-MM-DD</option><option>DD-MM-YYYY</option><option>MM-DD-YYYY</option></select></label><label class="opt" for="digits"><span data-si-text>Counter digits</span><input type=range id="digits" min="1" max="8" value="4"><output id="digitsVal"></output></label><label class="opt" for="conflict"><span data-si-text>If file exists</span><select id="conflict"><option value="Next counter" data-si-option>Next counter</option><option value="Skip" data-si-option>Skip</option><option value="Overwrite" data-si-option>Overwrite</option></select></label><button class="switch" id="subfolders" role="switch" aria-checked="false"><span data-si-text>Keep subfolders</span></button></div></details><details ><summary><span data-si-text>Image Quality</span></summary><div class="opts"><label class="opt" for="q"><span data-si-text>Quality</span><input type=range id="q" min="1" max="100" value="95"><output id="qVal"></output></label><button class="switch" id="lossWeb" role="switch" aria-checked="false"><span data-si-text>WebP lossless</span></button><button class="switch" id="lossJxl" role="switch" aria-checked="true"><span data-si-text>JPEG XL lossless</span></button><button class="switch" id="print" role="switch" aria-checked="false"><span data-si-text>Print 300 PPI</span></button></div></details><details ><summary><span data-si-text>Metadata</span></summary><div class="opts"><button class="switch" id="civitai" role="switch" aria-checked="false"><span data-si-text>Civitai metadata</span></button><button class="switch" id="txt" role="switch" aria-checked="false"><span data-si-text>Save prompt .txt</span></button><input id="text" placeholder="Optic Scanner · caption" aria-label="Caption" data-si-attrs="placeholder aria-label"><button class="switch" id="meta" role="switch" aria-checked="false"><span data-si-text>Save metadata .json</span></button><button class="switch" id="strip" role="switch" aria-checked="false"><span data-si-text>Remove embedded metadata</span></button></div></details><details><summary><span data-si-text>Preview</span></summary><div class="opts"><label class="opt" for="height"><span data-si-text>Preview height</span><input type=range id="height" min="140" max="500" value="280"><output id="heightVal"></output></label><button class="switch" id="resolution" role="switch" aria-checked="true"><span data-si-text>Show resolution</span></button><button class="switch" id="bytes" role="switch" aria-checked="false"><span data-si-text>Show file size</span></button><button class="switch" id="navigation" role="switch" aria-checked="true"><span data-si-text>Show navigation</span></button></div></details><details><summary><span data-si-text>Visible controls</span></summary><div class="opts"><div class="chips"><button class="chip" aria-pressed="true"><span data-si-text>Open</span></button><button class="chip" aria-pressed="true"><span data-si-text>Copy</span></button><button class="chip" aria-pressed="true"><span data-si-text>Folder</span></button><button class="chip" aria-pressed="true">PNG</button><button class="chip" aria-pressed="true">JPG</button><button class="chip" aria-pressed="true">WEBP</button><button class="chip" aria-pressed="true">JXL</button></div></div></details><details ><summary><span data-si-text>Appearance</span></summary><div class="opts"><label class="opt" for="accent"><span data-si-text>Accent</span><input type="color" id="accent" value="#a4fe1b"></label><button class="switch" id="compact" role="switch" aria-checked="false"><span data-si-text>Compact spacing</span></button></div></details></div><footer><button id="reset"><span data-si-text>Reset defaults</span></button><button class="primary" id="store"></button></footer></dialog><dialog id="details"><strong id="heading"></strong><p id="message"></p><button class="primary" data-close><span data-si-text>OK</span></button></dialog>
 <dialog id="ask"><form><strong id="askTitle"></strong><p id="askText"></p><input id="presetName" maxlength="48" placeholder="Preset name" data-si-attrs="placeholder"><div class="split"><button type="button" id="no"><span data-si-text>Cancel</span></button><button class="primary" id="yes"><span data-si-text>OK</span></button></div></form></dialog>
 <dialog id="logs"><div class="split"><strong><span data-si-text>Save history</span></strong><button class="flat" data-close>✕</button></div><p><span data-si-text>Current session</span></p><div id="items"></div></dialog>
-<dialog id="dirs"><strong><span data-si-text>Folder</span></strong><input id="dir" list="choices"><datalist id="choices"><option>output</option><option>output/Space</option><option>output/{date}</option><option>output/Dataset</option></datalist><div class="split"><button data-close><span data-si-text>Cancel</span></button><button class="primary" id="apply"><span data-si-text>Apply</span></button></div></dialog>
 <dialog id="zoom"><img alt="Full size" data-si-attrs="alt"><button data-close><span data-si-text>Close</span></button></dialog>
 `
 
@@ -1436,15 +1435,6 @@ button:disabled {
   id('next').onclick = () => show(pos + 1)
   id('newTab').onclick = () => {
     if (frames[pos]) window.open(frames[pos].src, '_blank', 'noopener,noreferrer')
-  }
-  id('browse').onclick = () => {
-    id('dir').value = folder.value;
-    id('dirs').showModal()
-  }
-  id('apply').onclick = () => {
-    folder.value = id('dir').value;
-    id('dirs').close();
-    update()
   }
 
   function info(title, msg) {
@@ -1724,7 +1714,7 @@ button:disabled {
       body: JSON.stringify(payload)
     })
     const data = await resp.json()
-    if (resp.status === 409 && !payload.confirm) {
+    if (action === 'save' && resp.status === 409 && !payload.confirm) {
       if (await ask(() => l("Replace file?"), () => data.path || l("A file with this name already exists."), () => l("Replace"))) return post(action, {
         ...payload,
         confirm: true
@@ -1733,6 +1723,21 @@ button:disabled {
     }
     if (!resp.ok) throw Error(data.error || 'The action failed')
     return data
+  }
+  id('browse').onclick = async () => {
+    const browse = id('browse')
+    browse.disabled = true
+    try {
+      const { folder: selected } = await post('pick_folder', { folder: folder.value })
+      if (ready && typeof selected === 'string') {
+        folder.value = selected
+        update()
+      }
+    } catch (e) {
+      if (ready) info(() => l("Folder"), () => l(e.message))
+    } finally {
+      browse.disabled = false
+    }
   }
   id('open').onclick = async () => {
     try {
