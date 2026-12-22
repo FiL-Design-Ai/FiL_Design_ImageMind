@@ -1,7 +1,7 @@
 """Frontend contract for Model Resolution."""
 
 from ...brand import CATEGORY_IMAGE
-from ...model_resolution import DEFAULT_PROFILE, DEFAULT_RATIO, MAX_MP, MIN_MP, PROFILES
+from ...model_resolution import DEFAULT_PROFILE, DEFAULT_RATIO, MAX_MP, MIN_MP, MP_STEP, PROFILES
 from ..schema import NodeContract, NodeInputs, NodeOutput
 from ..widgets import _combo, _slider, _string
 
@@ -16,7 +16,7 @@ CONTRACT = NodeContract(
     inputs=NodeInputs(required=[
         _combo("profile", list(PROFILES), DEFAULT_PROFILE, label="Model"),
         _string("aspect_ratio", DEFAULT_RATIO, label="Aspect ratio"),
-        _slider("megapixels", PROFILES[DEFAULT_PROFILE]["default_mp"], MIN_MP, MAX_MP, 0.01, label="Target size"),
+        _slider("megapixels", PROFILES[DEFAULT_PROFILE]["default_mp"], MIN_MP, MAX_MP, MP_STEP, label="Target size"),
     ]),
     outputs=[
         NodeOutput(name="width", type="INT"),

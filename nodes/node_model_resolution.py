@@ -8,7 +8,7 @@ from comfy_extras.nodes_sd3 import EmptySD3LatentImage
 from nodes import EmptyLatentImage
 
 from ..common.contracts.nodes.model_resolution import CONTRACT
-from ..common.model_resolution import DEFAULT_PROFILE, DEFAULT_RATIO, MAX_MP, MIN_MP, PROFILES, calculate_resolution
+from ..common.model_resolution import DEFAULT_PROFILE, DEFAULT_RATIO, MAX_MP, MIN_MP, MP_STEP, PROFILES, calculate_resolution
 
 
 class FiLModelResolution(io.ComfyNode):
@@ -23,7 +23,7 @@ class FiLModelResolution(io.ComfyNode):
                 io.Combo.Input("profile", options=list(PROFILES), default=DEFAULT_PROFILE),
                 io.String.Input("aspect_ratio", default=DEFAULT_RATIO),
                 io.Float.Input("megapixels", default=PROFILES[DEFAULT_PROFILE]["default_mp"],
-                               min=MIN_MP, max=MAX_MP, step=0.01),
+                               min=MIN_MP, max=MAX_MP, step=MP_STEP),
             ],
             outputs=[io.Int.Output("width"), io.Int.Output("height"), io.Latent.Output("latent")],
         )

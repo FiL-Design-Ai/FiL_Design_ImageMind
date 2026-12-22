@@ -22,6 +22,12 @@ const megapixels = computed(() => Number(state.nodeState.megapixels));
 const unit = computed(() => t("mr_mp", "MP"));
 const quickLabel = (mp: number) => `${mp} ${unit.value}`;
 const quickSizes = computed(() => profile.value.quick_mp.map(quickLabel));
+const mpStep = computed(() => profile.value.min_mp === 0.0625 ? 0.0025 : 0.01);
+const ticks = computed(() => {
+  const { min_mp, quick_mp, max_mp } = profile.value;
+  // Avoid overlapping the long fractional minimum with the first preset.
+  return [...new Set([...(mpStep.value === 0.01 ? [min_mp] : []), ...quick_mp, max_mp])];
+});
 const vertical = computed(() => state.ui.vertical ?? (
   parts.value.length === 2 && Number(parts.value[0]) < Number(parts.value[1])
 ));
@@ -43,18 +49,16 @@ const size = computed(() => {
   const w = Number(match[1]);
   const h = Number(match[2]);
   if (w < 1 || h < 1) return null;
-  const scale = Math.sqrt(mp * 1024 * 1024 / (w * h));
-  let width = snap(w * scale, p.multiple);
-  let height = snap(h * scale, p.multiple);
+  let scale = Math.sqrt(mp * 1024 * 1024 / (w * h));
   if ("max_ratio" in p) {
     if (Math.max(w, h) > p.max_ratio * Math.min(w, h)) {
       return { valid: false, error: `1:${p.max_ratio} – ${p.max_ratio}:1` } as const;
     }
-    if (Math.max(width, height) > p.max_side) {
-      const bounded = p.max_side / Math.max(w, h);
-      width = snap(w * bounded, p.multiple);
-      height = snap(h * bounded, p.multiple);
-    }
+    scale = Math.max(p.min_side / Math.min(w, h), Math.min(scale, p.max_side / Math.max(w, h)));
+  }
+  let width = snap(w * scale, p.multiple);
+  let height = snap(h * scale, p.multiple);
+  if ("max_ratio" in p) {
     const short = Math.min(width, height);
     const area = p.max_mp * 1024 * 1024;
     const long = Math.min(Math.max(width, height), short * p.max_ratio,
@@ -127,17 +131,17 @@ function changeMp(event: Event, commit = false) {
     <div class="section">
       <label class="line target">
         <span>{{ t("mr_target", "Target size") }}</span>
-        <input type="number" step="0.01" :min="profile.min_mp" :max="profile.max_mp" :value="megapixels"
+        <input type="number" :step="mpStep" :min="profile.min_mp" :max="profile.max_mp" :value="megapixels"
           @input="changeMp($event)" @change="changeMp($event, true)" @keydown.enter.prevent="changeMp($event, true)" />
         <span>{{ unit }}</span>
       </label>
-      <input class="slider" type="range" step="0.01" :min="profile.min_mp" :max="profile.max_mp" :value="megapixels"
+      <input class="slider" type="range" :step="mpStep" :min="profile.min_mp" :max="profile.max_mp" :value="megapixels"
         :aria-label="t('mr_slider', 'Target size slider')" @input="changeMp($event)" />
       <div class="ticks" aria-hidden="true">
-        <span v-for="tick in [...new Set([profile.min_mp, ...profile.quick_mp, profile.max_mp])]" :key="tick"
+        <span v-for="tick in ticks" :key="tick"
           :style="{ left: `${100 * (tick - profile.min_mp) / (profile.max_mp - profile.min_mp)}%` }">{{ tick }}</span>
       </div>
-      <FilChipGrid class="quick" :columns="4" :model-value="quickLabel(megapixels)" :options="quickSizes"
+      <FilChipGrid class="quick" :columns="quickSizes.length" :model-value="quickLabel(megapixels)" :options="quickSizes"
         :aria-label="t('mr_quick', 'Quick sizes')" @update:model-value="state.nodeState.megapixels = Number.parseFloat($event)" />
     </div>
 
@@ -186,7 +190,8 @@ input:not([type="range"]) {
 .ratio-input input, .target input { text-align: center; }
 .target { display: flex; align-items: center; gap: 6px; color: var(--fil-muted); }
 .target span:first-child { flex: 1; }
-.target input { width: 63px; }
+.target input { width: 80px; }
+.quick :deep(.fil-w-chip) { padding-inline: 1px; }
 .slider { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--fil-accent); cursor: pointer; }
 .ticks { position: relative; height: 15px; margin: 2px 9px 4px; font-size: 10px; color: var(--fil-muted); }
 .ticks span { position: absolute; transform: translateX(-50%); }

@@ -21,9 +21,10 @@ from FiL_Design_ImageMind.nodes.node_model_resolution import FiLModelResolution
     ("minimax_h3_image", "1:1", 16, (4096, 4096)),
     ("minimax_h3_image", "21:9", 16, (6272, 2688)),
     ("minimax_h3_image", "1:1", 20, (4576, 4576)),
-    ("krea_2_turbo", "1:1", 1, (1024, 1024)),
-    ("krea_2_turbo", "1:1", 4, (2048, 2048)),
-    ("krea_2_turbo", "1:1", (1032 / 1024) ** 2, (1024, 1024)),
+    ("krea_2", "1:1", 0.5, (720, 720)),
+    ("krea_2", "1:1", 1, (1024, 1024)),
+    ("krea_2", "1:1", 4, (2048, 2048)),
+    ("krea_2", "1:1", (1032 / 1024) ** 2, (1024, 1024)),
     ("z_image", "1:1", 1, (1024, 1024)),
     ("z_image", "1:1", 1.56, (1280, 1280)),
     ("qwen_image", "1:1", 1.68, (1328, 1328)),
@@ -34,12 +35,15 @@ from FiL_Design_ImageMind.nodes.node_model_resolution import FiLModelResolution
     ("moss_image", "1:1", 1.5, (1248, 1248)),
     ("moss_image", "1:1", 2, (1456, 1456)),
     ("moss_image", "1:1", 4, (2048, 2048)),
+    ("ideogram_4_6_dev", "1:1", 0.0625, (256, 256)),
+    ("ideogram_4_6_dev", "6:1", 0.0625, (1536, 256)),
+    ("ideogram_4_6_dev", "1:6", 0.25, (256, 1536)),
+    ("ideogram_4_6_dev", "1:1", 2.25, (1536, 1536)),
     ("ideogram_4_6_dev", "1:1", 16, (4096, 4096)),
     ("ideogram_4_6_dev", "6:1", 16, (8160, 1360)),
     ("hidream_i1_dev", "1:1", 1, (1024, 1024)),
     ("wan_21", "26:15", 0.38, (832, 480)),
     ("wan_21", "16:9", 0.88, (1280, 720)),
-    ("krea_2_raw", "1:1", 1, (1024, 1024)),
 ])
 def test_dimensions(profile, ratio, mp, expected):
     assert calculate_resolution(profile, ratio, mp) == expected
@@ -55,8 +59,14 @@ def test_matches_stock_resolution_selector_and_manual_ratio():
 @pytest.mark.parametrize("profile", list(PROFILES))
 def test_preset_extremes_and_inverse(ratio, profile):
     inverse = ":".join(reversed(ratio.split(":")))
-    for mp in (PROFILES[profile]["min_mp"], PROFILES[profile]["max_mp"]):
-        assert calculate_resolution(profile, ratio, mp) == calculate_resolution(profile, inverse, mp)[::-1]
+    p = PROFILES[profile]
+    for mp in {p["min_mp"], p["default_mp"], *p["quick_mp"], p["max_mp"]}:
+        width, height = calculate_resolution(profile, ratio, mp)
+        assert (height, width) == calculate_resolution(profile, inverse, mp)
+        assert width % p["multiple"] == height % p["multiple"] == 0
+        assert p["min_side"] <= height <= width <= p["max_side"]
+        if profile == "ideogram_4_6_dev":
+            assert width <= 6 * height and width * height <= 4096**2
 
 
 @pytest.mark.parametrize(("profile", "ratio", "mp"), [
@@ -64,6 +74,7 @@ def test_preset_extremes_and_inverse(ratio, profile):
     ("moss_image", "1:1", 0.24),
     ("moss_image", "1:1", 4.01),
     ("ideogram_4_6_dev", "1:7", 1),
+    ("ideogram_4_6_dev", "1:1", 0.0624),
     ("ideogram_4_6_dev", "7:1", 1),
     ("ideogram_4_6_dev", "1:1", 16.01),
     ("minimax_h3_image", "0:1", 8),
@@ -73,8 +84,8 @@ def test_preset_extremes_and_inverse(ratio, profile):
     ("minimax_h3_image", "1:1", float("nan")),
     ("minimax_h3_image", "1:1", float("inf")),
     ("minimax_h3_image", "1:1", 20.01),
-    ("krea_2_turbo", "1:1", 0.99),
-    ("krea_2_raw", "1:1", 1.01),
+    ("krea_2", "1:1", 0.49),
+    ("krea_2", "1:1", 4.01),
     ("z_image", "1:1", 2.26),
 ])
 def test_rejects_invalid_input(profile, ratio, mp):
@@ -122,8 +133,7 @@ class LatentFormatStub:
 
 
 @pytest.mark.parametrize(("profile", "model", "stock_node", "shape"), [
-    ("krea_2_turbo", Krea2, lambda w, h: EmptyLatentImage().generate(w, h)[0], (1, 16, 1, 128, 128)),
-    ("krea_2_raw", Krea2, lambda w, h: EmptyLatentImage().generate(w, h)[0], (1, 16, 1, 128, 128)),
+    ("krea_2", Krea2, lambda w, h: EmptyLatentImage().generate(w, h)[0], (1, 16, 1, 128, 128)),
     ("qwen_image", QwenImage, lambda w, h: EmptySD3LatentImage.execute(w, h).result[0], (1, 16, 1, 166, 166)),
 ])
 def test_model_matches_stock_latent_after_sampler_adaptation(profile, model, stock_node, shape):
