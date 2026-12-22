@@ -86,24 +86,36 @@ test("all installed ImageMind input slots route through Channel and preserve loc
               (!i.widget || i.name.trim().toLowerCase() === input.name.trim().toLowerCase()));
             const expected = [String(source.id), 0];
             receiver.properties.fil_wireless = {};
+            // Show Any keeps text for manual entry and existing workflows only.
+            // Neither Channel mode may silently create a second input.
+            const manualOnly = nodeType === "FiLShowAny" && input.name === "text";
+            const localText = receiver.widgets?.find(w => w.name === "text")?.value;
             const auto = await prompt(receiver, input.name);
             const autoLinked = JSON.stringify(auto) === JSON.stringify(expected);
-            if (eligible.length === 1 && !autoLinked) failures.push(`${nodeType}.${input.name}: automatic delivery missing ${JSON.stringify({ auto, source: source.outputs[0].type, channel: channel.inputs[slot].label, receiver: receiver.inputs.map((i) => ({ name: i.name, type: i.type, widget: i.widget })) })}`);
-            if (eligible.length > 1 && autoLinked) failures.push(`${nodeType}.${input.name}: ambiguous inputs auto-filled`);
+            const autoDestinations = linkedNames(receiver, source);
             receiver.properties.fil_wireless = { subs: { [input.name]: input.name } };
             const manual = await prompt(receiver, input.name);
             const manualLinked = JSON.stringify(manual) === JSON.stringify(expected);
-            if (!manualLinked) failures.push(`${nodeType}.${input.name}: explicit delivery missing (${JSON.stringify(manual)})`);
             const received = linkedNames(receiver, source);
-            if (received.length !== 1 || received[0] !== input.name) failures.push(`${nodeType}.${input.name}: unexpected destinations ${received.join(", ")}`);
+            if (manualOnly) {
+              if (typeof localText !== "string" || auto !== localText || manual !== localText ||
+                  autoDestinations.length || received.length) {
+                failures.push(`${nodeType}.text: Channel must preserve local text ${JSON.stringify({ localText, auto, manual, autoDestinations, received })}`);
+              }
+            } else {
+              if (eligible.length === 1 && !autoLinked) failures.push(`${nodeType}.${input.name}: automatic delivery missing ${JSON.stringify({ auto, source: source.outputs[0].type, channel: channel.inputs[slot].label, receiver: receiver.inputs.map((i) => ({ name: i.name, type: i.type, widget: i.widget })) })}`);
+              if (eligible.length > 1 && autoLinked) failures.push(`${nodeType}.${input.name}: ambiguous inputs auto-filled`);
+              if (!manualLinked) failures.push(`${nodeType}.${input.name}: explicit delivery missing (${JSON.stringify(manual)})`);
+              if (received.length !== 1 || received[0] !== input.name) failures.push(`${nodeType}.${input.name}: unexpected destinations ${received.join(", ")}`);
+            }
             const restored = receiver.inputs.every((i) => i.link == null);
             if (!restored) failures.push(`${nodeType}.${input.name}: temporary wire survived prompt`);
             // Core may randomize native seed widgets during queue, so exclude their cycles.
             const local = before === JSON.stringify(localValues());
             if (!local) failures.push(`${nodeType}.${input.name}: local non-seed values changed`);
             report.push({ node: nodeType, input: input.name, type: input.type,
-              automatic: autoLinked ? "PASS" : eligible.length > 1 ? "AMBIGUOUS" : "FAIL",
-              manual: manualLinked ? "PASS" : "FAIL", local, restored });
+              automatic: manualOnly ? "LOCAL" : autoLinked ? "PASS" : eligible.length > 1 ? "AMBIGUOUS" : "FAIL",
+              manual: manualOnly ? "LOCAL" : manualLinked ? "PASS" : "FAIL", local, restored });
             receiver.properties.fil_wireless = {};
             app.graph.remove(channel);
             app.graph.remove(source);
