@@ -78,6 +78,18 @@ class SaveImageTest(unittest.TestCase):
                 self.save(**config)
         self.assertEqual(list(self.output.rglob("*.png")), [])
 
+    def test_accepts_absolute_folder_inside_output(self):
+        nested = self.output / "output" / "Экспорт"
+        result = self.save(folder=str(nested), pattern="preview")
+        self.assertEqual(result["path"], "output/Экспорт/preview.png")
+        self.assertTrue((nested / "preview.png").is_file())
+
+    def test_rejects_absolute_folder_outside_output(self):
+        other = self.output.parent / "other"
+        with self.assertRaisesRegex(ValueError, "must be inside the configured ComfyUI output"):
+            self.save(folder=str(other))
+        self.assertFalse(other.exists())
+
     def test_reparse_point_rejected(self):
         outside = self.output.parent / "outside"
         outside.mkdir()
@@ -88,6 +100,8 @@ class SaveImageTest(unittest.TestCase):
             self.skipTest("Test process cannot create symbolic links.")
         with self.assertRaises(ValueError):
             self.save(folder="alias")
+        with self.assertRaises(ValueError):
+            self.save(folder=str(self.output / "alias"))
         self.assertEqual(list(outside.iterdir()), [])
 
     def test_all_encoders(self):
