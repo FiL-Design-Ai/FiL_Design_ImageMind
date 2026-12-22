@@ -69,36 +69,32 @@ describe("show_any.ts — source slot auto-connection prioritization", () => {
     expect(result?.slot.name).toBe("source");
   });
 
-  it("prioritizes source input for findInputSlot even when connecting STRING type", () => {
-    const { node } = createMockShowAnyNode();
-    const slotIdx = (node as unknown as { findInputSlot: (type: string, free?: boolean) => number }).findInputSlot("STRING", true);
-
-    expect(slotIdx).toBe(0);
+  it.each(["STRING", "IMAGE", "LATENT", "INT", "*"])("routes %s only to source", (type) => {
+    const { node, proto } = createMockShowAnyNode();
+    const findSlot = proto.findSlotByType as (...args: unknown[]) => unknown;
+    const connect = proto.onConnectInput as (...args: unknown[]) => boolean;
+    expect(findSlot.call(node, true, type)).toBe(0);
+    expect(connect.call(node, 0, type)).toBe(true);
+    expect(connect.call(node, 1, type)).toBe(false);
   });
 
-  it("prioritizes source input for findSlotByType", () => {
-    const { node } = createMockShowAnyNode();
-    const slotIdx = (node as unknown as { findSlotByType: (isInput: boolean, type: string) => number }).findSlotByType(true, "STRING");
-
-    expect(slotIdx).toBe(0);
+  it("does not offer text when the universal input is occupied", () => {
+    const { node, proto } = createMockShowAnyNode();
+    node.inputs[0].link = 1;
+    const findByType = proto.findInputByType as (...args: unknown[]) => unknown;
+    const findSlot = proto.findSlotByType as (...args: unknown[]) => unknown;
+    expect(findByType.call(node, "STRING")).toBeUndefined();
+    expect(findSlot.call(node, true, "STRING", false, true, true)).toBe(-1);
   });
 
-  it("connectByType connects directly to source (slot 0)", () => {
-    const { node } = createMockShowAnyNode();
-    const sourceNode = {} as LGraphNode;
-    (node as unknown as { connectByType: (slot: number, src: LGraphNode, type: string) => boolean }).connectByType(0, sourceNode, "STRING");
-
-    expect(node.connect).toHaveBeenCalledWith(0, sourceNode, 0);
-  });
-
-  it("falls back to standard behavior when source slot is already occupied", () => {
-    const { node } = createMockShowAnyNode();
-    // Occupy source slot with link 1
-    node.inputs![0].link = 1;
-
-    // Now findInputSlot for STRING should fall back and locate text (slot 1)
-    const slotIdx = (node as unknown as { findInputSlot: (type: string, free?: boolean) => number }).findInputSlot("STRING", true);
-    expect(slotIdx).toBe(1);
+  it("rejects a second connection while a legacy text link is connected", () => {
+    const { node, proto } = createMockShowAnyNode();
+    node.inputs[1].link = 1;
+    const findByType = proto.findInputByType as (...args: unknown[]) => unknown;
+    const connect = proto.onConnectInput as (...args: unknown[]) => boolean;
+    expect(findByType.call(node, "IMAGE")).toBeUndefined();
+    expect(connect.call(node, 0, "IMAGE")).toBe(false);
+    expect(node.inputs[1].link).toBe(1);
   });
 });
 

@@ -388,96 +388,36 @@ export const showAnyNode: NodeModule = {
       return result;
     };
 
-    // Prioritize the universal `source` input for any automatic connection (Search-on-Drag, connectByType, etc.)
-    // while keeping the `text` slot accessible for explicit manual drops.
+    // Keep the text slot addressable for old workflows and manual fallback.
+    // Every new connection goes through the universal source slot.
     interface HostSlotConnectProto {
+      onConnectInput?: (index: number, ...args: unknown[]) => boolean | undefined;
       findInputByType?: (type: unknown) => { index: number; slot: unknown } | undefined;
-      findInputSlot?: (type: string, free_slot?: boolean) => number;
-      findSlotByType?: (isInput: boolean, type: unknown, ...rest: unknown[]) => number;
-      findConnectByTypeSlot?: (isInput: boolean, targetNode: unknown, type: unknown, options: unknown) => number | undefined;
-      connectByType?: (slot: number, source_node: LGraphNode, source_slotType: string, opts?: unknown) => unknown;
+      findSlotByType?: (isInput: boolean, type: unknown, ...args: unknown[]) => unknown;
     }
     const slotConnectProto = p as unknown as HostSlotConnectProto;
-
-    const originalFindInputByType = slotConnectProto.findInputByType;
-    slotConnectProto.findInputByType = function (this: LGraphNode, type: unknown) {
-      const sourceSlot = this.inputs?.find((i) => i.name === "source");
-      const id = inputLinkId(this, sourceSlot);
-      if (sourceSlot && (id == null || (graphLink(this.graph, id) as { _dragging?: boolean } | undefined)?._dragging)) {
-        const index = this.inputs!.indexOf(sourceSlot);
-        return { index, slot: sourceSlot };
-      }
-      return originalFindInputByType ? originalFindInputByType.call(this, type) : undefined;
+    const originalConnectInput = slotConnectProto.onConnectInput;
+    slotConnectProto.onConnectInput = function (this: LGraphNode, index, ...args) {
+      if (this.inputs?.[index]?.name !== "source" || inputConnected(this, "text")) return false;
+      return originalConnectInput?.call(this, index, ...args) !== false;
     };
 
-    const originalFindInputSlot = slotConnectProto.findInputSlot;
-    slotConnectProto.findInputSlot = function (this: LGraphNode, type: string, free_slot?: boolean) {
-      const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
-      if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1) {
-        const slot = this.inputs![sourceSlotIdx];
-        if (!free_slot || !inputConnected(this, slot)) {
-          return sourceSlotIdx;
-        }
+    slotConnectProto.findInputByType = function (this: LGraphNode) {
+      const index = this.inputs?.findIndex(slot => slot.name === "source") ?? -1;
+      if (index < 0 || inputConnected(this, "text")) return;
+      const slot = this.inputs![index];
+      const id = inputLinkId(this, slot);
+      if (id == null || (graphLink(this.graph, id) as { _dragging?: boolean } | undefined)?._dragging) {
+        return { index, slot };
       }
-      return originalFindInputSlot ? originalFindInputSlot.apply(this, [type, free_slot]) : -1;
     };
 
     const originalFindSlotByType = slotConnectProto.findSlotByType;
-    slotConnectProto.findSlotByType = function (this: LGraphNode, isInput: boolean, type: unknown, ...rest: unknown[]) {
-      if (isInput) {
-        const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
-        if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1) {
-          const slot = this.inputs![sourceSlotIdx];
-          const freeSlot = rest[1] as boolean | undefined;
-          if (!freeSlot || !inputConnected(this, slot)) {
-            return sourceSlotIdx;
-          }
-        }
-      }
-      return originalFindSlotByType ? originalFindSlotByType.apply(this, [isInput, type, ...rest]) : -1;
-    };
-
-    const originalFindConnectByTypeSlot = slotConnectProto.findConnectByTypeSlot;
-    slotConnectProto.findConnectByTypeSlot = function (
-      this: LGraphNode,
-      isInput: boolean,
-      targetNode: unknown,
-      type: unknown,
-      options: unknown
-    ) {
-      if (isInput) {
-        const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
-        if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1) {
-          const slot = this.inputs![sourceSlotIdx];
-          if (!inputConnected(this, slot)) {
-            return sourceSlotIdx;
-          }
-        }
-      }
-      return originalFindConnectByTypeSlot
-        ? originalFindConnectByTypeSlot.apply(this, [isInput, targetNode, type, options])
-        : undefined;
-    };
-
-    const originalConnectByType = slotConnectProto.connectByType;
-    slotConnectProto.connectByType = function (
-      this: LGraphNode,
-      slot: number,
-      source_node: LGraphNode,
-      source_slotType: string,
-      opts?: unknown
-    ) {
-      const sourceSlotIdx = this.inputs?.findIndex((i) => i.name === "source");
-      if (sourceSlotIdx !== undefined && sourceSlotIdx !== -1 && !inputConnected(this, sourceSlotIdx)) {
-        return (this as unknown as { connect: (targetSlot: number, src: LGraphNode, srcSlot: number) => unknown }).connect(
-          sourceSlotIdx,
-          source_node,
-          slot
-        );
-      }
-      return originalConnectByType
-        ? originalConnectByType.apply(this, [slot, source_node, source_slotType, opts])
-        : null;
+    slotConnectProto.findSlotByType = function (this: LGraphNode, isInput, type, ...args) {
+      if (!isInput) return originalFindSlotByType?.call(this, isInput, type, ...args) ?? -1;
+      const index = this.inputs?.findIndex(slot => slot.name === "source") ?? -1;
+      if (index < 0 || inputConnected(this, "text") || (args[2] && inputConnected(this, index))) return -1;
+      return args[0] ? this.inputs![index] : index;
     };
 
     // ComfyUI delivers the standard result to the workflow that owns the prompt.

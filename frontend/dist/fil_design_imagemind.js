@@ -10638,82 +10638,42 @@ var US, WS, GS, KS, qS, JS = r((() => {
 				let t = u?.apply(this, e), [n, r] = e, i = typeof r == "number" ? this.inputs?.[r] : void 0, a = this._filShowAnyState?.ui;
 				return n === 1 && i?.name && WS.includes(i.name) && a && (delete a.text, delete a.data_type, delete a.images), RS(this), t;
 			};
-			let d = n, f = d.findInputByType;
-			d.findInputByType = function(e) {
-				let t = this.inputs?.find((e) => e.name === "source"), n = s(this, t);
-				return t && (n == null || o(this.graph, n)?._dragging) ? {
-					index: this.inputs.indexOf(t),
+			let d = n, f = d.onConnectInput;
+			d.onConnectInput = function(e, ...t) {
+				return this.inputs?.[e]?.name !== "source" || c(this, "text") ? !1 : f?.call(this, e, ...t) !== !1;
+			}, d.findInputByType = function() {
+				let e = this.inputs?.findIndex((e) => e.name === "source") ?? -1;
+				if (e < 0 || c(this, "text")) return;
+				let t = this.inputs[e], n = s(this, t);
+				if (n == null || o(this.graph, n)?._dragging) return {
+					index: e,
 					slot: t
-				} : f ? f.call(this, e) : void 0;
+				};
 			};
-			let p = d.findInputSlot;
-			d.findInputSlot = function(e, t) {
-				let n = this.inputs?.findIndex((e) => e.name === "source");
-				if (n !== void 0 && n !== -1) {
-					let e = this.inputs[n];
-					if (!t || !c(this, e)) return n;
-				}
-				return p ? p.apply(this, [e, t]) : -1;
-			};
-			let m = d.findSlotByType;
+			let p = d.findSlotByType;
 			d.findSlotByType = function(e, t, ...n) {
-				if (e) {
-					let e = this.inputs?.findIndex((e) => e.name === "source");
-					if (e !== void 0 && e !== -1) {
-						let t = this.inputs[e];
-						if (!n[1] || !c(this, t)) return e;
-					}
-				}
-				return m ? m.apply(this, [
-					e,
-					t,
-					...n
-				]) : -1;
+				if (!e) return p?.call(this, e, t, ...n) ?? -1;
+				let r = this.inputs?.findIndex((e) => e.name === "source") ?? -1;
+				return r < 0 || c(this, "text") || n[2] && c(this, r) ? -1 : n[0] ? this.inputs[r] : r;
 			};
-			let h = d.findConnectByTypeSlot;
-			d.findConnectByTypeSlot = function(e, t, n, r) {
-				if (e) {
-					let e = this.inputs?.findIndex((e) => e.name === "source");
-					if (e !== void 0 && e !== -1) {
-						let t = this.inputs[e];
-						if (!c(this, t)) return e;
-					}
-				}
-				return h ? h.apply(this, [
-					e,
-					t,
-					n,
-					r
-				]) : void 0;
-			};
-			let g = d.connectByType;
-			d.connectByType = function(e, t, n, r) {
-				let i = this.inputs?.findIndex((e) => e.name === "source");
-				return i !== void 0 && i !== -1 && !c(this, i) ? this.connect(i, t, e) : g ? g.apply(this, [
-					e,
-					t,
-					n,
-					r
-				]) : null;
-			};
-			let _ = n.onExecuted;
+			let m = n.onExecuted;
 			n.onExecuted = function(e, ...t) {
-				let n = _?.apply(this, [e, ...t]);
+				let n = m?.apply(this, [e, ...t]);
 				return this.imgs && delete this.imgs, zS(this, e), n;
 			};
-			let v = n.onDrawBackground;
+			let h = n.onDrawBackground;
 			n.onDrawBackground = function(e, ...t) {
 				let n = this;
-				return n.imgs && delete n.imgs, v?.apply(this, [e, ...t]);
+				return n.imgs && delete n.imgs, h?.apply(this, [e, ...t]);
 			};
-			let y = n.onDrawForeground;
+			let g = n.onDrawForeground;
 			n.onDrawForeground = function(e, ...t) {
 				let n = this;
-				return n.imgs && delete n.imgs, y?.apply(this, [e, ...t]);
+				return n.imgs && delete n.imgs, g?.apply(this, [e, ...t]);
 			};
-			let b = n.onRemoved;
+			let _ = n.onRemoved;
 			n.onRemoved = function(...e) {
-				return Yd(this), b?.apply(this, e);
+				return Yd(this), _?.apply(this, e);
 			}, Qx(n, WS, "_filShowAnyState"), pf(e);
 		}
 	};
@@ -34593,6 +34553,13 @@ function pY(e, t, n) {
 	}
 	return (o) => {
 		if (!n.includes(o.name)) return;
+		if (t.type === "FiLShowAny" && o.name === "text" && !c(t, o)) return {
+			anchor: e,
+			target: e,
+			fixed: !1,
+			hidden: !0,
+			dy: 0
+		};
 		let s = r.get(o.name);
 		if (s) return {
 			anchor: s,

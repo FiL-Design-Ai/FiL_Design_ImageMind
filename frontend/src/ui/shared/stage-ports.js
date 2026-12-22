@@ -45,6 +45,8 @@ function fieldTargets(panel, node, names) {
   }
   return slot => {
     if (!names.includes(slot.name)) return;
+    if (node.type === "FiLShowAny" && slot.name === "text" && !inputConnected(node, slot))
+      return {anchor:panel,target:panel,fixed:false,hidden:true,dy:0};
     const field = fields.get(slot.name);
     if (field) return {anchor:field,target:field,fixed:true,hidden:false,dy:0};
     // A conditional control (for example Color Wizard saturation) only
