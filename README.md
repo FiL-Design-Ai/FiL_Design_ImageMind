@@ -1,11 +1,22 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="FiL Design ImageMind" width="100%">
+  <img src="docs/images/hero.png" alt="FiL Design ImageMind for ComfyUI — image analysis, prompting, sampling and upscaling" width="100%">
 </p>
 
-<h1 align="center">FiL Design ImageMind</h1>
+<p align="center">
+  <a href="#installation">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#node-reference">Nodes</a> ·
+  <a href="#provider-setup">Providers</a> ·
+  <a href="#english">English</a> ·
+  <a href="#русский">Русский</a>
+</p>
+
+## Inside the node pack
 
 <p align="center">
-  AI-powered ComfyUI node pack for image analysis, prompt engineering, tiled upscaling, sampling, model cycling and colour work in one coherent, themed UI.
+  <a href="docs/images/style-mixer-default.png"><img src="docs/images/style-mixer-default.png" width="32%" align="top" alt="Style Mixer"></a>
+  <a href="docs/images/model-resolution-default.png"><img src="docs/images/model-resolution-default.png" width="32%" align="top" alt="Model Resolution"></a>
+  <a href="docs/images/two-stage-sampler-v2-default.png"><img src="docs/images/two-stage-sampler-v2-default.png" width="32%" align="top" alt="Two Stage Sampler V2"></a>
 </p>
 
 <p align="center">
@@ -13,52 +24,18 @@
   <a href="https://www.python.org/"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python"></a>
   <a href="https://github.com/comfyanonymous/ComfyUI"><img alt="ComfyUI 0.3.60+" src="https://img.shields.io/badge/ComfyUI-0.3.60%2B-111111?style=flat-square"></a>
   <a href="https://docs.comfy.org/custom-nodes/backend/lifecycle"><img alt="ComfyUI API V3" src="https://img.shields.io/badge/ComfyUI_API-V3-7c5cff?style=flat-square"></a>
-  <a href="#node-reference"><img alt="Nodes" src="https://img.shields.io/badge/Nodes-32-f08a45?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square"></a>
 </p>
 
-<p align="center">
-  <a href="#installation">Installation</a> -
-  <a href="#quick-start">Quick start</a> -
-  <a href="#node-reference">Nodes</a> -
-  <a href="#provider-setup">Providers</a> -
-  <a href="#screenshots">Screenshots</a>
-</p>
-
-<p align="center">
-  <a href="#english">English</a> / <a href="#русский">Русский</a>
-</p>
-
----
-
 ## English
 
-- [What is this](#what-is-this)
-- [Why ImageMind](#why-imagemind)
-- [Start here](#start-here)
-- [Interface preview](#interface-preview)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Provider setup](#provider-setup)
-- [Quick start](#quick-start)
-- [Examples](#examples)
-- [Node reference](#node-reference)
-- [Tiled upscale pipeline](#tiled-upscale-pipeline)
-- [Prompting system](#prompting-system)
-- [Settings](#settings)
-- [Themes and localization](#themes-and-localization)
-- [HTTP API](#http-api)
-- [Screenshots](#screenshots)
-- [Troubleshooting](#troubleshooting)
-- [Development](#development)
-- [Project layout](#project-layout)
-- [Privacy & security](#privacy--security)
+[Start here](#start-here) · [Requirements](#requirements) · [Examples](#examples) · [Themes and localization](#themes-and-localization)
 
 ### What is this
 
 A custom node pack for **ComfyUI**, written against the **V3 node API** (`io.ComfyNode`,
 declarative `define_schema()`, async `execute()`), with a Vue 3 + TypeScript frontend bundled
-into `frontend/dist`. It covers four main areas across 32 node types:
+into `frontend/dist`. It covers four main areas:
 
 | Area | What you get |
 |---|---|
@@ -93,14 +70,6 @@ image pipeline with themed controls, cycle model checkpoints automatically, or g
 | Automatically cycle through LoRA adapters | 🧬 LoRA Loader |
 | Prepare a LoRA dataset with aspect-bucketing | 📚 LoRA Dataset Forge |
 | Try the pack without cloud keys | Ollama or LM Studio as the provider |
-
-### Interface preview
-
-| Optic Scanner | Style Mixer | Tile Assembly |
-|---|---|---|
-| ![FiL Optic Scanner node](docs/images/optic-scanner.png) | ![FiL Style Mixer node](docs/images/style-mixer.png) | ![FiL Tile Assembly node](docs/images/tile-assembly.png) |
-
-The full gallery, grouped by category, is under [Screenshots](#screenshots).
 
 ### Requirements
 
@@ -217,13 +186,13 @@ Five core workflows the pack simplifies into compact node chains:
 
 ### Themes and localization
 
-All 32 panels use green Default. Earlier theme selections are ignored. In **Settings → FiL ImageMind**, **Panel language** switches the open panels between English and Russian without reloading the workflow.
+All panels use green Default. Earlier theme selections are ignored. In **Settings → FiL ImageMind**, **Panel language** switches the open panels between English and Russian without reloading the workflow.
 
 On a Seed row, click the die next to **+** to pick a new random number and keep it fixed for subsequent runs. Click it again to pick another number. If a wire supplies the seed, change it at the source.
 
 ### Node reference
 
-All 32 nodes, grouped by category. Ranges below are the real schema limits.
+Nodes are grouped by category. Ranges below are the real schema limits.
 
 #### 🎨 FiL Design/🧠 LLM
 
@@ -827,26 +796,13 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 
 ## Русский
 
-- [Что это](#что-это-1)
-- [Зачем ImageMind](#зачем-imagemind-1)
-- [С чего начать](#с-чего-начать-1)
-- [Превью интерфейса](#превью-интерфейса-1)
-- [Требования](#требования-1)
-- [Установка](#установка)
-- [Настройка провайдеров](#настройка-провайдеров-1)
-- [Быстрый старт](#быстрый-старт-1)
-- [Примеры](#примеры-1)
-- [Справочник по узлам](#справочник-по-узлам-1)
-- [Конвейер тайлового апскейла](#конвейер-тайлового-апскейла-1)
-- [Система промптинга](#система-промптинга-1)
-- [Настройки](#настройки-1)
-- [Темы и локализация](#темы-и-локализация)
+[Установка](#установка) · [Быстрый старт](#быстрый-старт) · [Узлы](#справочник-по-узлам) · [Провайдеры](#настройка-провайдеров-и-ввод-api-ключей) · [Темы и язык](#темы-и-локализация) · [English](#english)
 
 ### Что это
 
 Набор кастомных узлов для **ComfyUI** на **V3 API** (`io.ComfyNode`, декларативный
 `define_schema()`, асинхронный `execute()`) с фронтендом на Vue 3 + TypeScript, собранным в
-`frontend/dist`. Четыре основных направления (32 типа узлов):
+`frontend/dist`. Четыре основных направления:
 
 | Направление | Что даёт |
 |---|---|
@@ -958,7 +914,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 
 ### Темы и локализация
 
-Все 32 панели используют зелёную тему Default. Прежний выбор темы игнорируется. В **Settings → FiL ImageMind** параметр **Panel language** переключает открытые панели между русским и английским без перезагрузки графа.
+Все панели используют зелёную тему Default. Прежний выбор темы игнорируется. В **Settings → FiL ImageMind** параметр **Panel language** переключает открытые панели между русским и английским без перезагрузки графа.
 
 Нажми кубик рядом с **+** в поле сида. Узел выберет новое случайное число и сохранит его для следующих запусков. Повторное нажатие даст другое число. Если сид поступает по проводу, меняй его в узле-источнике.
 
