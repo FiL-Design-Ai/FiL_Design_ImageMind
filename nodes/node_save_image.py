@@ -127,7 +127,7 @@ def register_save_image_routes(routes, prefix, reject_cross_site):
                 root = Path(folder_paths.get_output_directory()).resolve()
                 choice = await pick_folder(initial_folder(folder, root), root)
                 return web.json_response({"folder": selected_folder(choice, root) if choice else None})
-            except (OSError, RuntimeError, TimeoutError, KeyError, UnicodeError):
+            except (OSError, RuntimeError, asyncio.TimeoutError, KeyError, UnicodeError):
                 LOGGER.exception("FiL Save Image could not open the folder picker")
                 return web.json_response({"error": "Could not open the folder selection dialog."}, status=500)
             except ValueError as error:

@@ -73,7 +73,7 @@ def test_picker_route_guards_selection_and_cancellation(tmp_path, monkeypatch):
     child = tmp_path / "Экспорт"
     child.mkdir()
     local = True
-    picker = AsyncMock(side_effect=[str(child), None, str(tmp_path.parent)])
+    picker = AsyncMock(side_effect=[str(child), None, str(tmp_path.parent), asyncio.TimeoutError()])
     monkeypatch.setattr(node_save_image, "pick_folder", picker)
     monkeypatch.setattr(node_save_image, "local_windows_client", lambda request: local)
     monkeypatch.setattr(node_save_image.folder_paths, "get_output_directory", lambda: str(tmp_path))
@@ -105,5 +105,8 @@ def test_picker_route_guards_selection_and_cancellation(tmp_path, monkeypatch):
             response = await client.post(path, **args)
             assert response.status == 400
             assert "inside the configured ComfyUI output" in (await response.json())["error"]
+            response = await client.post(path, **args)
+            assert response.status == 500
+            assert (await response.json())["error"] == "Could not open the folder selection dialog."
 
     asyncio.run(exercise())
