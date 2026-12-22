@@ -11,6 +11,7 @@ import { app } from "/scripts/app.js";
 import { classicPresentation, wireKeys } from "./classic-presentation.js";
 import { dockChannel } from "./channel-ports.js";
 import { attachTwoStage } from "./two-stage.js";
+import { attachTwoStageSnapGuide } from "./two-stage-snap-guide.js";
 import { dockStagePorts } from "./stage-ports.js";
 import { attachPreviewControls } from "./preview-controls.js";
 import { attachModelCyclerCatalog } from "./model-cycler-catalog.js";
@@ -282,6 +283,7 @@ function mount(node) {
         host.dataset.filUiPreviewHost = "";
         const sampler = isStagePreview(node) && node._filVueApps?.fil_two_stage_sampler_view;
         if (sampler?.host === host) stage = attachTwoStage(node, host, sampler);
+        const detachSnapGuide = sampler?.host === host ? attachTwoStageSnapGuide(app.canvas, node, host) : null;
         const detach = stage || samplerOwnsPorts ? null : attachPreviewControls(host, node);
         const cancelHeight = restorePanelHeight(node, host);
         const cycler = node.type === "FiLModelCycler" ? node._filVueApps?.fil_cycler_view : null;
@@ -289,6 +291,7 @@ function mount(node) {
         const director = node.type === "FiLPromptDirector" ? node._filVueApps?.fil_prompt_director_view : null;
         const detachDirector = director?.host === host ? attachPromptDirectorPreview(host, node, director, app.canvas, promptSourceContext) : null;
         hosts.set(host, () => {
+          detachSnapGuide?.();
           cancelHeight?.();
           detachDirector?.();
           detachCatalog?.();
