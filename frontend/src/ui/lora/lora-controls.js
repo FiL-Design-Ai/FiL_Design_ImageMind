@@ -1,10 +1,11 @@
+import { DEFAULTS, makeSettingsForm } from "./settings.js";
 import { usePanelText } from "@/composables/usePanelText";
 import { watchEffect } from "vue";
 import { catalogButton, loraFileLabel, loraPath, mountLoraCatalog } from "./lora-catalog.js";
 
 const SETTINGS = "filLoraPreferences";
 const STOCK_STEP = 0.05;
-const WEIGHTS = ".fil-weight-cell";
+
 const STRENGTH_MIN = -10;
 const STRENGTH_MAX = 10;
 
@@ -16,9 +17,23 @@ function preferences(node, state) {
   const saved = node.properties?.[SETTINGS];
   const model = readNumber(state.strength_model, 1, STRENGTH_MIN, STRENGTH_MAX);
   const clip = readNumber(state.strength_clip, 1, STRENGTH_MIN, STRENGTH_MAX);
+  const min = readNumber(saved?.min, DEFAULTS.min, -10, 10);
+  const max = readNumber(saved?.max, DEFAULTS.max, -10, 10);
+  const valid = Object.fromEntries(Object.entries(DEFAULTS).filter(([,v])=>typeof v === "boolean")
+    .map(([k,v])=>[k,typeof saved?.[k] === "boolean" ? saved[k] : v]));
+  const option = (key, choices) => choices.includes(saved?.[key]) ? saved[key] : DEFAULTS[key];
   return {
+    ...DEFAULTS, ...valid,
+    min: min < max ? min : DEFAULTS.min, max: min < max ? max : DEFAULTS.max,
+    view: option("view",["cards","compact","list"]),
+    thumb: option("thumb",[48,64,80,96]),
+    zoom: option("zoom",["off","click","hover"]),
+    zoomSize: option("zoomSize",[256,384,512,768]),
+    inactive: option("inactive",["collapse","hide","dim"]),
+    limit: option("limit",[0,3,5,6,8,10]),
+    fine: readNumber(saved?.fine, DEFAULTS.fine, 0.01, 2),
     strength: readNumber(saved?.strength, model, STRENGTH_MIN, STRENGTH_MAX),
-    clip: readNumber(saved?.strength, clip, STRENGTH_MIN, STRENGTH_MAX),
+    clip: readNumber(saved?.clip ?? saved?.strength, clip, STRENGTH_MIN, STRENGTH_MAX),
     step: readNumber(saved?.step, STOCK_STEP, 0.01, 2),
     names: ["path", "suffix"].includes(saved?.names) ? saved.names : "short",
   };
@@ -60,165 +75,13 @@ function updateLabels(host, mode) {
   }
 }
 
-function weightValue(input) {
-  return input.value.trim() ? Number(input.value) : NaN;
-}
-
-function styleWeights(host, signal) {
-  let frame = 0;
-  const schedule = () => {
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      for (const cell of host.querySelectorAll(WEIGHTS)) {
-        const input = cell.querySelector(".fil-w-num");
-        if (!input) continue;
-        const value = weightValue(input);
-        // Give common strengths (0–1) half the track without clipping higher values.
-        const magnitude = Math.abs(value);
-        const width = !Number.isFinite(value) ? 0 : magnitude <= 1
-          ? magnitude / 2 : Math.min(1, .5 + (magnitude - 1) / (2 * (STRENGTH_MAX - 1)));
-        cell.style.setProperty("--fil-lora-weight", String(width));
-        cell.toggleAttribute("data-negative-weight", value < 0);
-      }
-    });
-  };
-  for (const type of ["click", "input", "focusout", "keydown", "pointermove"]) {
-    host.addEventListener(type, event => {
-      if (event.type === "pointermove" && !event.buttons) return;
-      if (event.target.closest?.(WEIGHTS)) schedule();
-    }, { capture: true, signal });
-  }
-  signal.addEventListener("abort", () => cancelAnimationFrame(frame), { once: true });
-  return schedule;
-}
-
-function commitWeight(input, value) {
-  const bounded = Math.max(STRENGTH_MIN, Math.min(STRENGTH_MAX, value));
-  const next = String(Math.round(bounded * 100) / 100);
-  if (input.value === next) return;
-  input.value = next;
-  // Use the panel's own text commit so MODEL/CLIP linkage and serialization stay intact.
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new FocusEvent("blur"));
-  if (document.activeElement === input) input.dispatchEvent(new FocusEvent("focus"));
-}
-
-function attachWeightStep(host, getStep, signal) {
-  const options = { capture: true, signal };
-  host.addEventListener("click", event => {
-    const step = getStep();
-    const arrow = event.target.closest(`${WEIGHTS} .fil-w-num-arrow`);
-    if (!arrow || step === STOCK_STEP) return;
-    const input = arrow.closest(".fil-w-num-wrap")?.querySelector(".fil-w-num");
-    if (!input || input.disabled || !Number.isFinite(weightValue(input))) return;
-    event.stopPropagation();
-    const direction = arrow.classList.contains("fil-w-num-arrow-left") ? -1 : 1;
-    commitWeight(input, weightValue(input) + direction * step * (event.shiftKey ? 10 : 1));
-  }, options);
-
-  host.addEventListener("keydown", event => {
-    const input = event.target;
-    const step = getStep();
-    if (step === STOCK_STEP || !input.matches(`${WEIGHTS} .fil-w-num`)
-      || !["ArrowUp", "ArrowDown"].includes(event.key) || !Number.isFinite(weightValue(input))) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const direction = event.key === "ArrowUp" ? 1 : -1;
-    commitWeight(input, weightValue(input) + direction * step * (event.shiftKey ? 10 : 1));
-  }, options);
-
-  host.addEventListener("pointerdown", event => {
-    const step = getStep();
-    const handle = event.target.closest(`${WEIGHTS} .fil-w-num-scrub:not(.is-editing)`);
-    if (!handle || step === STOCK_STEP || event.button !== 0 || !event.isPrimary) return;
-    const input = handle.parentElement.querySelector(".fil-w-num");
-    const initial = input ? weightValue(input) : NaN;
-    if (!input || input.disabled || !Number.isFinite(initial)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const startX = event.clientX;
-    const id = event.pointerId;
-    const drag = new AbortController();
-    const dragOptions = { signal: drag.signal };
-    const stop = () => drag.abort();
-    signal.addEventListener("abort", stop, { once: true });
-    drag.signal.addEventListener("abort", () => signal.removeEventListener("abort", stop), { once: true });
-    let moved = false;
-    handle.setPointerCapture(id);
-    handle.addEventListener("pointermove", move => {
-      if (move.pointerId !== id) return;
-      const pixels = move.clientX - startX;
-      if (!moved && Math.abs(pixels) < 3) return;
-      moved = true;
-      commitWeight(input, initial + Math.trunc(pixels / 10) * step);
-    }, dragOptions);
-    handle.addEventListener("pointerup", end => {
-      if (end.pointerId !== id) return;
-      stop();
-      if (!moved) { input.focus(); input.select(); }
-    }, dragOptions);
-    handle.addEventListener("lostpointercapture", stop, dragOptions);
-  }, options);
-}
-
-function makeSettingsForm(value, signal, save) {
-  const tr = usePanelText();
-  const form = document.createElement("form");
-  form.className = "fil-lora-settings-form";
-  const title = document.createElement("strong");
-  const labels = new Map([[title, ["LoRA settings", "Настройки LoRA"]]]);
-  form.append(title);
-
-  const addField = (labelText, field) => {
-    const label = document.createElement("label");
-    const text = document.createElement("span");
-    labels.set(text, labelText);
-    label.append(text, field);
-    form.append(label);
-  };
-  const numeric = (name, value, min, max) => {
-    const field = document.createElement("input");
-    field.type = "number";
-    field.required = true;
-    field.min = min;
-    field.max = max;
-    field.step = "0.01";
-    field.value = value;
-    addField(name, field);
-    return field;
-  };
-  const strength = numeric(["Default strength", "Вес по умолчанию"], Math.round(value.strength * 100) / 100, -10, 10);
-  const step = numeric(["Strength step", "Шаг веса"], value.step, 0.01, 2);
-  const names = document.createElement("select");
-  for (const [id, label] of [["short", ["File name", "Имя файла"]], ["path", ["Full path", "Полный путь"]], ["suffix", ["Keep ending", "Конец имени"]]]) {
-    const option = new Option("", id);
-    names.add(option);
-    labels.set(option, label);
-  }
-  names.value = value.names;
-  addField(["Model names", "Названия моделей"], names);
-  const apply = catalogButton("", "fil-lora-confirm");
-  labels.set(apply, ["Apply", "Применить"]);
-  const stop = watchEffect(() => {
-    for (const [element, pair] of labels) element.textContent = tr(...pair);
-  });
-  signal.addEventListener("abort", stop, { once: true });
-  apply.type = "submit";
-  form.append(apply);
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    save({ strength: strength.valueAsNumber, step: step.valueAsNumber, names: names.value });
-  });
-  return { form, focus: strength };
-}
-
 export function attachLoraControls(node, controller, watchExit) {
   const host = controller.host;
   const state = controller.state.nodeState;
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
-  const updateWeightStyle = styleWeights(host, signal);
+  let draft;
+  const ui = controller.state.ui ??= {};
   let closePopup;
   let clearMotion;
   const settings = () => preferences(node, state);
@@ -244,14 +107,15 @@ export function attachLoraControls(node, controller, watchExit) {
     if (band && settingsButton.parentElement !== band) band.append(settingsButton);
     const add = host.querySelector(".fil-band-add");
     if (add) add.setAttribute("aria-haspopup", "dialog");
-    updateLabels(host, settings().names);
-    updateWeightStyle();
+    const next = draft ?? settings();
+    if (JSON.stringify(ui.loraPreferences) !== JSON.stringify(next)) ui.loraPreferences = next;
+    updateLabels(host, next.names);
   }
 
   const observer = new MutationObserver(synchronize);
   observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
   synchronize();
-  attachWeightStep(host, () => settings().step, signal);
+
 
   function open(trigger, kind) {
     if (trigger.getAttribute("aria-expanded") === "true") {
@@ -270,7 +134,7 @@ export function attachLoraControls(node, controller, watchExit) {
     trigger.setAttribute("aria-expanded", "true");
 
     const rect = trigger.getBoundingClientRect();
-    const width = Math.min(kind === "catalog" ? Math.max(rect.width, 410) : 292, innerWidth - 24);
+    const width = Math.min(kind === "catalog" ? Math.max(rect.width, 410) : 410, innerWidth - 24);
     const below = innerHeight - rect.bottom;
     const above = below < 300 && rect.top > below;
     popup.dataset.filLoraPicker = above ? "above" : "below";
@@ -280,10 +144,19 @@ export function attachLoraControls(node, controller, watchExit) {
     popup.style[above ? "bottom" : "top"] = `${(above ? innerHeight - rect.top : rect.bottom) + 5}px`;
     popup.style.maxHeight = `${Math.max(100, (above ? rect.top : below) - 16)}px`;
 
+    if (kind === "settings") {
+      const box = host.getBoundingClientRect();
+      const right = box.right + 18, left = box.left - width - 18;
+      popup.style.left = (right + width < innerWidth ? right : left > 12 ? left : Math.max(12,(innerWidth-width)/2)) + "px";
+      popup.style.bottom = "auto";
+      popup.style.top = Math.max(12, Math.min(rect.top, innerHeight - 605)) + "px";
+      popup.style.maxHeight = (innerHeight - parseFloat(popup.style.top) - 12) + "px";
+    }
     const close = (restoreFocus = false) => {
       events.abort();
       trigger.setAttribute("aria-expanded", "false");
       popup.remove();
+      if (draft) { draft = undefined; synchronize(); }
       if (closePopup === close) closePopup = undefined;
       if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
@@ -299,11 +172,20 @@ export function attachLoraControls(node, controller, watchExit) {
           const existing = stackNames(current);
           const fresh = names.filter(name => !existing.has(loraPath(name)));
           if (fresh.length) {
-            const { strength, clip } = settings();
-            const rows = fresh.map(name => `${name}:${strength}:${clip}`);
+            const { strength, clip, split } = settings();
+            const rows = fresh.map(name => `${name}:${strength}:${split ? clip : strength}`);
             const separator = current && !current.endsWith("\n") ? "\n" : "";
             const serialized = current + separator + rows.join("\n");
-            transact(node, () => { state.lora_list = serialized; });
+            transact(node, () => {
+              node.properties ??= {};
+              const count = current.split("\n").filter(l=>l.trim()).length;
+              const saved = Array.isArray(node.properties.filLoraRows) ? node.properties.filLoraRows : [];
+              node.properties.filLoraRows = [
+                ...Array.from({length:count}, (_,i)=>saved[i] ?? null),
+                ...fresh.map(name=>({name,split,locked:false,enabled:true,solo:false})),
+              ];
+              state.lora_list = serialized;
+            });
           }
           close(true);
         },
@@ -314,9 +196,9 @@ export function attachLoraControls(node, controller, watchExit) {
           node.properties ??= {};
           node.properties[SETTINGS] = next;
         });
-        synchronize();
         close(true);
-      });
+        synchronize();
+      }, next => { draft = next; synchronize(); }, () => close(true));
       popup.append(controls.form);
       focus = controls.focus;
     }
@@ -355,7 +237,7 @@ export function attachLoraControls(node, controller, watchExit) {
   };
   host.addEventListener("click", event => {
     const add = event.target.closest(".fil-band-add");
-    if (add) intercept(add, "catalog", event);
+    if (add && !add.disabled) intercept(add, "catalog", event);
     else if (settingsButton.contains(event.target)) intercept(settingsButton, "settings", event);
   }, { capture: true, signal });
 

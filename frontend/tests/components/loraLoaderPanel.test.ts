@@ -14,6 +14,9 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import LoraLoaderPanel from "@/components/nodes/LoraLoaderPanel.vue";
 
+import { DEFAULTS } from "@/ui/lora/settings.js";
+vi.mock("@/ui/jelly/jelly-sally-motion.js", () => ({createSallyJellyMotion:()=>({setValue(){}, destroy(){}})}));
+vi.mock("@/ui/jelly/widget-motion.js",()=>({widgetMotionPreference:()=>({})}));
 const getJson = vi.fn();
 vi.mock("@/api/client", () => ({
   getJson: (...args: unknown[]) => getJson(...args),
@@ -66,7 +69,9 @@ describe("LoraLoaderPanel.vue", () => {
     const name = "styles/Night Light.safetensors";
     getJson.mockImplementation(backend({ [name]: "" }));
     const list = `${name}:1.00:1.00`;
-    const wrapper = mount(LoraLoaderPanel, { props: { state: makeState(makeNode(list), list) as never } });
+    const state = makeState(makeNode(list), list);
+    state.ui.loraPreferences = {...DEFAULTS, view:"list",zoom:"hover"};
+    const wrapper = mount(LoraLoaderPanel, {props:{state:state as never}});
 
     try {
       await nextTick();
@@ -142,7 +147,7 @@ describe("LoraLoaderPanel.vue", () => {
       props: { state: makeState(makeNode(same), same) as never },
     });
     await nextTick();
-    expect(wrapper.findAll(".fil-w-numfield")).toHaveLength(1);
+    expect(wrapper.findAll(".lora-jelly")).toHaveLength(1);
 
     const apart = "style_v1.safetensors:0.80:0.40";
     const second = mount(LoraLoaderPanel, {
@@ -150,7 +155,7 @@ describe("LoraLoaderPanel.vue", () => {
     });
     await nextTick();
     expect(
-      second.findAll(".fil-w-numfield"),
+      second.findAll(".lora-jelly"),
       "a row saved with two different weights must open showing both, or the CLIP " +
         "number is applied while nothing on screen says so",
     ).toHaveLength(2);
@@ -163,9 +168,7 @@ describe("LoraLoaderPanel.vue", () => {
     const wrapper = mount(LoraLoaderPanel, { props: { state: makeState(node, list) as never } });
     await nextTick();
 
-    // The field is the pack's own FilNumberInput, so its arrows are what a
-    // user reaches for; one step is 0.05.
-    await wrapper.find(".fil-w-num-arrow-right").trigger("click");
+    await wrapper.find(".lora-jelly-exact button:last-child").trigger("click");
 
     expect(node.widgets.find((w) => w.name === "lora_list")!.value).toBe(
       "style_v1.safetensors:0.85:0.85",
@@ -179,10 +182,10 @@ describe("LoraLoaderPanel.vue", () => {
       .find((b) => b.text().includes("Separate CLIP weight"))!;
     await splitItem.trigger("click");
     await nextTick();
-    const fields = wrapper.findAll(".fil-w-numfield");
+    const fields = wrapper.findAll(".lora-jelly");
     expect(fields).toHaveLength(2);
 
-    await fields[1].find(".fil-w-num-arrow-left").trigger("click");
+    await fields[1].find(".lora-jelly-exact button:first-child").trigger("click");
     expect(node.widgets.find((w) => w.name === "lora_list")!.value).toBe(
       "style_v1.safetensors:0.85:0.80",
     );
@@ -200,7 +203,7 @@ describe("LoraLoaderPanel.vue", () => {
     await wrapper.findAll('[role="switch"]')[1].trigger("click");
     expect(node.widgets[0].value).toBe("broken.safetensors:0.80:0.25typo\n# other.safetensors:1.00:1.00");
 
-    await clip.find(".fil-w-num-arrow-left").trigger("click");
+    await clip.find(".lora-jelly-exact button:first-child").trigger("click");
     expect(node.widgets[0].value).toBe("broken.safetensors:0.80:0.75\n# other.safetensors:1.00:1.00");
     expect(clip.classes()).not.toContain("has-invalid-weight");
   });
@@ -326,7 +329,7 @@ describe("LoraLoaderPanel.vue", () => {
     await nextTick();
 
     const idBefore = (wrapper.vm as unknown as { loraItems: Array<{ id: string }> }).loraItems[0].id;
-    await wrapper.find(".fil-w-num-arrow-right").trigger("click");
+    await wrapper.find(".lora-jelly-exact button:last-child").trigger("click");
     await nextTick();
 
     // Re-parsing our own write would hand every row a new id, which throws away
@@ -347,9 +350,33 @@ describe("LoraLoaderPanel.vue", () => {
     });
     await nextTick();
 
-    const field = wrapper.findComponent({ name: "FilSlider" });
-    expect(field.props("min")).toBe(-10);
-    expect(field.props("max")).toBe(10);
+    const field = wrapper.get('.lora-jelly-exact input');
+    expect(field.attributes('min')).toBe('-10');
+    expect(field.attributes('max')).toBe('10');
+  });
+
+  it("restores solo and locks across reload, then clears only unlocked rows", async () => {
+    getJson.mockImplementation(backend({}));
+    const list = "a.safetensors:0.80:0.20\n# b.safetensors:1.00:1.00";
+    const node = makeNode(list);
+    const state = makeState(node, list);
+    let wrapper = mount(LoraLoaderPanel, { props: { state: state as never } });
+    await nextTick();
+    await wrapper.get(".lock-btn").trigger("click");
+    await wrapper.findAll(".solo-btn")[1].trigger("click");
+    expect(state.nodeState.lora_list).toBe("# a.safetensors:0.80:0.20\nb.safetensors:1.00:1.00");
+    wrapper.unmount();
+
+    const restored = makeState(JSON.parse(JSON.stringify(node)), String(state.nodeState.lora_list));
+    wrapper = mount(LoraLoaderPanel, { props: { state: restored as never } });
+    await nextTick();
+    await wrapper.get(".end-solo").trigger("click");
+    expect(restored.nodeState.lora_list).toBe(list);
+    expect(wrapper.get(".locked .link-btn").attributes("disabled")).toBeDefined();
+    await wrapper.get(".fil-action-link.highlight").trigger("click");
+    await wrapper.get(".fil-action-link.danger").trigger("click");
+    expect(restored.nodeState.lora_list).toBe("a.safetensors:0.80:0.20");
+    wrapper.unmount();
   });
 
   it("keeps a row's off state through a reload", async () => {

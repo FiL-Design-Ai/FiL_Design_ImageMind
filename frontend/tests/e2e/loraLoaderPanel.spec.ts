@@ -230,10 +230,10 @@ test.describe("LoRA Loader panel at the width of its own node", () => {
     }
   });
 
-  test("a row is one line of controls and one weight", async ({ page }) => {
+  test("a compact row fits a header and one linked weight", async ({ page }) => {
     await mountPanel(page, STACK);
 
-    await expect(page.locator(".fil-w-numfield")).toHaveCount(3);
+    await expect(page.locator(".lora-jelly")).toHaveCount(3);
 
     const row = (await page.locator(".fil-lora-row").first().boundingBox())!;
     // Two stacked weight blocks with their labels ran past 120px a row; the
@@ -313,7 +313,7 @@ test.describe("LoRA Loader panel at the width of its own node", () => {
     // and the separate CLIP weight are in the row's right-click menu.
     await expect(firstRow.locator(".fil-drag-handle")).toBeVisible();
     await expect(firstRow.locator(".fil-cycler-select-wrap")).toBeVisible();
-    await expect(firstRow.locator(".fil-w-numfield")).toHaveCount(1);
+    await expect(firstRow.locator(".lora-jelly")).toHaveCount(1);
     await expect(firstRow.locator(".fil-row-info-btn")).toBeVisible();
     await expect(firstRow.locator(".fil-w-toggle")).toBeVisible();
   });
@@ -331,10 +331,10 @@ test.describe("LoRA Loader panel at the width of its own node", () => {
     await firstRow.click({ button: "right" });
     await page.locator(".fil-row-menu button", { hasText: "Separate CLIP weight" }).click();
 
-    await expect(firstRow.locator(".fil-w-numfield")).toHaveCount(2);
+    await expect(firstRow.locator(".lora-jelly")).toHaveCount(2);
     expect((await firstRow.boundingBox())!.height).toBeGreaterThan(before);
     // The other rows stay as they were.
-    await expect(page.locator(".fil-lora-row").nth(1).locator(".fil-w-numfield")).toHaveCount(1);
+    await expect(page.locator(".fil-lora-row").nth(1).locator(".lora-jelly")).toHaveCount(1);
   });
 
   test("no filter box until there is something to filter", async ({ page }) => {

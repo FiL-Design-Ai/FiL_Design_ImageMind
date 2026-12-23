@@ -244,16 +244,6 @@
   font-weight: 650 !important;
 }
 
-.fil-lora-settings-form {
-  display: grid;
-  gap: 9px;
-  padding: 10px;
-
-  strong { font-size: 13px; }
-  label { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: center; gap: 6px; }
-  .fil-lora-confirm { justify-self: end; }
-}
-
 @keyframes fil-lora-picker-open {
   from { opacity: 0; translate: 0 var(--picker-rise); }
   to { opacity: 1; translate: 0 0; }

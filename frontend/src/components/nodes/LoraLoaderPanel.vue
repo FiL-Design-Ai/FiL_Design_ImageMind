@@ -5,14 +5,14 @@ const tr = usePanelText();
  * FiLLoraLoader — Cyberpunk HUD panel for dynamic LoRA stack management with sliders.
  * Cleaned up: removed presets and advanced settings per user request.
  */
-import { computed, ref, onMounted, watch } from "vue";
+import { computed, ref, onMounted, watch, onBeforeUnmount, toRaw } from "vue";
+import { triggerSources } from "@/ui/lora/triggerSources";
 import {
   FilComboBox,
   FilIcon,
   type FilComboOption,
   FilModal,
   FilSelect,
-  FilSlider,
   FilToggle,
 } from "@/components/widgets";
 import type { FilNodeState } from "@/nodes2/filState";
@@ -21,7 +21,10 @@ import { getJson } from "@/api/client";
 import { ROUTE_PREFIX } from "@/constants/brand";
 import { useSocketBand, type BandNode } from "@/composables/useSocketBand";
 import { stackDisplayNames } from "@/nodes2/loraNames";
-import { NODE_CONTRACTS } from "@/api/contracts";
+import { DEFAULTS, type Preferences } from "@/ui/lora/settings.js";
+import LoraJelly from "@/ui/lora/LoraJelly.vue";
+import LoraArt from "@/ui/lora/LoraArt.vue";
+import "@/ui/lora/cards.css";
 
 interface LoraItem {
   id: string;
@@ -31,13 +34,7 @@ interface LoraItem {
   sc: number;
   invalidSm?: string;
   invalidSc?: string;
-  /**
-   * Show the two weights apart. Panel state only — the saved line already says
-   * it by carrying two different numbers, so nothing extra is written out.
-   * Model and CLIP strength are equal on almost every LoRA, and showing both
-   * cost each row a second label, slider and stepper for a number the user
-   * never touched.
-   */
+  locked?: boolean;
   split?: boolean;
   autoOpen?: boolean;
 }
@@ -77,28 +74,6 @@ function createRef<T>(name: string, defaultValue: T) {
   });
 }
 
-/**
- * What a weight is allowed to be, taken from the node's own contract rather
- * than typed in again here.
- *
- * The sliders said -3..3 while `node_lora_loader.py` accepts -10..10, so a
- * third of the range the node runs was simply unreachable from the panel. Two
- * numbers written down twice drift, and this pack has the scars: the same kind
- * of copy had `min_size` disagreeing with the frontend on 11 of 13 nodes.
- */
-const STRENGTH = (() => {
-  const contract = NODE_CONTRACTS["FiLLoraLoader"];
-  const spec = [
-    ...(contract?.inputs.required ?? []),
-    ...(contract?.inputs.optional ?? []),
-  ].find((w) => w.name === "strength_model");
-  return {
-    min: spec?.min ?? -10,
-    max: spec?.max ?? 10,
-    step: spec?.step ?? 0.05,
-  };
-})();
-
 const globalSm = createRef<number>("strength_model", 1.0);
 const globalSc = createRef<number>("strength_clip", 1.0);
 
@@ -107,6 +82,101 @@ const loraItems = ref<LoraItem[]>([]);
 const searchFilter = ref("");
 const draggedIndex = ref<number | null>(null);
 const dragOverIndex = ref<number | null>(null);
+
+const prefs = computed(() => (props.state.ui.loraPreferences as Preferences | undefined) ?? DEFAULTS);
+const soloId = ref("");
+const reveal = ref(false);
+function active(item: LoraItem) {
+  return soloId.value ? item.id === soloId.value : item.enabled;
+}
+interface RowState { name: string; locked: boolean; split: boolean; enabled: boolean; solo: boolean }
+function rememberRows() {
+  const node = props.state.node;
+  if (!node) return;
+  node.properties ??= {};
+  node.properties.filLoraRows = loraItems.value.filter(i => i.name.trim()).map(i => ({
+    name: i.name, locked: !!i.locked, split: !!i.split, enabled: i.enabled, solo: soloId.value === i.id,
+  }));
+}
+function hydrate(raw: string) {
+  const rows = parseLoraList(raw);
+  closeRowMenu();
+  const saved = props.state.node?.properties?.filLoraRows as RowState[] | undefined;
+  soloId.value = "";
+  if (Array.isArray(saved)) {
+    const solo = saved.findIndex(s=>s?.solo);
+    const valid = solo >= 0 && rows.length === saved.length &&
+      rows.every((r,i) => saved[i]?.name === r.name && r.enabled === (i === solo));
+    if (valid) soloId.value = rows[solo].id;
+    rows.forEach((row,i)=>{
+      const s = saved[i];
+      if (!s || s.name !== row.name) return;
+      row.locked = !!s.locked;
+      row.split ||= !!s.split;
+      if (valid) row.enabled = !!s.enabled;
+    });
+  }
+  loraItems.value = rows;
+}
+function toggleSolo(item?: LoraItem) {
+  soloId.value = !item || soloId.value === item.id ? "" : item.id;
+  searchFilter.value = "";
+  syncToNodeState();
+}
+function toggleLock(item: LoraItem) {
+  item.locked = !item.locked;
+  rememberRows();
+  props.state.node?.graph?.setDirtyCanvas?.(true,true);
+}
+const stackBox = ref<{ $el: HTMLElement }>();
+const limitHeight = ref("");
+const windowStart = ref(0);
+const windowEnd = ref(0);
+const pageSize = computed(() => prefs.value.limit || filteredLoraItems.value.length);
+function visibleRowIndex() {
+  const box = stackBox.value?.$el;
+  if (!box) return;
+  const rows = [...box.querySelectorAll<HTMLElement>(".fil-lora-row:not(.fil-stack-list-leave-active)")];
+  const { top, bottom } = box.getBoundingClientRect();
+  const start = Math.max(0, rows.findIndex(row => row.getBoundingClientRect().bottom > top + 1));
+  const clipped = rows.findIndex((row, i) => i >= start && row.getBoundingClientRect().bottom > bottom + 1);
+  windowStart.value = start;
+  windowEnd.value = clipped < 0 ? rows.length : Math.max(start + 1, clipped);
+}
+function pageStack(direction: number) {
+  const box = stackBox.value?.$el;
+  if (!box) return;
+  const rows = box.querySelectorAll<HTMLElement>(".fil-lora-row:not(.fil-stack-list-leave-active)");
+  const index = direction > 0 ? windowEnd.value : Math.max(0, windowStart.value - pageSize.value);
+  if (!rows[index]) return;
+  const target = rows[index].offsetTop - rows[0].offsetTop;
+  box.scrollTop = direction > 0 && box.scrollHeight - target <= box.clientHeight + 2 ? box.scrollHeight : target;
+}
+let observer: ResizeObserver | undefined;
+function measureRows() {
+  const el = stackBox.value?.$el;
+  const count = prefs.value.limit;
+  visibleRowIndex();
+  const rows = el?.querySelectorAll<HTMLElement>(".fil-lora-row:not(.fil-stack-list-leave-active)");
+  // Include the actual CSS gap and fractional row heights, independently of canvas zoom.
+  if (!count || !el || !rows || rows.length <= count) {
+    limitHeight.value = "";
+    return;
+  }
+  const gap = Number.parseFloat(getComputedStyle(el).rowGap) || 0;
+  const height = Array.from(rows).slice(0, count).reduce(
+    (sum, row) => sum + (Number.parseFloat(getComputedStyle(row).height) || row.offsetHeight), gap * (count - 1));
+  limitHeight.value = Math.ceil(height) + "px";
+}
+function observeRows() {
+  observer?.disconnect();
+  if (typeof ResizeObserver === "undefined") return;
+  observer = new ResizeObserver(measureRows);
+  if (stackBox.value?.$el) observer.observe(stackBox.value.$el);
+  stackBox.value?.$el?.querySelectorAll(".fil-lora-row").forEach(el=>observer!.observe(el));
+  measureRows();
+}
+onBeforeUnmount(()=>observer?.disconnect());
 
 const infoModalOpen = ref(false);
 const activeInfoDetail = ref<LoraInfoDetail | null>(null);
@@ -137,15 +207,17 @@ const comboOptions = computed<FilComboOption[]>(() =>
 const displayNames = computed(() => stackDisplayNames(loraItems.value.map((item) => item.name)));
 
 /** How many rows are switched on — the number the stack strip reports. */
-const activeLoraCount = computed(() => loraItems.value.filter((item) => item.enabled).length);
+const activeLoraCount = computed(() => loraItems.value.filter(active).length);
 
 const filteredLoraItems = computed(() => {
   const q = searchFilter.value.trim().toLowerCase();
-  if (!q) return loraItems.value.map((item, originalIndex) => ({ item, originalIndex }));
+
   return loraItems.value
     .map((item, originalIndex) => ({ item, originalIndex }))
-    .filter(({ item }) => item.name.toLowerCase().includes(q));
+    .filter(({ item }) => (prefs.value.inactive !== "hide" || reveal.value || active(item)) && item.name.toLowerCase().includes(q));
 });
+watch([filteredLoraItems, prefs], observeRows, {flush:"post"});
+onMounted(observeRows);
 
 /**
  * The toolbar rides in the socket strip when the node's own labels leave room
@@ -237,13 +309,14 @@ function weightTitle(label: string, invalid: string | undefined): string {
 let ourLastWrite = String(props.state.nodeState["lora_list"] ?? "");
 
 function syncToNodeState() {
+  rememberRows();
   const serialized = loraItems.value
     .filter((item) => item.name.trim())
     .map((item) => {
       const sm = item.invalidSm ?? formatWeight(item.sm);
       const sc = item.invalidSc ?? formatWeight(item.sc);
       const entry = `${item.name}:${sm}:${sc}`;
-      return item.enabled ? entry : `# ${entry}`;
+      return active(item) ? entry : `# ${entry}`;
     })
     .join("\n");
   ourLastWrite = serialized;
@@ -253,6 +326,16 @@ function syncToNodeState() {
 }
 
 const loraMetaMap = ref<Record<string, { trigger_words?: string }>>({});
+const sourceNode = toRaw(props.state.node);
+if (sourceNode) {
+  const sources = computed(() => loraItems.value.filter(active).map(({ name }) => ({
+    name, words: loraMetaMap.value[name.trim()]?.trigger_words ?? "",
+  })).filter(source => source.words.trim()));
+  triggerSources.set(sourceNode, sources);
+  onBeforeUnmount(() => {
+    if (Object.is(triggerSources.get(sourceNode), sources)) triggerSources.delete(sourceNode);
+  });
+}
 
 function normalizePath(p: string): string {
   return p.replace(/\\/g, "/").trim().toLowerCase();
@@ -329,7 +412,7 @@ onMounted(() => {
   const rawList = String(props.state.nodeState["lora_list"] ?? "");
   ourLastWrite = rawList;
   if (rawList) {
-    loraItems.value = parseLoraList(rawList);
+    hydrate(rawList);
   }
 
   // And keep following it. Reported from a live graph: switching between two
@@ -348,7 +431,7 @@ onMounted(() => {
     (incoming) => {
       if (incoming === ourLastWrite) return;
       ourLastWrite = incoming;
-      loraItems.value = incoming ? parseLoraList(incoming) : [];
+      hydrate(incoming);
     }
   );
   loadInstalledLoras();
@@ -356,6 +439,7 @@ onMounted(() => {
 
 function resetAllWeights() {
   for (const item of loraItems.value) {
+    if (item.locked) continue;
     item.sm = 1.0;
     item.sc = 1.0;
     delete item.invalidSm;
@@ -367,7 +451,7 @@ function resetAllWeights() {
 function copyAllActiveTriggers() {
   const activeTriggers: string[] = [];
   for (const item of loraItems.value) {
-    if (item.enabled && item.name.trim()) {
+    if (active(item) && item.name.trim()) {
       const meta = loraMetaMap.value[item.name.trim()];
       if (meta?.trigger_words && meta.trigger_words.trim()) {
         activeTriggers.push(meta.trigger_words.trim());
@@ -388,15 +472,16 @@ function addLoraItem() {
     id: `item_${Date.now()}_${Math.random()}`,
     name: "",
     enabled: true,
-    sm: globalSm.value,
-    sc: globalSc.value,
-    split: globalSm.value !== globalSc.value,
+    sm: prefs.value.strength,
+    sc: prefs.value.split ? prefs.value.clip : prefs.value.strength,
+    split: prefs.value.split,
     autoOpen: true,
   });
   syncToNodeState();
 }
 
 function removeLoraItem(index: number) {
+  if (loraItems.value[index]?.locked || soloId.value) return;
   loraItems.value.splice(index, 1);
   syncToNodeState();
 }
@@ -562,19 +647,21 @@ function onDragEnd() {
 }
 
 function toggleAll(enable: boolean) {
+  if (soloId.value) return;
   loraItems.value.forEach((item) => {
-    item.enabled = enable;
+    if (!item.locked) item.enabled = enable;
   });
   syncToNodeState();
 }
 
 function clearAllItems() {
-  loraItems.value = [];
+  if (soloId.value) return;
+  loraItems.value = loraItems.value.filter(i => i.locked);
   syncToNodeState();
 }
 
 function updateItemName(index: number, name: string) {
-  if (loraItems.value[index]) {
+  if (loraItems.value[index] && !loraItems.value[index].locked) {
     loraItems.value[index].name = name;
     syncToNodeState();
   }
@@ -582,7 +669,7 @@ function updateItemName(index: number, name: string) {
 
 function updateItemSm(index: number, val: number) {
   const item = loraItems.value[index];
-  if (!item) return;
+  if (!item || item.locked) return;
   item.sm = val;
   delete item.invalidSm;
   syncToNodeState();
@@ -591,7 +678,7 @@ function updateItemSm(index: number, val: number) {
 /** The single weight: moves both, which is what the two sliders almost always held. */
 function updateItemWeight(index: number, val: number) {
   const item = loraItems.value[index];
-  if (!item) return;
+  if (!item || item.locked) return;
   item.sm = val;
   item.sc = val;
   delete item.invalidSm;
@@ -601,7 +688,7 @@ function updateItemWeight(index: number, val: number) {
 
 function toggleItemSplit(index: number) {
   const item = loraItems.value[index];
-  if (!item) return;
+  if (!item || item.locked) return;
   item.split = !item.split;
   // Coming back to one weight has to leave one number behind, or the row
   // would keep applying a CLIP strength no longer shown anywhere.
@@ -609,35 +696,32 @@ function toggleItemSplit(index: number) {
     item.sc = item.sm;
     delete item.invalidSc;
     syncToNodeState();
-  }
+  } else rememberRows();
 }
 
 /** The slider a row always shows: one weight, or Model when they are apart. */
 function updateItemPrimary(index: number, val: number) {
   const item = loraItems.value[index];
-  if (!item) return;
+  if (!item || item.locked) return;
   if (item.split) updateItemSm(index, val);
   else updateItemWeight(index, val);
 }
 
 function updateItemSc(index: number, val: number) {
   const item = loraItems.value[index];
-  if (!item) return;
+  if (!item || item.locked) return;
   item.sc = val;
   delete item.invalidSc;
   syncToNodeState();
 }
 
 function toggleItemEnabled(index: number, enabled: boolean) {
-  if (loraItems.value[index]) {
+  if (soloId.value) return;
+  if (loraItems.value[index] && !loraItems.value[index].locked) {
     loraItems.value[index].enabled = enabled;
     syncToNodeState();
   }
 }
-
-// Stepping, parsing and formatting the weight are `FilNumberInput`'s job now —
-// it is the same field the rest of the pack uses, down to the drag-to-scrub and
-// the `1+0.05` arithmetic, none of which the hand-rolled stepper had.
 
 /**
  * The row's own menu, on right-click.
@@ -682,6 +766,7 @@ function duplicateItem(index: number) {
   if (!item) return;
   loraItems.value.splice(index + 1, 0, {
     ...item,
+    locked: false,
     id: `item_${Date.now()}_${Math.random()}`,
     autoOpen: false,
   });
@@ -697,7 +782,7 @@ function onComboClose(index: number) {
 </script>
 
 <template>
-  <div class="fil-cycler-root" :class="{ 'fil-band-open': Boolean(bandStyle) || Boolean(rowMenu) }">
+  <div class="fil-cycler-root lora-studio" :data-view="prefs.view" :style="{ '--thumb': prefs.thumb + 'px' }" :class="{ 'fil-band-open': Boolean(bandStyle) || Boolean(rowMenu) }">
 
     <!-- Action Toolbar (Bulk operations & Sort).
          Lifted into the strip the socket labels leave empty when there is room
@@ -739,21 +824,21 @@ function onComboClose(index: number) {
              socket labels is 253px on a 400-wide node, and "1.00 All / All ON /
              All OFF" spelled out needs 360. -->
         <div class="fil-band-middle">
-          <button class="fil-action-link highlight" :title="tr('Reset every LoRA weight to 1.00', 'Сбросить все веса LoRA до 1,00')" @click="resetAllWeights">1.00</button>
-          <button class="fil-action-link" :title="tr('Switch every LoRA on', 'Включить все LoRA')" @click="toggleAll(true)">{{ tr('ON', 'Вкл') }}</button>
-          <button class="fil-action-link" :title="tr('Switch every LoRA off', 'Выключить все LoRA')" @click="toggleAll(false)">{{ tr('OFF', 'Выкл') }}</button>
+          <button class="fil-action-link highlight" :title="tr('Reset unlocked LoRA weights to 1.00', 'Сбросить веса незаблокированных LoRA до 1,00')" @click="resetAllWeights">1.00</button>
+          <button class="fil-action-link" :title="tr('Switch every LoRA on', 'Включить все LoRA')" :disabled="!!soloId" @click="toggleAll(true)">{{ tr('ON', 'Вкл') }}</button>
+          <button class="fil-action-link" :title="tr('Switch every LoRA off', 'Выключить все LoRA')" :disabled="!!soloId" @click="toggleAll(false)">{{ tr('OFF', 'Выкл') }}</button>
         </div>
-        <button class="fil-action-link danger" :title="tr('Remove every LoRA from the stack', 'Убрать все LoRA из списка')" @click="clearAllItems">{{ tr('Clear', 'Очистить') }}</button>
+        <button class="fil-action-link danger" :disabled="!!soloId" :title="tr('Remove unlocked LoRAs', 'Убрать незаблокированные LoRA')" @click="clearAllItems">{{ tr('Clear', 'Очистить') }}</button>
       </div>
 
       <!-- Line 3: adding a LoRA, and what the stack currently amounts to. -->
       <div class="fil-band-line">
-        <button class="fil-band-add" @click="addLoraItem">{{ tr('+ Add LoRA', '+ Добавить LoRA') }}</button>
+        <button class="fil-band-add" :disabled="!!soloId" @click="addLoraItem">{{ tr('+ Add LoRA', '+ Добавить LoRA') }}</button>
         <button
           v-if="loraItems.length"
           class="fil-stack-count"
           :title="activeLoraCount === loraItems.length ? tr('Switch every LoRA off', 'Выключить все LoRA') : tr('Switch every LoRA on', 'Включить все LoRA')"
-          @click="toggleAll(activeLoraCount !== loraItems.length)"
+          :disabled="!!soloId" @click="toggleAll(activeLoraCount !== loraItems.length)"
         >
           <span class="fil-stack-switch" :class="{ on: activeLoraCount > 0 }"></span>
           {{ activeLoraCount }} / {{ loraItems.length }}
@@ -761,21 +846,31 @@ function onComboClose(index: number) {
       </div>
     </div>
 
+    <div v-if="soloId || (prefs.inactive === 'hide' && activeLoraCount < loraItems.length)" class="studio-status">
+      <button v-if="soloId" class="end-solo" @click="toggleSolo()">Solo · {{ tr('Restore stack','Вернуть стек') }}</button>
+      <button v-if="prefs.inactive === 'hide'" @click="reveal = !reveal">{{ reveal ? tr('Hide inactive','Скрыть выключенные') : tr('Show inactive','Показать выключенные') }} ({{ loraItems.length-activeLoraCount }})</button>
+    </div>
     <!-- Search Stack Filter Input -->
     <!-- A filter box over three rows is a row of chrome buying nothing. -->
-    <div v-if="showSearch" class="fil-cycler-search-bar">
+    <div v-if="showSearch" class="fil-cycler-search-bar stack-browser">
       <input
         v-model="searchFilter"
         type="search"
         class="fil-stack-search-input"
         :placeholder="tr('Filter LoRA list...', 'Фильтр LoRA…')"
+        :aria-label="tr('Filter LoRA list', 'Фильтр LoRA')"
         spellcheck="false"
         @keydown.stop
       />
+      <div v-if="pageSize && filteredLoraItems.length > pageSize" class="stack-pager">
+        <button type="button" :aria-label="tr('Previous rows','Предыдущие строки')" :disabled="windowStart === 0" @click="pageStack(-1)">↑</button>
+        <span>{{ windowStart + 1 }}–{{ windowEnd }} / {{ filteredLoraItems.length }}</span>
+        <button type="button" :aria-label="tr('Next rows','Следующие строки')" :disabled="windowEnd >= filteredLoraItems.length" @click="pageStack(1)">↓</button>
+      </div>
     </div>
 
     <!-- Dynamic LoRAs Stack List -->
-    <TransitionGroup name="fil-stack-list" tag="div" class="fil-cycler-stack" @wheel.stop>
+    <TransitionGroup ref="stackBox" :style="{maxHeight: limitHeight, overflowY:limitHeight?'auto':'visible'}" name="fil-stack-list" tag="div" class="fil-cycler-stack" @scroll.passive="visibleRowIndex" @wheel.stop>
       <div v-if="loraItems.length === 0" key="empty" class="fil-cycler-empty">
         <span>{{ tr('No LoRAs in stack — click', 'Список пуст. Нажми') }} <b>{{ tr('+ Add LoRA', '+ Добавить LoRA') }}</b> {{ tr('to build your stack.', 'для выбора моделей.') }}</span>
       </div>
@@ -785,7 +880,7 @@ function onComboClose(index: number) {
         :key="item.id"
         class="fil-lora-row"
         :class="{
-          disabled: !item.enabled,
+          disabled: !active(item), locked: item.locked, solo: soloId === item.id,
           isDragging: draggedIndex === originalIndex,
           isDragOver: dragOverIndex === originalIndex,
           dragOverAbove: dragOverIndex === originalIndex && draggedIndex !== null && originalIndex < draggedIndex,
@@ -797,14 +892,10 @@ function onComboClose(index: number) {
         @drop="onDrop(originalIndex, $event)"
         @dragend="onDragEnd"
       >
-        <!-- One line, left to right: the grip, the info button beside it, the
-             warning when the file is gone, the name, its weight, the switch.
-             Asked for that way — the two buttons that are not about this LoRA's
-             identity sit together at the handle end, leaving the name and its
-             number an unbroken run. Remove, reordering and the CLIP weight live
-             in the row's right-click menu: a stack is read far more often than
-             it is edited. -->
+        <LoraArt v-if="prefs.view !== 'list'" :name="item.name" :prefs="prefs" :index="originalIndex+1" />
+        <div class="studio-content">
         <div class="fil-lora-line">
+          <small v-if="prefs.view==='list' && prefs.numbers">{{ originalIndex+1 }}</small>
           <div
             class="fil-drag-handle"
             :title="tr('Drag handle to reorder item', 'Перетащи для изменения порядка')"
@@ -841,7 +932,8 @@ function onComboClose(index: number) {
               :trigger-label="displayNames[originalIndex]"
               :title="item.name"
               browse-folders
-              preview-selected-on-hover
+              :disabled="!!item.locked"
+              :preview-selected-on-hover="prefs.zoom === 'hover'"
               preview-mode="loras"
               :placeholder="tr('Select LoRA...', 'Выбери LoRA…')"
               @close="onComboClose(originalIndex)"
@@ -849,56 +941,34 @@ function onComboClose(index: number) {
             />
           </div>
 
-          <!-- Wrapped: a label-less FilNumberInput is `display: contents`, so
-               without a box of its own its arrows become flex items of this
-               row and push the name to nothing. -->
-          <div
-            v-if="item.enabled && item.name.trim()"
-            class="fil-weight-cell"
-            :class="{ 'has-invalid-weight': item.invalidSm !== undefined }"
-          >
-            <FilSlider
-              :model-value="item.sm"
-              :min="STRENGTH.min"
-              :max="STRENGTH.max"
-              :step="STRENGTH.step"
-              :title="weightTitle(item.split ? tr('Model strength', 'Вес модели') : tr('Strength applied to both Model and CLIP', 'Общий вес модели и CLIP'), item.invalidSm)"
-              :aria-label="tr('Strength', 'Вес')"
-              @mousedown.stop
-              @pointerdown.stop
-              @update:model-value="(v: number) => updateItemPrimary(originalIndex, v)"
-            />
-          </div>
-
-          <FilToggle
-            :model-value="item.enabled ? 'ON' : 'OFF'"
-            bare
-            @update:model-value="(v) => toggleItemEnabled(originalIndex, v === 'ON')"
-          />
+          <button class="studio-btn solo-btn" :aria-label="tr('Solo','Соло')+' · '+displayNames[originalIndex]" :aria-pressed="soloId===item.id" :disabled="!item.name" :title="tr('Solo · isolate this LoRA','Solo · оставить только эту LoRA')" @click="toggleSolo(item)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 1 1 16 0v2"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>
+          </button>
+          <button class="studio-btn lock-btn" :aria-label="tr('Lock','Блокировка')+' · '+displayNames[originalIndex]" :aria-pressed="!!item.locked" :title="item.locked?tr('Unlock','Разблокировать'):tr('Lock','Заблокировать')" @click="toggleLock(item)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14v3"/><rect x="5" y="10" width="14" height="11" rx="2"/><path :d="item.locked?'M8 10V7a4 4 0 0 1 8 0v3':'M8 10V6a4 4 0 0 1 8 0'"/></svg>
+          </button>
+          <button class="studio-btn link-btn" :aria-label="tr('Link MODEL and CLIP','Связать MODEL и CLIP')" :aria-pressed="!item.split" :disabled="!!item.locked" :title="item.split?tr('Link weights · copy MODEL to CLIP','Связать веса · скопировать MODEL в CLIP'):tr('Separate CLIP weight','Разделить веса')" @click="toggleItemSplit(originalIndex)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path v-if="item.split" d="M14 4l1-1a4.25 4.25 0 0 1 6 6l-4 4-2 1M10 20l-1 1a4.25 4.25 0 0 1-6-6l4-4 2-1M3 3l18 18"/>
+              <path v-else d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2M9 15l6-6"/>
+            </svg>
+          </button>
+          <FilToggle :model-value="active(item)?'ON':'OFF'" :disabled="!!item.locked || !!soloId" bare
+            @update:model-value="(v) => toggleItemEnabled(originalIndex, v === 'ON')" />
         </div>
-
-        <!-- The CLIP weight, on its own line and only while it is asked for. -->
-        <div
-          v-if="item.split && item.enabled && item.name.trim()"
-          class="fil-lora-weights"
-          @mousedown.stop
-          @pointerdown.stop
-        >
-          <div
-            class="fil-weight-cell fil-weight-cell-clip"
-            :class="{ 'has-invalid-weight': item.invalidSc !== undefined }"
-          >
-            <FilSlider
-              :model-value="item.sc"
-              :min="STRENGTH.min"
-              :max="STRENGTH.max"
-              :step="STRENGTH.step"
-              label="CLIP"
-              inline-label
-              :title="weightTitle(tr('CLIP strength', 'Вес CLIP'), item.invalidSc)"
-              @update:model-value="(v: number) => updateItemSc(originalIndex, v)"
-            />
+        <div v-if="prefs.view==='cards' || (!active(item) && prefs.inactive==='collapse')" class="studio-sub">{{ item.name.split(/[\\/]/).slice(0,-1).join(' / ') || 'LoRA' }} · {{ item.name.split('.').pop() }}</div>
+        <template v-if="item.name.trim() && (active(item) || prefs.inactive==='dim')">
+          <div class="fil-weight-cell" :class="{ 'has-invalid-weight': item.invalidSm !== undefined }">
+            <LoraJelly :model-value="item.sm" :prefs="prefs" :default-value="prefs.strength"
+              :disabled="!!item.locked || !active(item)" :label="item.split?'MODEL':tr('Weight','Вес')"
+              :title="weightTitle('MODEL',item.invalidSm)" @update:model-value="updateItemPrimary(originalIndex,$event)" />
           </div>
+          <div v-if="item.split" class="fil-weight-cell fil-weight-cell-clip" :class="{ 'has-invalid-weight': item.invalidSc !== undefined }">
+            <LoraJelly :model-value="item.sc" :prefs="prefs" :default-value="prefs.clip" label="CLIP"
+              :disabled="!!item.locked || !active(item)" :title="weightTitle('CLIP',item.invalidSc)"
+              @update:model-value="updateItemSc(originalIndex,$event)" />
+          </div>
+        </template>
         </div>
       </div>
     </TransitionGroup>
@@ -937,18 +1007,18 @@ function onComboClose(index: number) {
         <button class="fil-row-menu-item" @click="runRowAction(() => duplicateItem(rowMenu!.index))">
           <FilIcon class="fil-row-menu-icon" name="copy" :size="12" /> Duplicate
         </button>
-        <button class="fil-row-menu-item" @click="runRowAction(() => toggleItemSplit(rowMenu!.index))">
+        <button class="fil-row-menu-item" :disabled="loraItems[rowMenu.index]?.locked" @click="runRowAction(() => toggleItemSplit(rowMenu!.index))">
           <FilIcon class="fil-row-menu-icon" name="sliders" :size="12" />
           {{ loraItems[rowMenu.index]?.split ? tr('Same weight for CLIP', 'Общий вес с CLIP') : tr('Separate CLIP weight', 'Отдельный вес CLIP') }}
         </button>
         <button
           class="fil-row-menu-item"
-          @click="runRowAction(() => toggleItemEnabled(rowMenu!.index, !loraItems[rowMenu!.index].enabled))"
+          :disabled="!!soloId || loraItems[rowMenu.index]?.locked" @click="runRowAction(() => toggleItemEnabled(rowMenu!.index, !loraItems[rowMenu!.index].enabled))"
         >
           <FilIcon class="fil-row-menu-icon" name="power" :size="12" />
           {{ loraItems[rowMenu.index]?.enabled ? tr('Disable', 'Выключить') : tr('Enable', 'Включить') }}
         </button>
-        <button class="fil-row-menu-item danger" @click="runRowAction(() => removeLoraItem(rowMenu!.index))">
+        <button class="fil-row-menu-item danger" :disabled="!!soloId || loraItems[rowMenu.index]?.locked" @click="runRowAction(() => removeLoraItem(rowMenu!.index))">
           <FilIcon class="fil-row-menu-icon" name="close" :size="12" /> {{ tr('Remove', 'Убрать') }}
         </button>
       </div>
@@ -992,7 +1062,7 @@ function onComboClose(index: number) {
         <!-- Thumbnail Cover Preview -->
         <div class="fil-info-preview-wrap">
           <img
-            :src="`${ROUTE_PREFIX}/model_preview?mode=loras&path=${encodeURIComponent(activeInfoDetail.fullName)}`"
+            :src="`${ROUTE_PREFIX}/model_preview/loras?path=${encodeURIComponent(activeInfoDetail.fullName)}`"
             class="fil-info-preview-img"
             :alt="tr('LoRA Preview Thumbnail', 'Миниатюра LoRA')"
             @error="(e) => ((e.target as HTMLElement).style.display = 'none')"

@@ -1,0 +1,200 @@
+.fil-lora-popover.fil-lora-settings {
+  width: min(410px, calc(100vw - 24px));
+  border: 1px solid #44493d;
+  border-radius: 12px;
+  background: #171a17;
+  overflow: hidden;
+}
+
+.fil-lora-prefs {
+  --prefs-accent: var(--fil-ui-accent, #a5ff1a);
+  --prefs-line: #343a32;
+  --prefs-text: #e8ebe4;
+  --prefs-muted: #a7afa4;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  color: var(--prefs-text);
+  color-scheme: dark;
+}
+
+.fil-lora-prefs-title {
+  flex: none;
+  padding: 14px 14px 10px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.fil-lora-prefs-tabs {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  margin: 0 12px 10px;
+  border: 1px solid var(--prefs-line);
+  border-radius: 8px;
+  background: #121512;
+}
+
+.fil-lora-prefs :is(button, input, select):focus-visible {
+  outline: 2px solid var(--prefs-accent);
+  outline-offset: -2px;
+}
+
+.fil-lora-prefs-tab {
+  min-height: 29px;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--prefs-muted);
+  font-weight: 600 !important;
+}
+
+.fil-lora-prefs-tab:hover { background: #242a22; }
+
+.fil-lora-prefs-tab[aria-selected="true"] {
+  background: #2b3a23;
+  color: var(--prefs-accent);
+}
+
+.fil-lora-prefs-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 12px 10px;
+}
+
+.fil-lora-prefs-panel {
+  overflow: hidden;
+  border: 1px solid var(--prefs-line);
+  border-radius: 8px;
+  background: #1d211d;
+}
+
+.fil-lora-prefs [hidden] { display: none; }
+
+.fil-lora-prefs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(43%, 142px);
+  align-items: center;
+  gap: 8px;
+  min-height: 41px;
+  padding: 5px 9px;
+  box-sizing: border-box;
+  font-weight: 550;
+  line-height: 1.28;
+}
+
+.fil-lora-prefs-row + .fil-lora-prefs-row,
+.fil-lora-prefs-error + .fil-lora-prefs-row {
+  border-top: 1px solid #ffffff0b;
+}
+
+.fil-lora-prefs .fil-lora-prefs-row :is(input[type="number"], select) {
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  border: 1px solid #414a3d;
+  border-radius: 5px;
+  background: #171b17;
+  color: var(--prefs-text);
+}
+
+.fil-lora-prefs .fil-lora-prefs-row input[type="number"] {
+  justify-self: end;
+  max-width: 88px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fil-lora-prefs-row:has(.fil-lora-prefs-switch) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.fil-lora-prefs-switch {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 31px;
+  height: 17px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid #5b6559;
+  border-radius: 99px;
+  background: #3a4339;
+  cursor: pointer;
+}
+
+.fil-lora-prefs-switch::before {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #d3dbcf;
+  content: "";
+}
+
+.fil-lora-prefs-switch:checked {
+  border-color: var(--prefs-accent);
+  background: var(--prefs-accent);
+}
+
+.fil-lora-prefs-switch:checked::before {
+  margin-inline-start: auto;
+  background: #20271c;
+}
+
+.fil-lora-prefs-error {
+  margin: 0;
+  padding: 0 9px 7px;
+  color: #ffaba0;
+  line-height: 1.35;
+}
+
+.fil-lora-prefs-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--prefs-line);
+  background: #141714;
+}
+
+.fil-lora-prefs-footer button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--prefs-text);
+  font-weight: 600 !important;
+}
+
+.fil-lora-prefs-footer .fil-lora-prefs-reset {
+  margin-inline-end: auto;
+  padding-inline: 5px;
+  color: var(--prefs-muted);
+}
+
+.fil-lora-prefs-footer button:hover { background: #252b24; }
+.fil-lora-prefs-footer .fil-lora-prefs-cancel { border-color: var(--prefs-line); }
+
+.fil-lora-prefs-footer .fil-lora-prefs-apply {
+  background: var(--prefs-accent);
+  color: #182014;
+}
+
+.fil-lora-prefs-footer .fil-lora-prefs-apply:hover { filter: brightness(1.1); }
+.fil-lora-prefs-footer .fil-lora-prefs-apply:focus-visible { outline-color: #182014; }
