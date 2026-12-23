@@ -7,10 +7,11 @@
  * Uses ProviderModelPicker modal for easy provider & model browsing.
  */
 import { computed, onMounted, ref, watch } from "vue";
-import { FilSlider, FilInfo, FilIcon, FilToggle, FilSection } from "@/components/widgets";
+import { FilSlider, FilInfo, FilToggle, FilSection } from "@/components/widgets";
+import ProviderLogo from "@/ui/provider/ProviderLogo.vue";
 import ProviderModelPicker from "@/components/nodes/ProviderModelPicker.vue";
 import { useProviderStore } from "@/stores/providerStore";
-import { COMFY_LOCAL_PROVIDER, PROVIDER_LABEL, PROVIDER_ICON, LOCAL_PROVIDERS } from "@/composables/providerMeta";
+import { COMFY_LOCAL_PROVIDER, PROVIDER_LABEL, LOCAL_PROVIDERS } from "@/composables/providerMeta";
 import { toast } from "@/stores/toastStore";
 import { providerMessage } from "@/composables/providerMessage";
 import { useI18n } from "@/composables/useI18n";
@@ -61,8 +62,11 @@ const probe = computed(() => store.probeState[provider.value]);
 const modelListError = computed(() => providerMessage(store.modelsByProvider[provider.value]?.error ?? "", locale.lang));
 const ageLabel = computed(() => store.cachedAgeLabel(provider.value, t));
 
-// Restore from a loaded workflow (setValue replaces nodeState).
-watch(() => props.state.nodeState, () => {}, { deep: true });
+// A workflow can restore its provider after the panel has mounted.
+watch(provider, async (requested) => {
+  if (!requested) return;
+  await loadCatalogue(requested);
+});
 
 function isCollapsed(section: string): boolean {
   const stored = (props.state.ui as Record<string, unknown>)[`collapsed_${section}`];
@@ -78,6 +82,11 @@ function updateWidgetOptions() {
   const modelWidget = findFilWidget(node, "model");
   if (!modelWidget) return;
   const models = store.modelsFor(provider.value);
+  // Legacy Windows workflows can use backslashes for the same local file.
+  if (isFileProvider.value && model.value.includes("\\")) {
+    const canonical = model.value.replaceAll("\\", "/");
+    if (models.includes(canonical)) state.nodeState.model = canonical;
+  }
   const options = models.length ? models : ["(no models)"];
   if (modelWidget.options) {
     modelWidget.options.values = options;
@@ -89,27 +98,26 @@ function handlePickerSelect(payload: { provider: string; model: string }) {
   setModel(payload.model);
 }
 
-onMounted(async () => {
-  void store.loadDisplayNames();
-  const cached = store.modelsFor(provider.value);
-  if (cached.length) {
+async function loadCatalogue(requested: string) {
+  function syncSelection() {
+    if (provider.value !== requested) return;
     if (model.value === "(loading...)") {
-      setModel(cached[0] ?? "(no models)");
+      setModel(store.modelsFor(requested)[0] ?? "(no models)");
     }
     updateWidgetOptions();
-    void store.loadModels(provider.value);
-  } else {
-    try {
-      await store.loadModels(provider.value);
-      const list = store.modelsFor(provider.value);
-      if (model.value === "(loading...)") {
-        setModel(list[0] ?? "(no models)");
-      }
-      updateWidgetOptions();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
   }
+  if (store.modelsFor(requested).length) syncSelection();
+  try {
+    await store.loadModels(requested);
+    syncSelection();
+  } catch (err) {
+    if (provider.value === requested) toast.error(err instanceof Error ? err.message : String(err));
+  }
+}
+
+onMounted(() => {
+  void store.loadDisplayNames();
+  if (provider.value) void loadCatalogue(provider.value);
 });
 
 // No background refresh timer here any more. It re-fetched the model list every
@@ -124,36 +132,80 @@ onMounted(async () => {
 // loads it, its ↻ button forces it, and saving credentials refreshes it. The
 // store's five-minute TTL covers everything else.
 const displayModel = computed(() => model.value === "(no models)" && locale.lang === "ru" ? "(нет моделей)" : model.value);
+const modelFacts = computed(() => {
+  const catalogue = store.modelsByProvider[provider.value];
+  if (!catalogue) return [];
+  let selected = isFileProvider.value ? model.value.replaceAll("\\", "/") : model.value;
+  if (!catalogue.list.includes(selected)) {
+    // Match metadata on Windows hosts without rewriting a saved workflow.
+    if (!isFileProvider.value || !catalogue.windowsPaths) return [];
+    const key = selected.toLowerCase();
+    const matches = catalogue.list.filter(name => name.toLowerCase() === key);
+    if (matches.length !== 1) return [];
+    selected = matches[0];
+  }
+
+  const facts: { id: string; label: string; title?: string }[] = [];
+  if (isLocalProvider.value) {
+    facts.push({ id: "local", label: t("pmp_tag_local", "Local") });
+  }
+  if (catalogue.visionModels.includes(selected)) {
+    facts.push({ id: "vision", label: t("pmp_tag_vision", "Vision") });
+  }
+  if (catalogue.audioModels.includes(selected)) {
+    facts.push({ id: "audio", label: t("pmp_chip_audio", "Audio") });
+  }
+  if (catalogue.verifiedModels.includes(selected)) {
+    facts.push({ id: "verified", label: t("pmp_chip_verified", "Verified") });
+  }
+  if (isFileProvider.value && /\.safetensors$/i.test(selected)) {
+    facts.push({ id: "format", label: "Safetensors" });
+  }
+  const bytes = catalogue.modelSizesBytes?.[selected];
+  if (typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0) {
+    const gib = bytes >= 1024 ** 3;
+    const size = new Intl.NumberFormat(locale.lang, { maximumFractionDigits: 2 }).format(bytes / 1024 ** (gib ? 3 : 2));
+    const unit = gib ? t("pmp_gib", "GiB") : t("pmp_mib", "MiB");
+    facts.push({ id: "disk-size", label: `${size} ${unit}`, title: t("pmp_disk_size", "Model file size on disk") });
+  }
+  return facts;
+});
 </script>
 
 <template>
   <div class="fil-provider-root">
     <!-- Main trigger button opening the full-screen modal picker -->
     <button type="button" class="picker-trigger-btn" @click="pickerOpen = true">
-      <div class="trigger-header">
-        <div class="provider-badge">
-          <FilIcon :name="PROVIDER_ICON[provider]" :size="16" />
-          <span class="provider-title">{{ PROVIDER_LABEL[provider] ?? provider }}</span>
-        </div>
-        <span class="open-icon">{{ t('btn_choose', '⚙️ Choose') }}</span>
-      </div>
-      <div class="trigger-model">
-        <span class="model-label">{{ t('lbl_model_prefix', '🧠 Model:') }}</span>
-        <span class="model-name" :title="displayModel">{{ displayModel }}</span>
-      </div>
+      <ProviderLogo :provider="provider" />
+      <span class="provider-identity">
+        <span class="trigger-header">
+          <span class="provider-badge" :title="ageLabel ? t('prov_models_updated', 'Models updated') + ' · ' + ageLabel : undefined">
+            <span class="provider-title">{{ PROVIDER_LABEL[provider] ?? provider }}</span>
+          </span>
+          <span class="open-icon">{{ locale.lang === 'ru' ? 'Выбрать' : 'Choose' }}
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+          </span>
+        </span>
+        <span class="model-name" :title="displayModel" dir="auto">{{ displayModel }}</span>
+        <span v-if="modelFacts.length" class="provider-model-facts">
+          <span v-for="fact in modelFacts" :key="fact.id" :data-model-fact="fact.id" :title="fact.title">
+            {{ fact.label }}
+          </span>
+        </span>
+      </span>
     </button>
 
     <FilInfo v-if="loading" :text="t('prov_loading_models', 'Loading models…')" />
     <FilInfo v-else-if="modelListError" :err="true" :text="modelListError" />
     <FilInfo v-else-if="probe && probe.status && probe.status !== 'available'" :err="true" :text="providerMessage(probe.message || probe.status, locale.lang)" />
-    <FilInfo v-else-if="ageLabel" :text="`${t('prov_models_updated', 'Models updated')}: ${ageLabel}`" />
+
 
     <FilToggle v-if="isLocalProvider" :model-value="unloadLlm" :label="t('lbl_unload_llm', '⏏️ Unload LLM after prompt')"
       :title="t('tt_unload_llm', 'Unload the local model after generating the prompt to free memory for image generation.')"
       @update:model-value="(v: 'ON' | 'OFF') => (unloadLlm = v)" />
     <FilSection :title="t('lbl_advanced_settings', '⚙️ Advanced Parameters')"
       :model-value="isCollapsed('advanced')" @update:model-value="(v: boolean) => setCollapsed('advanced', v)" />
-    <template v-if="!isCollapsed('advanced')">
+    <div v-if="!isCollapsed('advanced')" class="provider-advanced">
       <FilSlider :model-value="temperature" :min="0" :max="2" :step="0.05" :label="t('lbl_temperature', '🌡️ Temperature')" inline-label
         :title="t('tt_temperature', 'Sampling temperature — higher is more creative, lower is more deterministic.')"
         @update:model-value="(v: number) => (state.nodeState.temperature = v)" />
@@ -170,7 +222,7 @@ const displayModel = computed(() => model.value === "(no models)" && locale.lang
       <FilSlider :model-value="maxImageSide" :min="128" :max="4096" :step="64" :label="t('lbl_max_image_side', '🖼️ Max image side')" inline-label
         :title="t('tt_max_image_side', 'Images are downscaled so their longest side does not exceed this value.')"
         @update:model-value="(v: number) => (state.nodeState.max_image_side = v)" />
-    </template>
+    </div>
 
     <!-- Fullscreen Provider & Model Modal Picker -->
     <ProviderModelPicker
@@ -222,18 +274,27 @@ const displayModel = computed(() => model.value === "(no models)" && locale.lang
   justify-content: space-between;
   align-items: center;
   width: 100%;
+  gap: 8px;
 }
 
 .provider-badge {
   display: flex;
   align-items: center;
-  gap: 6px;
+  min-width: 0;
+  gap: 8px;
   font-weight: 600;
   font-size: 13px;
   color: var(--fil-accent-text);
 }
 
+.provider-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .open-icon {
+  flex: none;
   font-size: 11px;
   background: var(--fil-pill-bg);
   padding: 2px 6px;
@@ -241,24 +302,55 @@ const displayModel = computed(() => model.value === "(no models)" && locale.lang
   color: var(--fil-text);
 }
 
-.trigger-model {
-  display: flex;
+.fil-provider-root .picker-trigger-btn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  min-width: 0;
+  container-type: inline-size;
 }
-
-.model-label {
+.provider-identity { display:grid; min-width:0; gap:5px; }
+.provider-identity .open-icon { display:inline-flex; align-items:center; gap:4px; }
+.provider-identity .model-name {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--fil-text);
+}
+.fil-provider-root .picker-trigger-btn .provider-title {
   color: var(--fil-muted);
-  flex-shrink: 0;
+  font-size: 12px;
+}
+.fil-provider-root .picker-trigger-btn .provider-logo {
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  border-radius: 12px;
+  background: linear-gradient(140deg, #303932, #101411);
+  border-color: #414b42;
+}
+@container (max-width: 325px) {
+  .fil-provider-root .picker-trigger-btn .provider-logo { width: 30px; height: 30px; padding: 5px; }
 }
 
-.model-name {
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1;
+.provider-model-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.provider-model-facts > span {
+  padding: 2px 6px;
+  border: 1px solid var(--fil-border);
+  border-radius: var(--fil-field-radius);
+  background: var(--fil-pill-bg);
+  color: var(--fil-text);
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.provider-model-facts > [data-model-fact="vision"],
+.provider-model-facts > [data-model-fact="audio"] {
+  color: var(--fil-accent-text);
 }
 </style>

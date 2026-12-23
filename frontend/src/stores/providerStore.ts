@@ -19,6 +19,7 @@ interface ModelsCacheEntry {
   nsfwModels: string[];
   verifiedModels: string[];
   audioModels: string[];
+  windowsPaths?: boolean;
   modelSizesBytes?: Record<string, number>;
   cachedAt: number;
   loading: boolean;
@@ -127,6 +128,7 @@ export const useProviderStore = defineStore("fil/providers", () => {
         nsfwModels: res.nsfw_models || [],
         verifiedModels: res.verified_models || [],
         audioModels: res.audio_models || [],
+        windowsPaths: res.windows_paths,
         modelSizesBytes: res.model_sizes_bytes,
         cachedAt: Date.now(),
         loading: false,

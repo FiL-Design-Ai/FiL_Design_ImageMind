@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 from types import SimpleNamespace
 
 import folder_paths
@@ -53,6 +54,7 @@ def test_catalogue_reads_nested_models_and_excludes_incomplete_encoders(text_enc
     result = provider_runtime.fetch_models_with_status(COMFY_LOCAL_PROVIDER)
     assert result["status"] == "available"
     assert result["models"] == result["vision_models"] == [model]
+    assert result["windows_paths"] == (os.name == "nt")
     assert result["model_sizes_bytes"] == {model: (text_encoders / model).stat().st_size}
     assert is_model_vision_capable(COMFY_LOCAL_PROVIDER, model)
     assert local_llm._checkpoint(model).restore_vision_prefix

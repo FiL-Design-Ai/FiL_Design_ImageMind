@@ -207,6 +207,8 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
     if provider_key == COMFY_LOCAL_PROVIDER:
         from .localization import t
 
+        import os
+
         models = local_llm.list_models()
         if not models:
             return _result(
@@ -215,6 +217,7 @@ def fetch_models_with_status(provider: str, force: bool = False) -> Dict[str, An
             )
         return {
             **_result("available", "", list(models), [name for name, checkpoint in models.items() if checkpoint.vision]),
+            "windows_paths": os.name == "nt",
             "model_sizes_bytes": {name: checkpoint.size_bytes for name, checkpoint in models.items()},
         }
 

@@ -62,6 +62,7 @@ export interface ProviderModelsResponse {
   nsfw_models?: string[];
   verified_models?: string[];
   audio_models?: string[];
+  windows_paths?: boolean;
   model_sizes_bytes?: Record<string, number>;
 }
 
