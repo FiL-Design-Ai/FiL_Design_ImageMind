@@ -14,10 +14,26 @@
 ## Inside the node pack
 
 <p align="center">
+  <a href="docs/images/lora-loader-default.png"><img src="docs/images/lora-loader-default.png" width="32%" align="top" alt="LoRA Loader"></a>
+  <a href="docs/images/lora-prompter-default.png"><img src="docs/images/lora-prompter-default.png" width="32%" align="top" alt="LoRA Prompter"></a>
+  <a href="docs/images/model-cycler-default.png"><img src="docs/images/model-cycler-default.png" width="32%" align="top" alt="Model Cycler"></a>
+</p>
+
+<details>
+<summary>HighRes Fix · Provider Loader · Style Mixer · Model Resolution · Two Stage Sampler V2</summary>
+
+<p align="center">
+  <a href="docs/images/highres-fix-default.png"><img src="docs/images/highres-fix-default.png" width="48%" align="top" alt="HighRes Fix"></a>
+  <a href="docs/images/provider-loader-default.png"><img src="docs/images/provider-loader-default.png" width="48%" align="top" alt="Provider Loader"></a>
+</p>
+
+<p align="center">
   <a href="docs/images/style-mixer-default.png"><img src="docs/images/style-mixer-default.png" width="32%" align="top" alt="Style Mixer"></a>
   <a href="docs/images/model-resolution-default.png"><img src="docs/images/model-resolution-default.png" width="32%" align="top" alt="Model Resolution"></a>
   <a href="docs/images/two-stage-sampler-v2-default.png"><img src="docs/images/two-stage-sampler-v2-default.png" width="32%" align="top" alt="Two Stage Sampler V2"></a>
 </p>
+
+</details>
 
 <p align="center">
   <a href="https://github.com/FiL-Design-Ai/FiL_Design_ImageMind/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/FiL-Design-Ai/FiL_Design_ImageMind/actions/workflows/ci.yml/badge.svg"></a>
