@@ -321,6 +321,7 @@ export interface LGraphNode {
 }
 
 export interface ComfyApp {
+  nodeOutputs?: Record<string, unknown>;
   registerExtension(ext: ComfyExtension): void;
   loadGraphData: (...args: unknown[]) => Promise<unknown>;
   graph?: unknown;

@@ -2,14 +2,18 @@
 /** FiLHighResFix — HighRes-fix script controls (mirrors nodes/node_hiresfix.py).
  * Latent/pixel/controlnet fields show/hide reactively — this replaces the
  * widgethider.js behaviour of the original efficiency-nodes node. */
-import { computed, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
 import { FilSlider, FilNumberInput, FilSelect, FilSegmented, FilSeedRow, FilSection } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { toast } from "@/stores/toastStore";
 import { clampSeed, findFilWidget, randomSeed } from "@/nodes2/util";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
 import { HIRESFIX_SOCKET_INPUTS } from "@/nodes2/nodes/hiresfix";
+import { inputConnected } from "@/nodes2/graphAccess";
 import type { FilNodeState } from "@/nodes2/filState";
+import { imageUrl, type ImageDescriptor } from "@/api/client";
+import type { ComfyApp } from "@/types/comfy";
+import { hiResFixEstimate, hiResFixSampler, type Size } from "./hiResFixResolution";
 
 const props = defineProps<{ state: FilNodeState }>();
 const { t, state: panelLocale } = useI18n();
@@ -90,9 +94,84 @@ const showLatent = computed(() => autoUpscale.value || upscaleType.value === "la
 const showPixel = computed(() => upscaleType.value !== "latent");
 const showResample = computed(() => upscaleType.value !== "pixel");
 
-const effectiveScale = computed(() => {
-  const scale = Math.pow(upscaleBy.value, Math.max(1, iterations.value));
-  return scale.toFixed(2);
+const resolution = shallowRef<ReturnType<typeof hiResFixEstimate>>();
+const resultUrl = ref("");
+const lastResolution = shallowRef<Size>();
+const formatSize = (size: Size) => `${size.width} × ${size.height}`;
+const resolutionText = computed(() => {
+  const plan = resolution.value;
+  if (!plan) return "";
+  const labels = panelLocale.lang === "ru" ? ["латент", "пиксели"] : ["latent", "pixels"];
+  const target = plan.output ? formatSize(plan.output) : [
+    plan.latent && `${formatSize(plan.latent)} (${labels[0]})`,
+    plan.pixel && `${formatSize(plan.pixel)} (${labels[1]})`,
+  ].filter(Boolean).join(" / ");
+  return `${formatSize(plan.input)} → ${target || "—"}`;
+});
+
+function refreshResolution() {
+  const script = toRaw(props.state.node);
+  const sampler = hiResFixSampler(script);
+  const plan = hiResFixEstimate(sampler, {
+    mode: upscaleType.value,
+    iterations: iterations.value,
+    scale: isLinked("upscale_by") || inputConnected(script, "upscale_by") ? undefined : upscaleBy.value,
+    pixelModel: !!pixelUpscaler.value && pixelUpscaler.value !== "(none)",
+  });
+  if (JSON.stringify(plan) !== JSON.stringify(resolution.value)) resolution.value = plan;
+
+  const app = window.app as unknown as Pick<ComfyApp, "graph" | "nodeOutputs"> | undefined;
+  // Root-graph output IDs are node IDs. Do not match a subgraph node against
+  // an unrelated root node that happens to have the same local ID.
+  const payload = sampler && app && sampler.graph === app.graph && sampler.id != null
+    ? app.nodeOutputs?.[String(sampler.id)] as { images?: ImageDescriptor[] } | undefined
+    : undefined;
+  const image = payload?.images?.[0];
+  resultUrl.value = image?.filename ? imageUrl(image) : "";
+}
+
+let resolutionTimer: ReturnType<typeof setInterval> | undefined;
+refreshResolution();
+onMounted(() => {
+  // Native ComfyUI widgets and graph slots are mutable host objects. Sampling
+  // them here also covers upstream changes made through either renderer.
+  if (props.state.node?.outputs) resolutionTimer = setInterval(refreshResolution, 250);
+});
+onUnmounted(() => {
+  if (resolutionTimer !== undefined) clearInterval(resolutionTimer);
+});
+watch([upscaleType, upscaleBy, iterations, pixelUpscaler], refreshResolution);
+watch(resultUrl, (url, _, cleanup) => {
+  lastResolution.value = undefined;
+  if (!url) return;
+  const preview = new Image();
+  preview.onload = () => {
+    if (preview.naturalWidth && preview.naturalHeight)
+      lastResolution.value = { width: preview.naturalWidth, height: preview.naturalHeight };
+  };
+  preview.src = url;
+  cleanup(() => { preview.onload = null; });
+}, { immediate: true });
+
+// Pixel mode always runs once. Auto can choose either path at execution.
+const scalePlan = computed(() => {
+  const ru = panelLocale.lang === "ru";
+  const type = upscaleType.value;
+  const n = type === "pixel" ? 1 : iterations.value;
+  const path = type === "both" ? (ru ? "Пиксели → Сэмплинг" : "Pixels → Sampling")
+    : type === "latent" ? (ru ? "Латент → Сэмплинг" : "Latent → Sampling")
+    : type === "pixel" ? (ru ? "Только пиксели" : "Pixels only") : (ru ? "По модели" : "Automatic");
+  if (iterations.value <= 0) return { text: ru ? "Отключено" : "Disabled", factor: "1×" };
+  if ((type === "pixel" || type === "both") && (!pixelUpscaler.value || pixelUpscaler.value === "(none)"))
+    return { text: ru ? "Выбери пиксельный апскейлер" : "Select a pixel upscaler", factor: "—" };
+  if (isLinked("upscale_by")) return { text: path, factor: ru ? "Вход" : "Input" };
+  const scale = (passes: number) => {
+    const value = upscaleBy.value ** passes;
+    return value < 0.01 ? "<0.01×" : Number(value.toFixed(2)) + "×";
+  };
+  if (type === "auto" && n > 1 && scale(1) !== scale(n))
+    return { text: path, factor: scale(1) + " / " + scale(n) };
+  return { text: path + (n > 1 ? " · " + n + " × " + upscaleBy.value : ""), factor: scale(n) };
 });
 
 const denoiseByMode: Record<string, number | undefined> = { latent: 0.56, pixel: 0.35, both: 0.45 };
@@ -185,7 +264,27 @@ watch(seedLinked, (linked) => {
 <template>
   <div class="fil-hrf-root">
     <div class="fil-hrf-role-bar" :title="t('hrf_role_script_tt', 'Configures upscale passes and passes the script into FiL KSampler\'s script input.')">
-      <span class="fil-hrf-role-badge">⚡ {{ t('hrf_role_script', 'Script module for FiL KSampler') }}</span>
+      <svg class="hrf-frames" width="54" height="38" viewBox="0 0 54 38" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="49" height="34" rx="4" stroke="currentColor" stroke-dasharray="3 3"/>
+        <rect x="3" y="14" width="30" height="21" rx="3" fill="currentColor" fill-opacity=".16" stroke="currentColor"/>
+        <path d="M7 30l7-7 5 5 4-4 6 6M30 18 44 6m-9 0h9v8" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <circle cx="23" cy="20" r="2" fill="currentColor"/>
+      </svg>
+      <div class="hrf-plan">
+        <span class="fil-hrf-role-badge">{{ t('hrf_role_script', 'Script module for FiL KSampler') }}</span>
+        <strong>{{ scalePlan.text }}</strong>
+      </div>
+      <output class="hrf-factor">{{ scalePlan.factor }}</output>
+      <div v-if="resolutionText || lastResolution" class="hrf-resolution">
+        <div v-if="resolutionText" class="hrf-resolution-estimate">
+          <strong>{{ resolutionText }}</strong>
+          <span>{{ panelLocale.lang === "ru" ? "Расчёт" : "Estimate" }}</span>
+        </div>
+        <div v-if="lastResolution">
+          {{ panelLocale.lang === "ru" ? "Последний результат" : "Last output" }}
+          <strong>{{ formatSize(lastResolution) }}</strong>
+        </div>
+      </div>
     </div>
     <FilSegmented class="fil-hrf-upscale-type" :options="['auto', 'latent', 'pixel', 'both']"
       :model-value="upscaleType" :label="t('lbl_upscale_type', '⬆️ Upscale type')"
@@ -235,9 +334,7 @@ watch(seedLinked, (linked) => {
       <div class="fil-iterations-row">
         <FilNumberInput v-model="iterations" :min="0" :max="5" :step="1" inline-label
           :label="t('lbl_iterations', '🔁 Iterations')" :title="t('hrf_iterations', 'How many upscale+resample passes to run.')" />
-        <span v-if="!autoUpscale && iterations > 1" class="fil-effective-scale-badge" :title="t('hrf_total_scale_tt', 'Total cumulative upscale ratio across passes')">
-          ⚡ {{ effectiveScale }}x {{ t('hrf_total_scale', 'Total') }}
-        </span>
+
       </div>
 
       <div class="fil-seed-source-wrap" :ref="(el: unknown) => { if (useSameSeed === 'ON') setFieldEl('seed', el); }">
@@ -344,17 +441,29 @@ watch(seedLinked, (linked) => {
   flex: 1;
 }
 
-.fil-effective-scale-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fil-accent) 20%, transparent);
-  color: var(--fil-accent-text);
-  border: 1px solid color-mix(in srgb, var(--fil-accent) 40%, transparent);
-  white-space: nowrap;
-  flex-shrink: 0;
+.fil-hrf-root .fil-hrf-role-bar {
+  gap: 10px;
+  padding: 8px 10px;
+  background: linear-gradient(110deg, #27351b, #1a201b 67%);
+  border: 1px solid #394833;
+  border-radius: 8px;
+  flex-wrap: wrap;
 }
+.hrf-frames, .hrf-factor { color: var(--fil-accent-text); }
+.hrf-plan { display: grid; flex: 1 1 126px; gap: 3px; }
+.hrf-plan strong { font-size: 13px; font-weight: 650; color: var(--fil-text); }
+.hrf-factor { font: 700 20px/1.1 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.hrf-resolution {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #394833;
+  font-size: 11px;
+  color: var(--fil-text-muted, var(--fil-text));
+}
+.hrf-resolution strong { font-variant-numeric: tabular-nums; color: var(--fil-text); }
+.hrf-resolution-estimate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 
 .fil-hrf-upscale-type {
   grid-template-columns: minmax(0, 1fr);

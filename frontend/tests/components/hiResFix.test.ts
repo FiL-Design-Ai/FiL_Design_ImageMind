@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reactive, nextTick } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -30,9 +30,90 @@ function seedPill(wrapper: VueWrapper, index: number) {
   return wrapper.findAll(".fil-w-seedrow-pill")[index];
 }
 
+function resolutionGraph() {
+  const width = { name: "width", value: 768 };
+  const latent = {
+    id: 1, type: "EmptyLatentImage", widgets: [width, { name: "height", value: 520 }],
+  };
+  const scriptOutput = { name: "script", links: [9] };
+  const scaleInput = { name: "upscale_by", widget: {}, link: null as number | null };
+  const sampler = {
+    id: 3, type: "FiLKSampler", inputs: [
+      { name: "latent", link: 8 }, { name: "script", link: 9 }, { name: "vae", link: 10 },
+    ],
+  };
+  const script = {
+    id: 2, inputs: [scaleInput], outputs: [scriptOutput],
+    graph: {
+      links: {
+        8: { origin_id: 1, origin_slot: 0, target_id: 3, target_slot: 0 },
+        9: { origin_id: 2, origin_slot: 0, target_id: 3, target_slot: 1 },
+      },
+      getNodeById: (id: number) => id === 1 ? latent : id === 3 ? sampler : null,
+    },
+  };
+  Object.assign(sampler, { graph: script.graph });
+  return { script, scriptOutput, scaleInput, width };
+}
+
 describe("HiResFix.vue upscale type", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+  });
+
+  it("updates the latent estimate on upstream resize and drops it when the script is disconnected", async () => {
+    const graph = resolutionGraph();
+    vi.useFakeTimers();
+    const wrapper = mount(HiResFixVue, { props: {
+      state: makeState({ node: graph.script, nodeState: { upscale_type: "latent", iterations: 2, upscale_by: 1.5 } }) as never,
+    } });
+    try {
+      const estimate = () => wrapper.get(".hrf-resolution-estimate strong").text();
+      // Height: 65 → round(97.5) = 98 → 147 cells.
+      expect(estimate()).toBe("768 × 520 → 1728 × 1176");
+      graph.width.value = 1024;
+      vi.advanceTimersByTime(250);
+      await nextTick();
+      expect(estimate()).toBe("1024 × 520 → 2304 × 1176");
+      graph.scaleInput.link = 11;
+      vi.advanceTimersByTime(250);
+      await nextTick();
+      expect(estimate()).toBe("1024 × 520 → —");
+      graph.scriptOutput.links = [];
+      vi.advanceTimersByTime(250);
+      await nextTick();
+      expect(wrapper.find(".hrf-resolution").exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses one pixel pass and accounts for encoding back to the latent grid", () => {
+    const graph = resolutionGraph();
+    const wrapper = mount(HiResFixVue, { props: {
+      state: makeState({ node: graph.script, nodeState: {
+        upscale_type: "pixel", pixel_upscaler: "x.pth", iterations: 3, upscale_by: 1.25,
+      } }) as never,
+    } });
+    try {
+      expect(wrapper.get(".hrf-resolution-estimate strong").text()).toBe("768 × 520 → 960 × 648");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("reflects repeated passes, pixel-only upscale and bypass in the scale plan", async () => {
+    const state = makeState({ nodeState: { upscale_type: "both", iterations: 3, upscale_by: 2, pixel_upscaler: "x.pth" } });
+    const panel = mount(HiResFixVue, { props: { state: state as never } });
+    const factor = () => panel.get(".hrf-factor").text();
+    expect(factor()).toBe("8×");
+    state.nodeState.upscale_type = "pixel";
+    await nextTick();
+    expect(factor()).toBe("2×");
+    state.nodeState.iterations = 0;
+    await nextTick();
+    expect(factor()).toBe("1×");
   });
 
   it("defaults to auto and shows settings for both model paths", () => {
