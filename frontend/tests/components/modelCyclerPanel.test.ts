@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reactive, nextTick } from "vue";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ModelCyclerPanel from "@/components/nodes/ModelCyclerPanel.vue";
 
@@ -22,6 +22,7 @@ import ModelCyclerPanel from "@/components/nodes/ModelCyclerPanel.vue";
 // about the list the user built, not about the folder scan.
 vi.mock("@/api/client", () => ({
   getJson: vi.fn(async () => ({ models: ["modelA.safetensors", "modelB.safetensors"] })),
+  postJson: vi.fn(async () => ({ size_bytes: { "Krea2\\modelA.safetensors": 2 ** 34 } })),
 }));
 
 interface FakeWidget {
@@ -29,7 +30,11 @@ interface FakeWidget {
   value: unknown;
 }
 
-function makeNode(modelList: string): { widgets: FakeWidget[]; inputs: [] } {
+function makeNode(modelList: string): {
+  widgets: FakeWidget[];
+  inputs: [];
+  properties?: Record<string, unknown>;
+} {
   return {
     widgets: [
       { name: "model_list", value: modelList },
@@ -59,6 +64,20 @@ describe("ModelCyclerPanel.vue", () => {
     setActivePinia(createPinia());
   });
 
+  it("shows local file metadata on the model card and keeps it readable for a disabled model", async () => {
+    const list = "# Krea2\\modelA.safetensors\nmodelMissing.safetensors";
+    const wrapper = mount(ModelCyclerPanel, { props: { state: makeState(makeNode(list), list) as never } });
+    try {
+      await flushPromises();
+      const rows = wrapper.findAll(".fil-cycler-row");
+      expect(rows[0].classes()).toContain("disabled");
+      expect(rows[0].get(".fil-cycler-meta").text()).toBe("01   /   Krea2   /   safetensors   /   16.00 GiB");
+      expect(rows[1].get(".fil-cycler-meta").text()).toBe("02   /   Checkpoints   /   safetensors");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("previews the selected model by hovering over its closed picker", async () => {
     const list = "modelA.safetensors";
     const wrapper = mount(ModelCyclerPanel, { props: { state: makeState(makeNode(list), list) as never } });
@@ -73,6 +92,52 @@ describe("ModelCyclerPanel.vue", () => {
       expect(document.querySelector(".fil-combo-hover-img")).toBeNull();
     } finally {
       wrapper.unmount();
+    }
+  });
+
+  it("previews settings, rolls them back on cancel, and restores applied settings from node properties", async () => {
+    const list = "# Krea2\\modelA.safetensors";
+    const node = makeNode(list);
+    const state = makeState(node, list);
+    const wrapper = mount(ModelCyclerPanel, { props: { state: state as never } });
+    const settings = () => wrapper.get(".fil-cycler-settings-btn").trigger("click");
+    const field = (name: string) => wrapper.get(`.fil-cycler-preferences [name="${name}"]`);
+    try {
+      await flushPromises();
+      await settings();
+      await field("view").setValue("compact");
+      await field("showSize").setValue(false);
+      expect(wrapper.get(".fil-cycler-row").classes()).toContain("is-compact");
+      expect(wrapper.get(".fil-cycler-meta").text()).not.toContain("16.00 GiB");
+      await wrapper.get(".fil-cycler-settings-cancel").trigger("click");
+      expect(wrapper.get(".fil-cycler-row").classes()).not.toContain("is-compact");
+      expect(wrapper.get(".fil-cycler-meta").text()).toContain("16.00 GiB");
+      expect(node.properties?.filModelCyclerPreferences).toBeUndefined();
+
+      await settings();
+      await field("view").setValue("compact");
+      await field("showSize").setValue(false);
+      await field("showFolder").setValue(false);
+      await field("thumb").setValue("72");
+      await field("zoom").setValue("off");
+      await wrapper.get(".fil-cycler-preferences").trigger("submit");
+      expect(node.properties?.filModelCyclerPreferences).toMatchObject({
+        view: "compact", showSize: false, showFolder: false, thumb: 72, zoom: "off",
+      });
+      expect(wrapper.get(".fil-cycler-meta").text()).toBe("01   /   safetensors");
+      expect(wrapper.get(".fil-cycler-row").attributes("style")).toContain("--cycler-thumb: 48px");
+      expect(wrapper.get(".studio-art").attributes("disabled")).toBeDefined();
+    } finally {
+      wrapper.unmount();
+    }
+
+    const reloaded = mount(ModelCyclerPanel, { props: { state: makeState(node, list) as never } });
+    try {
+      await flushPromises();
+      expect(reloaded.get(".fil-cycler-row").classes()).toContain("is-compact");
+      expect(reloaded.get(".fil-cycler-meta").text()).toBe("01   /   safetensors");
+    } finally {
+      reloaded.unmount();
     }
   });
 
@@ -124,27 +189,47 @@ describe("ModelCyclerPanel.vue", () => {
   });
 
   it("shows which model the last run used, once the node reports it", async () => {
-    const list = "modelA.safetensors\nmodelB.safetensors";
+    const list = [
+      "modelA.safetensors",
+      "# missing.safetensors",
+      "folder\\modelB.safetensors",
+      "other\\modelB.safetensors",
+      "modelC.safetensors",
+    ].join("\n");
     const node = makeNode(list);
     const state = makeState(node, list);
     const wrapper = mount(ModelCyclerPanel, { props: { state: state as never } });
     await nextTick();
 
-    // Nothing to show before a run — no stale position invented from `index`.
-    expect(wrapper.find(".fil-cycler-now").exists()).toBe(false);
+    try {
+      expect(wrapper.find(".fil-cycler-now").exists()).toBe(false);
+      expect(wrapper.find(".is-last-run").exists()).toBe(false);
 
-    // The hand-off the node module makes from the backend's `ui.fil_cycler`.
-    (state.ui.onCycleRun as (r: unknown) => void)({
-      position: 2,
-      total: 2,
-      model_name: "modelB.safetensors",
-      clean_name: "modelB",
-    });
-    await nextTick();
+      const reportRun = state.ui.onCycleRun as (r: unknown) => void;
+      reportRun({
+        position: 2,
+        total: 4,
+        model_name: "folder/modelB.safetensors",
+        clean_name: "modelB",
+      });
+      await nextTick();
 
-    const now = wrapper.find(".fil-cycler-now");
-    expect(now.text()).toContain("2/2");
-    expect(now.text()).toContain("modelB");
+      expect(wrapper.get(".fil-cycler-now").text()).toContain("Last run");
+      expect(wrapper.get(".fil-cycler-now").text()).toContain("2/4");
+      expect(wrapper.get(".fil-cycler-now").text()).toContain("modelB");
+      expect(wrapper.findAll(".is-last-run")).toHaveLength(1);
+      expect(wrapper.findAll(".fil-cycler-row")[2].classes()).toContain("is-last-run");
+
+      state.nodeState.model_list = list.replace("folder\\modelB.safetensors", "replacement.safetensors");
+      await nextTick();
+      expect(wrapper.find(".is-last-run").exists()).toBe(false);
+      expect(wrapper.get(".fil-cycler-now").text()).toContain("modelB");
+
+      await wrapper.get(".fil-cycler-reset-btn").trigger("click");
+      expect(wrapper.find(".fil-cycler-now").exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it("picks up a run that finished before it was mounted", async () => {

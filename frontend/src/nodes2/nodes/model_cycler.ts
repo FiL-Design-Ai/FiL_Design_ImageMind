@@ -5,16 +5,9 @@ import { registerStyledNode } from "@/nodes2/nodeStyle";
 import { addFilDomWidget, unmountAllFilWidgets } from "@/nodes2/domWidgetHost";
 import { createSyncedNodeState, findFilWidget, hideNativeWidget } from "@/nodes2/util";
 import { applyFxComposables } from "@/nodes2/applyFxComposables";
+import { readCyclerRun, type CyclerRun } from "@/components/nodes/modelCycler/types";
 
 const ModelCyclerVue = defineAsyncComponent(() => import("@/components/nodes/ModelCyclerPanel.vue"));
-
-/** One finished run, as `node_model_cycler.py` reports it under `ui.fil_cycler`. */
-export interface CyclerRun {
-  position: number;
-  total: number;
-  model_name: string;
-  clean_name: string;
-}
 
 /**
  * The width new nodes open at, and the floor they cannot be dragged below.
@@ -120,29 +113,31 @@ export const modelCyclerNode: NodeModule = {
     const originalConfigure = p.onConfigure;
     p.onConfigure = function (this: LGraphNode, ...args: unknown[]) {
       const result = originalConfigure?.apply(this, args);
-      const node = this as LGraphNode & { _filCyclerState?: { nodeState: Record<string, unknown> } };
+      const node = this as LGraphNode & {
+        _filCyclerState?: { nodeState: Record<string, unknown>; ui: Record<string, unknown> };
+      };
       if (!node._filCyclerState) return result;
       syncAll(node, node._filCyclerState.nodeState);
+      const restore = node._filCyclerState.ui.onCyclerPreferencesRestored;
+      if (typeof restore === "function") restore();
       return result;
     };
 
-    // Where the cycle actually stands, straight from the run that just
-    // finished. The `index` widget cannot show it — that is the starting point
-    // the user typed, while the position moves on the server between prompts.
+    // The position reported here belongs to the completed run.
     const originalExecuted = p.onExecuted;
     p.onExecuted = function (this: LGraphNode, output: Record<string, unknown>, ...args: unknown[]) {
       const result = originalExecuted?.apply(this, [output, ...args]);
-      const entry = Array.isArray(output?.fil_cycler) ? output.fil_cycler[0] : null;
-      if (entry && typeof entry === "object") {
-        const node = this as {
+      const run = readCyclerRun(Array.isArray(output?.fil_cycler) ? output.fil_cycler[0] : null);
+      if (run) {
+        const node = this as LGraphNode & {
           _filCyclerLastRun?: CyclerRun;
+          _filCyclerLastRunSource?: string;
           _filCyclerState?: { ui: Record<string, unknown> };
         };
-        const run = entry as CyclerRun;
-        // Parked on the node as well as announced: a panel that is not mounted
-        // yet (collapsed node, async chunk still loading) reads it on mount
-        // instead of showing nothing until the next run.
+        // Keep the result available across panel mounts.
         node._filCyclerLastRun = run;
+        const source = run.source_mode ?? findFilWidget(node, "source_mode")?.value;
+        node._filCyclerLastRunSource = typeof source === "string" ? source : undefined;
         const announce = node._filCyclerState?.ui?.onCycleRun;
         if (typeof announce === "function") (announce as (r: CyclerRun) => void)(run);
       }

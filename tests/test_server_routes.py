@@ -187,6 +187,40 @@ def test_scanner_conflicts_rejects_invalid_maps_without_echoing_private_text(han
         assert _body(response) == {"error": "invalid Scene Map"}
 
 
+def test_model_sizes_only_stats_the_requested_local_models(handlers, monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    import FiL_Design_ImageMind.server_routes as routes
+
+    model = tmp_path / "model.safetensors"
+    model.write_bytes(b"model")
+    outside = tmp_path / "outside.safetensors"
+    outside.write_bytes(b"outside")
+    calls = []
+
+    def resolve(mode, name):
+        calls.append((mode, name))
+        return {"Krea2/model.safetensors": str(model), "outside.safetensors": str(outside)}.get(name)
+
+    monkeypatch.setitem(sys.modules, "folder_paths", SimpleNamespace(get_full_path=resolve))
+    monkeypatch.setattr(routes, "_ensure_extra_model_paths", lambda: None)
+    monkeypatch.setattr(routes, "_inside_model_roots", lambda path: path == str(model))
+    selected = r"Krea2\model.safetensors"
+    response = asyncio.run(handlers["model_sizes"](_Request({
+        "mode": "diffusion_models",
+        "models": [selected, selected, "missing.safetensors", "outside.safetensors"],
+    })))
+
+    assert response.status == 200
+    assert _body(response) == {"size_bytes": {selected: 5}}
+    assert calls == [
+        ("diffusion_models", "Krea2/model.safetensors"),
+        ("diffusion_models", "missing.safetensors"),
+        ("diffusion_models", "outside.safetensors"),
+    ]
+
+
 def test_sort_models_sorts_by_name(handlers):
     """The case the old test only pretended to cover."""
     response = asyncio.run(handlers["sort_models"](_Request({

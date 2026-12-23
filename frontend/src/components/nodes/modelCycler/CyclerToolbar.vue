@@ -10,8 +10,10 @@
 import { FilIcon, FilSegmented, FilSelect } from "@/components/widgets";
 import { computed, ref } from "vue";
 import { useI18n } from "@/composables/useI18n";
+import { usePanelText } from "@/composables/usePanelText";
 
 const { t } = useI18n();
+const tr = usePanelText();
 const sourceLabels = computed(() => ({
   "Diffusion Models": t("cycler_source_diffusion", "Diffusion Models"),
   "Checkpoints": t("cycler_source_checkpoints", "Checkpoints"),
@@ -42,6 +44,8 @@ defineProps<{
   totalCount: number;
   activeCount: number;
   batchPending: boolean;
+  preferencesOpen: boolean;
+  preferencesId: string;
   /** Absolute offsets when the block is lifted into the strip; null in flow. */
   bandStyle: Record<string, string> | null;
 }>();
@@ -57,11 +61,13 @@ defineEmits<{
   populate: [];
   "toggle-all": [];
   run: [];
+  preferences: [];
 }>();
 
 /** The panel measures this element against the strip. */
 const el = ref<HTMLElement | null>(null);
-defineExpose({ el });
+const settingsButton = ref<HTMLButtonElement | null>(null);
+defineExpose({ el, focusSettings: () => settingsButton.value?.focus() });
 </script>
 
 <template>
@@ -90,6 +96,19 @@ defineExpose({ el });
         @click.stop="$emit('refresh')"
       >
         <FilIcon name="repeat" :size="14" />
+      </button>
+      <button
+        ref="settingsButton"
+        type="button"
+        class="fil-action-link fil-cycler-settings-btn"
+        :aria-expanded="preferencesOpen"
+        :aria-controls="preferencesOpen ? preferencesId : undefined"
+        :aria-label="tr('Model Cycler settings', 'Настройки Model Cycler')"
+        :title="tr('Model Cycler settings', 'Настройки Model Cycler')"
+        @mousedown.stop
+        @click.stop="$emit('preferences')"
+      >
+        <FilIcon name="gear" :size="14" />
       </button>
     </div>
 
@@ -162,14 +181,12 @@ defineExpose({ el });
 </template>
 
 <style scoped>
-/* Four stacked lines, not one row of controls: a row flex puts the lines side
-   by side and the block measures four times too wide to ever fit the strip. */
 .fil-cycler-actions-bar {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 5px;
-  padding: 1px 0;
+  padding: 1px 0 3px;
   width: 100%;
   flex-wrap: nowrap;
 }
@@ -200,6 +217,11 @@ defineExpose({ el });
   flex: 1;
   width: 100%;
   grid-column: 1 / -1;
+  height: var(--fil-control-h);
+  box-sizing: border-box;
+  border-color: #343b36;
+  border-radius: 6px;
+  background: #202421;
 }
 
 .fil-band-source :deep(.fil-w-seg) {
@@ -207,6 +229,11 @@ defineExpose({ el });
   text-align: center;
   white-space: nowrap;
   font-size: 11px;
+}
+
+.fil-band-source :deep(.fil-w-seg.active) {
+  color: var(--fil-accent-text);
+  background: #354624;
 }
 
 /* Re-read pins to the right of its line, which puts it in the same column as
@@ -217,13 +244,10 @@ defineExpose({ el });
 }
 
 .fil-refresh-models-btn {
-  background: var(--fil-surface-2, #27272a);
-  border: 1px solid color-mix(in srgb, var(--fil-border) 90%, transparent);
   color: var(--fil-accent-text, #c084fc);
   cursor: pointer;
   padding: 0 8px;
   height: var(--fil-control-h);
-  border-radius: var(--fil-radius, 5px);
   font-size: 11px;
   display: inline-flex;
   align-items: center;
@@ -283,10 +307,16 @@ defineExpose({ el });
    the accent it always had — the cycle box stays neutral chrome. */
 .fil-sort-select-wrap :deep(.fil-w-select-input) {
   font-weight: 600;
-  border-color: color-mix(in srgb, var(--fil-accent) 40%, transparent);
   color: var(--fil-accent-text, #c084fc);
-  background: var(--fil-surface-2, #27272a);
-  border-radius: 4px;
+}
+
+.fil-action-link,
+.fil-refresh-models-btn,
+.fil-stack-count,
+.fil-band-line :deep(.fil-w-select-input) {
+  background: #202421;
+  border: 1px solid #343b36;
+  border-radius: 6px;
 }
 
 /* Neutral toolbar buttons: white bold label on the dark surface, the way the
@@ -297,12 +327,9 @@ defineExpose({ el });
   min-height: var(--fil-control-h);
   max-height: var(--fil-control-h);
   box-sizing: border-box;
-  background: var(--fil-surface-2, #27272a);
-  border: 1px solid color-mix(in srgb, var(--fil-border) 90%, transparent);
   color: var(--fil-text);
   cursor: pointer;
   padding: 0 8px;
-  border-radius: var(--fil-radius, 5px);
   font-size: 11px;
   font-weight: 700;
   transition: all 0.15s ease-in-out;
@@ -320,15 +347,24 @@ defineExpose({ el });
   border-color: color-mix(in srgb, var(--fil-text) 35%, transparent);
 }
 
+.fil-cycler-settings-btn {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+}
+
+.fil-cycler-settings-btn[aria-expanded="true"] {
+  color: var(--fil-accent-text);
+  border-color: var(--fil-accent);
+}
+
 .fil-action-link:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
 .fil-action-link.danger {
-  border-color: color-mix(in srgb, var(--fil-danger) 45%, transparent);
   color: var(--fil-danger, #ef4444);
-  background: color-mix(in srgb, var(--fil-danger) 14%, var(--fil-surface-2, #27272a));
 }
 
 .fil-action-link.danger:hover {
@@ -347,13 +383,12 @@ defineExpose({ el });
      inside a strip 100px too small for it. */
   white-space: nowrap;
   border: none;
-  border-radius: var(--fil-radius, 5px);
-  background: var(--fil-accent-strong, #ffd60a);
-  color: #1c1c1e;
+  border-radius: 6px;
+  background: var(--fil-accent);
+  color: var(--fil-accent-ink);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--fil-accent-strong, #ffd60a) 35%, transparent);
 }
 
 .fil-band-add:hover {
@@ -374,9 +409,7 @@ defineExpose({ el });
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
-  background: var(--fil-surface-2, #18181b);
-  border: 1px solid color-mix(in srgb, var(--fil-border) 90%, transparent);
-  border-radius: 999px;
+  min-width: 76px;
   padding: 0 10px 0 4px;
   color: var(--fil-muted);
   font-family: ui-monospace, SFMono-Regular, monospace;

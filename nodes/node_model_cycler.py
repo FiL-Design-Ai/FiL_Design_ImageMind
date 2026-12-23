@@ -613,6 +613,7 @@ class FiLModelCycler(io.ComfyNode):
                     {
                         "position": current_idx + 1,
                         "total": total_models,
+                        "source_mode": source_mode,
                         "model_name": selected_name,
                         "clean_name": clean_name,
                     }

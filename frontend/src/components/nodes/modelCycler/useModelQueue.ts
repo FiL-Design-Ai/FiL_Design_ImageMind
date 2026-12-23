@@ -16,6 +16,7 @@ import { folderKey, type ModelItem } from "./types";
 
 /** Short lists are read, not searched — the box only earns its row past this. */
 const SEARCH_THRESHOLD = 6;
+const SIZE_BATCH_LIMIT = 256;
 
 /** The sort orders the toolbar offers, and the key each one sends. */
 export const SORT_OPTIONS: string[] = [
@@ -67,6 +68,8 @@ export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
   const items = ref<ModelItem[]>([]);
   const folder = computed(() => folderKey(sourceMode.value));
   const installedModels = ref<string[]>([]);
+  const modelSizes = ref(new Map<string, number>());
+  const sizeRefresh = ref(0);
   let latestModelsRequest = 0;
   let latestRefresh = 0;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -138,6 +141,36 @@ export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
     return !installedModels.value.some((installed) => normalizePath(installed) === cleanName);
   }
 
+  const queuedNames = computed(() =>
+    [...new Set(items.value.map(({ name }) => name).filter(Boolean))].sort().join("\n")
+  );
+
+  watch([folder, queuedNames, sizeRefresh], async ([mode, names], _, onCleanup) => {
+    let active = true;
+    onCleanup(() => { active = false; });
+    if (!names) {
+      modelSizes.value = new Map();
+      return;
+    }
+    const models = names.split("\n");
+    modelSizes.value = new Map();
+    for (let offset = 0; active && offset < models.length; offset += SIZE_BATCH_LIMIT) {
+      const batch = models.slice(offset, offset + SIZE_BATCH_LIMIT);
+      try {
+        const response = await postJson<{ size_bytes: Record<string, number> }>(
+          `${ROUTE_PREFIX}/model_sizes`, { mode, models: batch }
+        );
+        if (!active) return;
+        for (const [name, bytes] of Object.entries(response?.size_bytes ?? {})) {
+          modelSizes.value.set(name, bytes);
+        }
+      } catch {
+        // The size is optional. The model can still be selected and run.
+        return;
+      }
+    }
+  });
+
   async function loadInstalledModels() {
     const requestedFolder = folder.value;
     const request = ++latestModelsRequest;
@@ -179,6 +212,7 @@ export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
     isRefreshing.value = true;
     await loadInstalledModels();
     if (request !== latestRefresh) return;
+    sizeRefresh.value++;
     refreshTimer = setTimeout(() => {
       isRefreshing.value = false;
     }, 500);
@@ -355,6 +389,7 @@ export function useModelQueue(state: FilNodeState, sourceMode: Ref<string>) {
 
   return {
     items,
+    modelSizes,
     installedModels,
     comboOptions,
     displayNames,

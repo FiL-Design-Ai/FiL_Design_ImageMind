@@ -415,6 +415,7 @@ def test_the_run_reports_the_live_position_for_the_panel() -> None:
     assert first.ui["fil_cycler"][0] == {
         "position": 1,
         "total": 2,
+        "source_mode": "Checkpoints",
         "model_name": "a1.safetensors",
         "clean_name": "a1",
     }

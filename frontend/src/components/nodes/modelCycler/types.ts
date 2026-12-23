@@ -43,10 +43,21 @@ export interface ModelInfoDetail {
 
 /** What the backend reports about the run that just happened. */
 export interface CyclerRun {
+  source_mode?: string;
   position: number;
   total: number;
   model_name: string;
   clean_name: string;
+}
+
+export function readCyclerRun(entry: unknown): CyclerRun | null {
+  if (!entry || typeof entry !== "object") return null;
+  const { position, total, model_name, clean_name, source_mode } = entry as Partial<CyclerRun>;
+  if (typeof position !== "number" || typeof total !== "number" ||
+      !Number.isInteger(position) || !Number.isInteger(total) || position < 1 || position > total ||
+      typeof model_name !== "string" || !model_name.trim()) return null;
+  return { position, total, model_name, clean_name: typeof clean_name === "string" ? clean_name : "",
+    source_mode: typeof source_mode === "string" ? source_mode : undefined };
 }
 
 /**

@@ -848,6 +848,44 @@ def register_routes():
             names = await asyncio.to_thread(_get_checkpoint_names)
         return web.json_response({"models": names})
 
+    @server.routes.post(f"/{ROUTE_SLUG}/model_sizes")
+    async def model_sizes(request):
+        if _reject_cross_site(request):
+            return web.json_response({"error": "cross-site request blocked"}, status=403)
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid JSON"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "object required"}, status=400)
+        mode = data.get("mode")
+        models = data.get("models")
+        if mode not in ("diffusion_models", "checkpoints"):
+            return web.json_response({"error": "unknown model folder"}, status=400)
+        if not isinstance(models, list) or len(models) > 256 or not all(isinstance(name, str) for name in models):
+            return web.json_response({"error": "models must contain at most 256 names"}, status=400)
+
+        def stat_sizes():
+            import os
+
+            import folder_paths
+
+            _ensure_extra_model_paths()
+            sizes = {}
+            for name in dict.fromkeys(models):
+                try:
+                    relative = name.replace("\\", "/")
+                    full_path = folder_paths.get_full_path(mode, relative)
+                    if full_path and _inside_model_roots(full_path):
+                        sizes[name] = os.stat(full_path).st_size
+                except (OSError, ValueError):
+                    # The file may have moved after ComfyUI resolved its name.
+                    continue
+            return sizes
+
+        sizes = await asyncio.to_thread(stat_sizes)
+        return web.json_response({"size_bytes": sizes})
+
     @server.routes.get(f"/{ROUTE_SLUG}/model_info")
     @server.routes.get(f"/{ROUTE_SLUG}/model_info/{{mode}}")
     async def model_info(request):

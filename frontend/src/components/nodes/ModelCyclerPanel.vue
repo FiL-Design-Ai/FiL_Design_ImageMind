@@ -8,7 +8,7 @@ const tr = usePanelText();
  * queue and the info dialog to their own modules, and lays the parts out.
  * Anything with logic in it lives in `modelCycler/`.
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { FilNumberInput, FilSection, FilSelect, FilToggle } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { useSocketBand, type BandNode } from "@/composables/useSocketBand";
@@ -20,10 +20,12 @@ import { toast } from "@/stores/toastStore";
 import CyclerRow from "./modelCycler/CyclerRow.vue";
 import CyclerRowMenu from "./modelCycler/CyclerRowMenu.vue";
 import CyclerToolbar from "./modelCycler/CyclerToolbar.vue";
+import CyclerPreferencesForm from "./modelCycler/CyclerPreferences.vue";
 import ModelInfoModal from "./modelCycler/ModelInfoModal.vue";
 import { folderKey, type CyclerRun } from "./modelCycler/types";
 import { useModelInfo } from "./modelCycler/useModelInfo";
 import { useModelQueue } from "./modelCycler/useModelQueue";
+import { PREFERENCES_KEY, readCyclerPreferences, type CyclerPreferences } from "./modelCycler/preferences";
 
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
@@ -76,8 +78,45 @@ const previewMode = computed(() => folderKey(sourceMode.value));
 const TOOLBAR_WIDTH = 400;
 
 const rootEl = ref<HTMLElement | null>(null);
-const toolbar = ref<{ el: HTMLElement | null } | null>(null);
+const toolbar = ref<InstanceType<typeof CyclerToolbar> | null>(null);
 const toolbarEl = computed(() => toolbar.value?.el ?? null);
+const preferencesId = useId();
+const savedPreferences = ref(readCyclerPreferences(props.state.node));
+const preferencesDraft = ref<CyclerPreferences | null>(null);
+const preferences = computed(() => preferencesDraft.value ?? savedPreferences.value);
+
+function restorePreferences() {
+  savedPreferences.value = readCyclerPreferences(props.state.node);
+  preferencesDraft.value = null;
+}
+
+function closePreferences() {
+  preferencesDraft.value = null;
+  nextTick(() => toolbar.value?.focusSettings());
+}
+
+function togglePreferences() {
+  if (preferencesDraft.value) {
+    closePreferences();
+    return;
+  }
+  if (props.state.node) restorePreferences();
+  preferencesDraft.value = { ...savedPreferences.value };
+  rowMenu.value = null;
+}
+
+function applyPreferences() {
+  if (!preferencesDraft.value) return;
+  savedPreferences.value = { ...preferencesDraft.value };
+  const node = props.state.node;
+  if (node) {
+    node.properties ??= {};
+    node.properties[PREFERENCES_KEY] = { ...savedPreferences.value };
+    node.setDirtyCanvas?.(true, true);
+  }
+  closePreferences();
+}
+
 const { bandStyle, measure: measureBand } = useSocketBand(
   () => props.state.node as BandNode | undefined,
   toolbarEl,
@@ -95,16 +134,50 @@ watch(
 
 /** What the node reported about the run that just happened. */
 const lastRun = ref<CyclerRun | null>(null);
+const lastRunMatch = ref<{ id?: string; source: string } | null>(null);
+type CyclerNode = LGraphNode & { _filCyclerLastRun?: CyclerRun; _filCyclerLastRunSource?: string };
+
+function modelPath(name: string): string {
+  return name.trim().replaceAll("\\", "/");
+}
+
+function showLastRun(run: CyclerRun) {
+  lastRun.value = run;
+  lastRunMatch.value = null;
+  const node = props.state.node as CyclerNode | undefined;
+  const source = node?._filCyclerLastRunSource ?? sourceMode.value;
+  if (source !== sourceMode.value) return;
+
+  const activeRows = queue.items.value.filter((item) => item.enabled && item.name.trim());
+  const path = modelPath(run.model_name);
+  const positioned = activeRows.length === run.total ? activeRows[run.position - 1] : undefined;
+  lastRunMatch.value = { id: positioned && modelPath(positioned.name) === path ? positioned.id : undefined, source };
+}
+
+const lastRunRowId = computed(() => {
+  const match = lastRunMatch.value;
+  if (!match || match.source !== sourceMode.value || !lastRun.value) return null;
+  const path = modelPath(lastRun.value.model_name);
+  const rows = queue.items.value.filter((item) => modelPath(item.name) === path);
+  return rows.length === 1 ? rows[0].id : rows.find((item) => item.id === match.id)?.id ?? null;
+});
 
 onMounted(() => {
+  restorePreferences();
+  props.state.ui.onCyclerPreferencesRestored = restorePreferences;
   queue.loadFromState();
   queue.loadInstalledModels();
 
-  const node = props.state.node as { _filCyclerLastRun?: CyclerRun } | undefined;
-  if (node?._filCyclerLastRun) lastRun.value = node._filCyclerLastRun;
-  props.state.ui.onCycleRun = (r: unknown) => {
-    lastRun.value = r as CyclerRun;
-  };
+  const node = props.state.node as CyclerNode | undefined;
+  if (node?._filCyclerLastRun) showLastRun(node._filCyclerLastRun);
+  props.state.ui.onCycleRun = showLastRun;
+});
+
+onBeforeUnmount(() => {
+  if (props.state.ui.onCyclerPreferencesRestored === restorePreferences) {
+    delete props.state.ui.onCyclerPreferencesRestored;
+  }
+  if (props.state.ui.onCycleRun === showLastRun) delete props.state.ui.onCycleRun;
 });
 
 /**
@@ -149,8 +222,12 @@ async function queueAllModelsRun() {
 function resetCycle(): void {
   resetToken.value = newCyclerToken();
   lastRun.value = null;
-  const node = props.state.node as (LGraphNode & { _filCyclerLastRun?: CyclerRun }) | undefined;
-  if (node) delete node._filCyclerLastRun;
+  lastRunMatch.value = null;
+  const node = props.state.node as CyclerNode | undefined;
+  if (node) {
+    delete node._filCyclerLastRun;
+    delete node._filCyclerLastRunSource;
+  }
 }
 </script>
 
@@ -158,6 +235,7 @@ function resetCycle(): void {
   <div
     ref="rootEl"
     class="fil-cycler-root"
+    :data-view="preferences.view"
     :class="{ 'fil-band-open': Boolean(bandStyle) || Boolean(rowMenu) }"
   >
     <CyclerToolbar
@@ -172,6 +250,8 @@ function resetCycle(): void {
       :total-count="queue.items.value.length"
       :active-count="queue.activeCount.value"
       :batch-pending="batchPending"
+      :preferences-open="preferencesDraft !== null"
+      :preferences-id="preferencesId"
       :band-style="bandStyle"
       @update:source-mode="(v) => (sourceMode = v)"
       @update:cycle-mode="(v) => (cycleMode = v)"
@@ -183,14 +263,25 @@ function resetCycle(): void {
       @populate="queue.populateFromFolder"
       @toggle-all="queue.toggleAll(queue.enabledCount.value !== queue.items.value.length)"
       @run="queueAllModelsRun"
+      @preferences="togglePreferences"
     />
 
-    <!-- Which model the run in progress is on. -->
-    <div v-if="lastRun" class="fil-cycler-now">
-      <span class="fil-cycler-now-badge">{{ lastRun.position }}/{{ lastRun.total }}</span>
-      <span class="fil-cycler-now-text" :title="lastRun.model_name">
-        {{ lastRun.clean_name || lastRun.model_name }}
-      </span>
+    <CyclerPreferencesForm
+      v-if="preferencesDraft"
+      :id="preferencesId"
+      v-model="preferencesDraft"
+      @cancel="closePreferences"
+      @apply="applyPreferences"
+    />
+
+    <div role="status" class="fil-cycler-live">
+      <div v-if="lastRun" class="fil-cycler-now">
+        <span class="fil-cycler-now-label">{{ tr('Last run', 'Последний запуск') }}</span>
+        <span class="fil-cycler-now-badge">{{ lastRun.position }}/{{ lastRun.total }}</span>
+        <span class="fil-cycler-now-text" :title="lastRun.model_name">
+          {{ lastRun.clean_name || lastRun.model_name }}
+        </span>
+      </div>
     </div>
 
     <!-- A filter box over three rows is a row of chrome buying nothing. -->
@@ -216,9 +307,13 @@ function resetCycle(): void {
         v-for="{ item, originalIndex } in queue.filteredItems.value"
         :key="item.id"
         :item="item"
+        :index="originalIndex"
+        :size-bytes="queue.modelSizes.value.get(item.name)"
         :display-name="queue.displayNames.value[originalIndex]"
         :options="queue.comboOptions.value"
         :preview-mode="previewMode"
+        :preferences="preferences"
+        :last-run="item.id === lastRunRowId"
         :missing="queue.isModelMissing(item.name)"
         :draggable="!queue.searchFilter.value"
         :dragging="queue.draggedIndex.value === originalIndex"
@@ -269,34 +364,41 @@ function resetCycle(): void {
 
     <FilSection v-model="isAdvancedCollapsed" :title="t('cycler_advanced', 'Advanced Settings')" />
     <div v-if="!isAdvancedCollapsed" class="fil-cycler-adv-body">
-      <FilNumberInput
-        v-model="startIndex"
-        :label="t('cycler_start_index', 'Start index (from 0)')"
-        :min="0"
-        :max="99999"
-      />
-      <FilSelect
-        v-if="sourceMode === 'Diffusion Models'"
-        :model-value="weightDtype"
-        :options="weightDtypeOptions"
-        :label="t('cycler_weight_dtype', 'Precision')"
-        @update:model-value="(v) => (weightDtype = v)"
-      />
-      <FilToggle
-        :model-value="unloadPrevious ? 'ON' : 'OFF'"
-        :label="t('cycler_unload_prev', 'Unload GPU Memory')"
-        @update:model-value="(v) => (unloadPrevious = v === 'ON')"
-      />
-      <FilToggle
-        :model-value="freeVram ? 'ON' : 'OFF'"
-        :label="t('cycler_flush_vram', 'Flush PyTorch Cache')"
-        @update:model-value="(v) => (freeVram = v === 'ON')"
-      />
-      <FilToggle
-        :model-value="skipOnError ? 'ON' : 'OFF'"
-        :label="t('cycler_skip_error', 'Skip Corrupt Models')"
-        @update:model-value="(v) => (skipOnError = v === 'ON')"
-      />
+      <fieldset>
+        <legend>{{ tr('Cycle', 'Цикл') }}</legend>
+        <FilNumberInput
+          v-model="startIndex"
+          :label="t('cycler_start_index', 'Start index (from 0)')"
+          :title="tr('Starting position among enabled models. Random and Run All use their own order.', 'Точка старта среди включённых моделей. Случайный режим и запуск всей очереди используют свой порядок.')"
+          :min="0"
+          :max="99999"
+        />
+      </fieldset>
+      <fieldset>
+        <legend>{{ tr('Loading and memory', 'Загрузка и память') }}</legend>
+        <FilSelect
+          v-if="sourceMode === 'Diffusion Models'"
+          :model-value="weightDtype"
+          :options="weightDtypeOptions"
+          :label="t('cycler_weight_dtype', 'Precision')"
+          @update:model-value="(v) => (weightDtype = v)"
+        />
+        <FilToggle
+          :model-value="skipOnError ? 'ON' : 'OFF'"
+          :label="t('cycler_skip_error', 'Skip Corrupt Models')"
+          @update:model-value="(v) => (skipOnError = v === 'ON')"
+        />
+        <FilToggle
+          :model-value="unloadPrevious ? 'ON' : 'OFF'"
+          :label="t('cycler_unload_prev', 'Unload GPU Memory')"
+          @update:model-value="(v) => (unloadPrevious = v === 'ON')"
+        />
+        <FilToggle
+          :model-value="freeVram ? 'ON' : 'OFF'"
+          :label="t('cycler_flush_vram', 'Flush PyTorch Cache')"
+          @update:model-value="(v) => (freeVram = v === 'ON')"
+        />
+      </fieldset>
     </div>
 
     <ModelInfoModal
@@ -339,16 +441,32 @@ function resetCycle(): void {
 }
 
 .fil-cycler-root {
+  --fil-accent: var(--fil-ui-accent, #b1f533);
+  --fil-accent-text: var(--fil-accent);
+  --fil-accent-ink: #111909;
+  --fil-text: #f2f5f2;
+  --fil-muted: #a6afa9;
+  --fil-surface-1: #202321;
+  --fil-surface-2: #232824;
+  --fil-surface-3: #3b3e3b;
+  --fil-border: #343a36;
+  --fil-inset: #101411;
+  --fil-control-h: 26px;
   width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 4px 6px;
+  gap: 6px;
+  padding: 5px 6px 9px;
+  background: #131514;
   color: var(--fil-text);
-  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
   /* The containing block the floated toolbar measures its offsets against. */
   position: relative;
+}
+
+.fil-cycler-live:empty {
+  display: none;
 }
 
 .fil-cycler-now {
@@ -361,6 +479,13 @@ function resetCycle(): void {
   border: 1px solid color-mix(in srgb, var(--fil-accent, #a855f7) 35%, transparent);
   border-radius: 5px;
   box-sizing: border-box;
+}
+
+.fil-cycler-now-label {
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--fil-accent-text);
 }
 
 .fil-cycler-now-badge {
@@ -410,7 +535,7 @@ function resetCycle(): void {
 .fil-cycler-stack {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   min-height: 48px;
   position: relative;
@@ -445,9 +570,28 @@ function resetCycle(): void {
 }
 
 .fil-cycler-adv-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 4px;
+  display: grid;
+  gap: 8px;
+  padding: 4px 8px 8px;
+  border: 1px solid #44493d;
+  border-radius: 8px;
+  background: #171a17;
+}
+
+.fil-cycler-adv-body fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 6px 6px;
+  border: 1px solid #343a32;
+  border-radius: 7px;
+  background: #1d211d;
+}
+
+.fil-cycler-adv-body legend {
+  padding-inline: 4px;
+  color: #b7c1b2;
+  font-size: 11px;
+  font-weight: 650;
 }
 </style>

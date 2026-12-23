@@ -1,21 +1,29 @@
 <script setup lang="ts">
 /**
- * One model in the queue, on one line: grip, name, info, switch.
+ * One model in the queue: artwork, identity, grip, info and switch.
  *
  * Remove and reordering live in the row's right-click menu — a queue is read
  * far more often than it is edited, and the name is what it is read by. Only
  * the grip is draggable, so a click anywhere else still reaches the picker.
  */
+import { computed } from "vue";
 import { FilComboBox, FilIcon, FilToggle, type FilComboOption } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
+import { usePanelText } from "@/composables/usePanelText";
+import LoraArt from "@/ui/lora/LoraArt.vue";
+import { thumbnailSize, type CyclerPreferences } from "./preferences";
 import type { ModelItem } from "./types";
 
-defineProps<{
+const props = defineProps<{
   item: ModelItem;
+  index: number;
+  sizeBytes?: number;
   /** The label the row shows: the file's own name, grown back only if it clashes. */
   displayName: string;
   options: FilComboOption[];
   previewMode: "diffusion_models" | "checkpoints";
+  preferences: CyclerPreferences;
+  lastRun: boolean;
   missing: boolean;
   /** Dragging is off while a filter hides rows: the drop target would lie. */
   draggable: boolean;
@@ -39,12 +47,39 @@ defineEmits<{
 }>();
 
 const { t } = useI18n();
+const tr = usePanelText();
+const artPrefs = computed(() => ({
+  numbers: false,
+  zoom: props.preferences.zoom,
+  zoomSize: props.preferences.zoomSize,
+}));
+const ordinal = computed(() => String(props.index + 1).padStart(2, "0"));
+const metadata = computed(() => {
+  const parts = props.item.name.replaceAll("\\", "/").split("/");
+  const file = parts.pop() ?? "";
+  if (!file) return ordinal.value;
+  const folder = parts.join(" / ") || (props.previewMode === "checkpoints"
+    ? t("cycler_source_checkpoints", "Checkpoints")
+    : t("cycler_source_diffusion", "Diffusion Models"));
+  const dot = file.lastIndexOf(".");
+  const extension = dot > 0 ? file.slice(dot + 1) : "";
+  const size = props.sizeBytes === undefined ? "" : `${(props.sizeBytes / 2 ** 30).toFixed(2)} GiB`;
+  return [
+    ordinal.value,
+    props.preferences.showFolder ? folder : "",
+    extension,
+    props.preferences.showSize ? size : "",
+  ].filter(Boolean).join("   /   ");
+});
 </script>
 
 <template>
   <div
     class="fil-cycler-row"
+    :style="{ '--cycler-thumb': thumbnailSize(preferences.view, preferences.thumb) + 'px' }"
     :class="{
+      'is-compact': preferences.view === 'compact',
+      'is-last-run': lastRun,
       disabled: !item.enabled,
       isDragging: dragging,
       isDragOver: dragOver,
@@ -57,6 +92,8 @@ const { t } = useI18n();
     @drop="$emit('drop', $event)"
     @dragend="$emit('drag-end')"
   >
+    <LoraArt :index="index + 1" :name="item.name" :prefs="artPrefs" :mode="previewMode" />
+
     <div
       class="fil-drag-handle"
       :title="t('cycler_row_drag', 'Drag to reorder the model')"
@@ -93,12 +130,17 @@ const { t } = useI18n();
         :trigger-label="displayName"
         :title="item.name"
         browse-folders
-        preview-selected-on-hover
+        :preview-selected-on-hover="preferences.zoom === 'hover'"
         :preview-mode="previewMode"
         :placeholder="t('cycler_select_model', 'Select model...')"
         @close="$emit('close-picker')"
         @update:model-value="(val: string) => $emit('update:name', val)"
       />
+    </div>
+
+    <div class="fil-cycler-meta">
+      <span class="fil-cycler-row-detail" :title="metadata">{{ metadata }}</span>
+      <span v-if="lastRun" class="fil-cycler-row-status">{{ tr('Last run', 'Последний запуск') }}</span>
     </div>
 
     <FilToggle
@@ -111,19 +153,18 @@ const { t } = useI18n();
 
 <style scoped>
 .fil-cycler-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--cycler-thumb) minmax(0, 1fr) 25px 24px 36px;
+  grid-template-rows: 28px minmax(20px, 1fr);
   align-items: center;
-  gap: 4px;
+  column-gap: 5px;
   min-width: 0;
-  /* 32 tall, border and all — the height Pixaroma's stack gives a row, and six
-     less than the padding-driven one this started as. Eight rows of queue is a
-     row and a half of node back. */
+  min-height: calc(var(--cycler-thumb) + 12px);
   box-sizing: border-box;
-  height: 32px;
   background: var(--fil-surface-1);
   border: 1px solid var(--fil-border);
-  border-radius: 6px;
-  padding: 0 6px;
+  border-radius: 9px;
+  padding: 5px 7px;
   position: relative;
   transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1),
               box-shadow 0.2s ease,
@@ -131,8 +172,83 @@ const { t } = useI18n();
               opacity 0.2s ease;
 }
 
+.fil-cycler-row.is-compact {
+  grid-template-columns: var(--cycler-thumb) minmax(0, 1fr) 19px 19px 33px;
+  grid-template-rows: 22px minmax(12px, 1fr);
+  min-height: calc(var(--cycler-thumb) + 6px);
+  padding: 2px 5px;
+  column-gap: 3px;
+  border-radius: 6px;
+}
+
 .fil-cycler-row.disabled {
-  opacity: 0.5;
+  background: #191b1a;
+}
+
+.fil-cycler-row.disabled :is(.fil-cycler-select-wrap, .fil-cycler-row-detail),
+.fil-cycler-row.disabled :deep(.studio-art) {
+  filter: grayscale(1);
+  opacity: 0.58;
+}
+
+.fil-cycler-row:hover:not(.isDragOver) {
+  border-color: #626c65;
+}
+
+.fil-cycler-row.is-last-run {
+  background: color-mix(in srgb, var(--fil-accent) 9%, var(--fil-surface-1));
+  border-color: color-mix(in srgb, var(--fil-accent) 64%, var(--fil-border));
+  box-shadow: inset 3px 0 var(--fil-accent);
+}
+
+.fil-cycler-row :deep(.studio-art) {
+  grid-area: 1 / 1 / 3 / 2;
+  width: 100%;
+  height: var(--cycler-thumb);
+  min-width: 0;
+  min-height: 0;
+  border-radius: 5px;
+}
+
+.is-compact .fil-cycler-meta {
+  line-height: 14px;
+  font-size: 10px;
+}
+
+.is-compact .fil-missing-badge {
+  top: 4px;
+  left: 6px;
+}
+
+.fil-cycler-meta {
+  grid-area: 2 / 2 / 3 / 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 6px;
+  font-size: 11px;
+  line-height: 21px;
+  font-variant-numeric: tabular-nums;
+  color: #b1bbb4;
+}
+
+.fil-cycler-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.fil-cycler-row-status {
+  order: -1;
+  flex: none;
+  padding-inline: 5px;
+  border-radius: 4px;
+  background: var(--fil-accent);
+  color: var(--fil-accent-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
 }
 
 .fil-cycler-row.isDragging {
@@ -176,6 +292,7 @@ const { t } = useI18n();
 }
 
 .fil-drag-handle {
+  grid-area: 1 / 3;
   cursor: grab;
   color: var(--fil-muted);
   font-size: 11px;
@@ -205,6 +322,7 @@ const { t } = useI18n();
 }
 
 .fil-row-info-btn {
+  grid-area: 1 / 4;
   background: transparent;
   border: none;
   color: var(--fil-muted);
@@ -222,6 +340,10 @@ const { t } = useI18n();
 }
 
 .fil-missing-badge {
+  position: absolute;
+  left: 8px;
+  top: 7px;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -233,9 +355,9 @@ const { t } = useI18n();
 }
 
 .fil-cycler-select-wrap {
-  flex: 1;
+  grid-area: 1 / 2;
   min-width: 0;
-  width: 100%;
+  padding-left: 4px;
 }
 
 .fil-cycler-select-wrap :deep(.fil-combo) {
@@ -247,18 +369,29 @@ const { t } = useI18n();
    and lined up on the left so the eye runs down the starts. */
 .fil-cycler-select-wrap :deep(.fil-combo-trigger) {
   width: 100%;
-  font-size: 12px;
+  padding: 0 2px;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 650;
   justify-content: flex-start;
   text-align: left;
 }
 
+.fil-cycler-select-wrap :deep(.fil-combo-trigger:hover) {
+  color: var(--fil-accent-text);
+}
+
 .fil-cycler-select-wrap :deep(.fil-combo-trigger-label) {
+  flex: 0 1 auto;
   text-align: left;
 }
 
 /* The switch is a target, not a label — two thirds of its stock size still
    takes a click comfortably and hands the name another dozen pixels. */
 .fil-cycler-row :deep(.fil-w-toggle) {
+  grid-area: 1 / 5;
   transform: scale(0.82);
   transform-origin: right center;
   flex: none;
