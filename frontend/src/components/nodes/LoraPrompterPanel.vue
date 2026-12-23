@@ -4,7 +4,11 @@
  * Shows available trigger words as clickable chips that toggle into the prompt.
  */
 import { graphLink, inputConnected, inputLinkId } from "@/nodes2/graphAccess";
-import { computed, reactive, toRaw } from "vue";
+import { computed, reactive, toRaw, ref, watch } from "vue";
+import { usePanelText } from "@/composables/usePanelText";
+import { triggerSources } from "@/ui/lora/triggerSources";
+import LoraArt from "@/ui/lora/LoraArt.vue";
+import { stackDisplayNames } from "@/nodes2/loraNames";
 import { FilTextArea } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { useWidgetSockets } from "@/composables/useWidgetSockets";
@@ -14,6 +18,7 @@ import { findFilWidget } from "@/nodes2/util";
 
 const props = defineProps<{ state: FilNodeState }>();
 const { t } = useI18n();
+const tr = usePanelText();
 
 const { setFieldEl, isLinked } = useWidgetSockets(props.state, LORA_PROMPTER_SOCKET_INPUTS);
 
@@ -51,7 +56,24 @@ function parseTriggerWords(raw: string): string[] {
  * A local text source can be read before execution. For other sources the
  * last result is authoritative until the wire changes.
  */
+const loaderGroups = computed(() => {
+  void props.state.ui.linkVersion;
+  const node = toRaw(props.state.node);
+  const graph = node?.graph;
+  const link = graphLink(graph, inputLinkId(node, "triggers"));
+  if (!graph || link?.origin_id == null || link.origin_slot !== 2) return;
+  const source = graph.getNodeById?.(link.origin_id);
+  if (!source || (source.comfyClass ?? source.type) !== "FiLLoraLoader") return;
+  const rows = triggerSources.get(toRaw(source))?.value;
+  if (!rows) return;
+  const names = stackDisplayNames(rows.map(row => row.name));
+  return rows.map(({ name, words }, i) => ({
+    name, title: names[i], words: parseTriggerWords(words),
+  })).filter(group => group.words.length);
+});
+
 const triggerList = computed<string[]>(() => {
+  if (loaderGroups.value?.length) return parseTriggerWords(loaderGroups.value.flatMap(g => g.words).join(","));
   void props.state.ui.linkVersion;
   const node = toRaw(props.state.node);
   const triggerLinkId = inputLinkId(node, "triggers");
@@ -90,35 +112,64 @@ const triggerList = computed<string[]>(() => {
 /**
  * Check if a trigger word is already present in prompt text (case-insensitive whole phrase match).
  */
-function isTriggerActive(trigger: string, promptText: string): boolean {
-  if (!trigger || !promptText) return false;
-  const escaped = trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`(^|[,\\s])${escaped}([,\\s]|$)`, "i");
-  return regex.test(promptText);
+const groups = computed(() => loaderGroups.value?.length
+  ? loaderGroups.value : [{ name: "", title: "", words: triggerList.value }]);
+const previewPrefs = { numbers: false, zoom: "click", zoomSize: 512 } as const;
+
+const filter = ref("");
+const selectedOnly = ref(false);
+const filterable = computed(() => groups.value.length >= 5 || triggerList.value.length >= 10);
+const selectedCount = computed(() => triggerList.value.filter(word => isTriggerActive(word)).length);
+const query = computed(() => filter.value.toLowerCase().trim());
+const visibleGroups = computed(() => {
+  if (!query.value && !selectedOnly.value) return groups.value;
+  return groups.value.map(group => {
+    const matchesName = group.name.toLowerCase().includes(query.value);
+    const words = group.words.filter(word => (matchesName || word.toLowerCase().includes(query.value))
+      && (!selectedOnly.value || isTriggerActive(word)));
+    return { ...group, words };
+  }).filter(group => group.words.length);
+});
+const visibleWords = computed(() => parseTriggerWords(visibleGroups.value.flatMap(g => g.words).join(",")));
+function resetFilter() { filter.value = ""; selectedOnly.value = false; }
+watch(filterable, enabled => { if (!enabled) resetFilter(); });
+
+
+// Match complete phrases in one pass. A short trigger such as "polaroid"
+// must not steal a word from a longer trigger in the same stack.
+const matches = computed(() => {
+  const tokens = [...triggerList.value].sort((a,b) => b.length - a.length)
+    .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!tokens.length) return [];
+  const pattern = new RegExp("(?:^|[,\\s])(" + tokens.join("|") + ")(?=[,\\s]|$)", "gi");
+  return [...prompt.value.matchAll(pattern)].map(match => {
+    const end = match.index + match[0].length;
+    return { start: end - match[1].length, end, key: match[1].toLowerCase() };
+  });
+});
+const activeKeys = computed(() => new Set(matches.value.map(hit => hit.key)));
+watch(selectedCount, count => { if (!count) selectedOnly.value = false; });
+function isTriggerActive(trigger: string): boolean {
+  return activeKeys.value.has(trigger.toLowerCase());
 }
 
-/**
- * Toggle trigger word inside prompt text: insert at start or cleanly excise.
- */
-function toggleTrigger(trigger: string) {
-  const current = prompt.value.trim();
-  if (isTriggerActive(trigger, current)) {
-    const escaped = trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    let updated = current
-      .replace(new RegExp(`(^|[,\\s]+)${escaped}([,\\s]+|$)`, "gi"), (_match, p1, p2) => {
-        if (p1 && p2 && p1.includes(",") && p2.includes(",")) return ", ";
-        return " ";
-      })
-      .trim();
-    updated = updated.replace(/,\s*,+/g, ",").replace(/^,\s*/, "").replace(/,\s*$/, "").trim();
-    prompt.value = updated;
-  } else {
-    if (!current) {
-      prompt.value = trigger;
-    } else {
-      prompt.value = `${trigger}, ${current}`;
-    }
+function removeWords(words: string[]) {
+  const keys = new Set(words.map(word => word.toLowerCase()));
+  let text = prompt.value;
+  for (const hit of [...matches.value].reverse()) {
+    if (!keys.has(hit.key)) continue;
+    const left = text.slice(0, hit.start);
+    const right = text.slice(hit.end);
+    if (/^[ \t]*,/.test(right)) text = left + right.replace(/^[ \t]*,[ \t]*/, "");
+    else if (!right.trim()) text = left.replace(/[,\s]+$/, "");
+    else text = left + right.replace(/^[ \t]+/, "");
   }
+  prompt.value = text.trim();
+}
+
+function toggleTrigger(trigger: string) {
+  if (isTriggerActive(trigger)) removeWords([trigger]);
+  else prompt.value = [trigger, prompt.value.trim()].filter(Boolean).join(", ");
 }
 
 /**
@@ -126,7 +177,7 @@ function toggleTrigger(trigger: string) {
  */
 function addAllTriggers() {
   const current = prompt.value.trim();
-  const missing = triggerList.value.filter((trig) => !isTriggerActive(trig, current));
+  const missing = visibleWords.value.filter((trig) => !isTriggerActive(trig));
   if (missing.length === 0) return;
   const prefix = missing.join(", ");
   prompt.value = current ? `${prefix}, ${current}` : prefix;
@@ -136,20 +187,7 @@ function addAllTriggers() {
  * Cleanly remove all known triggers from the prompt.
  */
 function clearAllTriggers() {
-  let current = prompt.value.trim();
-  for (const trig of triggerList.value) {
-    if (isTriggerActive(trig, current)) {
-      const escaped = trig.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      current = current
-        .replace(new RegExp(`(^|[,\\s]+)${escaped}([,\\s]+|$)`, "gi"), (_match, p1, p2) => {
-          if (p1 && p2 && p1.includes(",") && p2.includes(",")) return ", ";
-          return " ";
-        })
-        .trim();
-      current = current.replace(/,\s*,+/g, ",").replace(/^,\s*/, "").replace(/,\s*$/, "").trim();
-    }
-  }
-  prompt.value = current;
+  removeWords(visibleWords.value);
 }
 </script>
 
@@ -167,36 +205,55 @@ function clearAllTriggers() {
           <button
             type="button"
             class="fil-lp-action-btn"
+            :disabled="selectedOnly || !visibleWords.length"
             @click="addAllTriggers"
-            :title="t('lp_add_all_tt', 'Add all trigger words to the prompt')"
+            :title="query ? tr('Add matching words','Добавить найденные триггеры') : t('lp_add_all_tt', 'Add all trigger words to the prompt')"
           >
-            + {{ t("lp_add_all", "All") }}
+            + {{ query ? tr("Matches", "Найденные") : t("lp_add_all", "All") }}
           </button>
           <button
             type="button"
             class="fil-lp-action-btn"
+            :disabled="!visibleWords.length"
             @click="clearAllTriggers"
-            :title="t('lp_clear_all_tt', 'Remove all trigger words from the prompt')"
+            :title="query ? tr('Remove matching words','Убрать найденные триггеры') : t('lp_clear_all_tt', 'Remove all trigger words from the prompt')"
           >
-            − {{ t("lp_clear_all", "Clear") }}
+            − {{ query ? tr("Matches", "Найденные") : t("lp_clear_all", "Clear") }}
           </button>
         </div>
       </div>
 
-      <!-- Trigger Chips Row -->
-      <div v-if="triggerList.length > 0" class="fil-lp-chips-strip">
-        <button
-          v-for="trig in triggerList"
-          :key="trig"
-          type="button"
-          class="fil-lp-chip"
-          :class="{ 'is-active': isTriggerActive(trig, prompt) }"
-          @click="toggleTrigger(trig)"
-          :title="isTriggerActive(trig, prompt) ? t('lp_chip_remove_tt', 'Click to remove trigger from prompt') : t('lp_chip_add_tt', 'Click to add trigger to prompt')"
-        >
-          <span class="fil-lp-chip-mark">{{ isTriggerActive(trig, prompt) ? '✓' : '+' }}</span>
-          <span class="fil-lp-chip-text">{{ trig }}</span>
+      <div v-if="filterable" class="lp-filter">
+        <input v-model="filter" type="search" :placeholder="tr('LoRA or trigger…','LoRA или триггер…')"
+          :aria-label="tr('Find LoRA or trigger','Найти LoRA или триггер')" spellcheck="false" @keydown.stop />
+        <button type="button" :aria-pressed="selectedOnly" :disabled="!selectedCount"
+          @click="selectedOnly = !selectedOnly">{{ tr('In prompt','В промпте') }} · {{ selectedCount }}</button>
+      </div>
+      <div v-if="triggerList.length" class="fil-lp-groups" @wheel.stop>
+        <button type="button" v-if="!visibleGroups.length" class="fil-lp-action-btn" @click="resetFilter">
+          {{ tr("No matches · Reset", "Ничего не найдено · Сбросить") }}
         </button>
+        <div v-for="(group, index) in visibleGroups" :key="group.name + index" :class="{ 'fil-lp-source': group.name }">
+          <LoraArt v-if="group.name" :name="group.name" :prefs="previewPrefs" :index="index+1" />
+          <div class="fil-lp-words">
+            <strong v-if="group.name" :title="group.name">{{ group.title }}</strong>
+            <div class="fil-lp-chips-strip">
+              <button
+                v-for="trig in group.words"
+                :key="trig"
+                type="button"
+                class="fil-lp-chip"
+                :aria-pressed="isTriggerActive(trig)"
+                :class="{ 'is-active': isTriggerActive(trig) }"
+                @click="toggleTrigger(trig)"
+                :title="isTriggerActive(trig) ? t('lp_chip_remove_tt', 'Click to remove trigger from prompt') : t('lp_chip_add_tt', 'Click to add trigger to prompt')"
+              >
+                <span class="fil-lp-chip-mark">{{ isTriggerActive(trig) ? '✓' : '+' }}</span>
+                <span class="fil-lp-chip-text">{{ trig }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Empty State -->
@@ -300,6 +357,42 @@ function clearAllTriggers() {
   background: rgba(167, 139, 250, 0.15);
 }
 
+.lp-filter { display:flex; gap:6px; }
+.lp-filter input, .lp-filter button {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--fil-border);
+  background: var(--fil-panel-alt);
+  font-size: 11px;
+  color: var(--fil-text);
+}
+.lp-filter input { min-width:0; flex:1; }
+.lp-filter button { cursor:pointer; color:var(--fil-accent-text); }
+.lp-filter button[aria-pressed=true] { background:var(--fil-accent); color:var(--fil-accent-ink); }
+.lp-filter button:disabled { color:var(--fil-muted); cursor:default; }
+.fil-lp-groups { display:grid; gap:5px; max-height:300px; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+.fil-lp-groups .fil-lp-chips-strip { max-height:none; overflow:visible; }
+.fil-lp-groups .fil-lp-chip-text { white-space:normal; overflow-wrap:anywhere; text-align:left; }
+.fil-lp-source {
+  display:grid;
+  grid-template-columns:52px minmax(0,1fr);
+  gap:10px;
+  padding:6px;
+  background:#161916;
+  border:1px solid var(--fil-border);
+  border-radius:8px;
+}
+.fil-lp-source .studio-art { min-height:52px; }
+.fil-lp-words { min-width:0; }
+.fil-lp-words strong {
+  display:block;
+  font-size:12px;
+  line-height:22px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.fil-lp-source .fil-lp-chip { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
 .fil-lp-chips-strip {
   display: flex;
   flex-wrap: wrap;

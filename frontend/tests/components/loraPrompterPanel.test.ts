@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { reactive, nextTick } from "vue";
+import { computed, reactive, nextTick } from "vue";
+import { triggerSources } from "@/ui/lora/triggerSources";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import LoraPrompterPanel from "@/components/nodes/LoraPrompterPanel.vue";
@@ -20,6 +21,66 @@ function makeState(
 describe("LoraPrompterPanel.vue", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+  });
+
+  it("groups triggers by connected LoRA and follows the active stack without duplicates", async () => {
+    const source = { type: "FiLLoraLoader" };
+    const rows = reactive([{ name: "A.safetensors", words: "paper, ink" }, { name: "B.safetensors", words: "Ink" }]);
+    triggerSources.set(source, computed(() => rows));
+    const wire = { id: 2, origin_id: 1, origin_slot: 2 };
+    const state = makeState();
+    const node = {
+      inputs: [{ name: "triggers", link: 2 }],
+      graph: { getLink: () => wire, getNodeById: () => source },
+    };
+    Object.defineProperty(state, "node", { value: node, configurable: true });
+    const panel = mount(LoraPrompterPanel, { props: { state: state as never } });
+    expect(panel.findAll(".fil-lp-source")).toHaveLength(2);
+    await panel.get(".fil-lp-action-btn").trigger("click");
+    expect(state.nodeState.prompt).toBe("paper, ink");
+    rows.shift();
+    await nextTick();
+    expect(panel.get(".fil-lp-source strong").text()).toBe("B");
+    expect(panel.get(".fil-lp-chip").attributes("aria-pressed")).toBe("true");
+    panel.unmount();
+  });
+
+  it("filters a long stack by name or word and limits bulk actions to matches", async () => {
+    const source = { type: "FiLLoraLoader" };
+    const rows = Array.from({length:15}, (_, i) => ({ name: "artist_" + i + ".safetensors", words: "shared, word_" + i }));
+    triggerSources.set(source, computed(() => rows));
+    const state = makeState({prompt: "word_4, original"});
+    Object.defineProperty(state, "node", {value: {
+      inputs:[{name:"triggers",link:7}],
+      graph:{getLink:()=>({origin_id:1,origin_slot:2}),getNodeById:()=>source},
+    }, configurable:true});
+    const panel = mount(LoraPrompterPanel, {props:{state:state as never}});
+    expect(panel.get(".fil-lp-badge").text()).toBe("16");
+    const input = panel.get(".lp-filter input");
+    await input.setValue("artist_12");
+    expect(panel.findAll(".fil-lp-source")).toHaveLength(1);
+    await panel.get(".fil-lp-action-btn").trigger("click");
+    expect(state.nodeState.prompt).toBe("shared, word_12, word_4, original");
+    await input.setValue("word_12");
+    await panel.findAll(".fil-lp-action-btn")[1].trigger("click");
+    expect(state.nodeState.prompt).toBe("shared, word_4, original");
+    await input.setValue("");
+    await panel.get(".lp-filter button").trigger("click");
+    expect(panel.findAll(".fil-lp-chip:not(.is-active)")).toHaveLength(0);
+    panel.unmount();
+  });
+
+  it("does not remove a shorter trigger inside an active phrase", async () => {
+    const phrase = "vintage-style Polaroid image from the 1970s or 1980s";
+    const state = makeState({ triggers: "polaroid, " + phrase, prompt: phrase + ", a red train" });
+    const panel = mount(LoraPrompterPanel, { props: { state: state as never } });
+    const short = panel.get(".fil-lp-chip");
+    expect(short.attributes("aria-pressed")).toBe("false");
+    await short.trigger("click");
+    expect(state.nodeState.prompt).toBe("polaroid, " + phrase + ", a red train");
+    await panel.findAll(".fil-lp-action-btn")[1].trigger("click");
+    expect(state.nodeState.prompt).toBe("a red train");
+    panel.unmount();
   });
 
   it("renders empty state when no triggers are present", () => {
