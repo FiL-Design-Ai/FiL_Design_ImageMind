@@ -1,0 +1,285 @@
+.lg-node:is([data-node-type="FiLHighResFix"], [data-node-type="FiLProviderLoader"],
+  [data-node-type="FiLLoraPrompter"], [data-node-type="FiLModelCycler"], [data-node-type="FiLLoraLoader"]) {
+  & [data-part=node-frame] {
+    background: #131514 !important;
+    box-shadow: 0 0 0 1px #50554f, 0 12px 30px #0005;
+    border-radius: 12px;
+  }
+
+  & .lg-node-header {
+    background: linear-gradient(100deg, #252c1b, #191b19 72%) !important;
+    box-shadow: inset 4px 0 var(--fil-ui-accent, #b1f533);
+    border-radius: 11px 11px 0 0;
+  }
+
+  & :is([data-part=node-title], .lg-node-header .editable-text) {
+    font-size: 14px;
+    font-weight: 650;
+    color: #f2f5f2;
+  }
+
+  & :is([data-part=node-body], .fil-node-shell, .fil-cycler-root) {
+    background: #131514 !important;
+  }
+
+  & .fil-node-shell {
+    font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  }
+}
+
+.lg-node:is([data-node-type="FiLHighResFix"], [data-node-type="FiLProviderLoader"], [data-node-type="FiLLoraPrompter"])
+  :is(.fil-hrf-root, .fil-provider-root, .fil-lp-root) {
+  --fil-accent: var(--fil-ui-accent, #b1f533);
+  --fil-accent-ink: #141906;
+  --fil-accent-text: var(--fil-ui-accent, #b1f533);
+  --fil-text: #eaf0e9;
+  --fil-muted: #aab4aa;
+  --fil-text-dim: #aab4aa;
+  --fil-panel: #202321;
+  --fil-panel-alt: #151815;
+  --fil-surface-1: #202321;
+  --fil-surface-2: #2a2f28;
+  --fil-surface-3: #454d43;
+  --fil-border: #343c34;
+  --fil-input-border: var(--fil-border);
+  --fil-pill-bg: var(--fil-panel-alt);
+  --fil-pill-border: var(--fil-border);
+  --fil-inset: var(--fil-panel-alt);
+  --fil-radius: 8px;
+  --fil-field-radius: 5px;
+  --fil-pill-radius: 5px;
+  --fil-control-h: 25px;
+  --fil-node-gap: 5px;
+  --fil-node-pad: 8px 10px 10px;
+  --fil-row-pad: 5px 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fil-text);
+}
+
+.lg-node:is([data-node-type="FiLHighResFix"], [data-node-type="FiLProviderLoader"])
+  :is(.fil-hrf-root, .fil-provider-root) .fil-w-section {
+  background: var(--fil-panel);
+  border: 1px solid var(--fil-border);
+  border-radius: var(--fil-radius);
+  color: var(--fil-text);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lg-node:is([data-node-type="FiLHighResFix"], [data-node-type="FiLProviderLoader"])
+  :is(.fil-hrf-root, .fil-provider-root) .fil-w-section:hover:not(:disabled) {
+  border-color: var(--fil-accent);
+}
+
+.lg-node:is([data-node-type="FiLHighResFix"], [data-node-type="FiLProviderLoader"])
+  :is(.fil-hrf-root, .fil-provider-root) .fil-w-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+/* HighRes Fix */
+.lg-node[data-node-type="FiLHighResFix"] .fil-hrf-role-bar {
+  margin-bottom: 0;
+}
+
+.lg-node[data-node-type="FiLHighResFix"] .fil-hrf-role-badge {
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
+  color: var(--fil-muted);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.lg-node[data-node-type="FiLHighResFix"] :is(.fil-hrf-upscale-type, .fil-seed-source-wrap, .fil-hrf-own-seed) {
+  padding: 6px 7px;
+  background: var(--fil-panel);
+  border: 1px solid var(--fil-border);
+  border-radius: var(--fil-radius);
+  box-sizing: border-box;
+}
+
+.lg-node[data-node-type="FiLHighResFix"] .fil-hrf-upscale-type {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lg-node[data-node-type="FiLHighResFix"] .fil-hrf-upscale-type .fil-w-segmented-label {
+  color: var(--fil-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.lg-node[data-node-type="FiLHighResFix"] :is(.fil-hrf-auto-note, .fil-hrf-pixel-note) {
+  padding: 5px 7px;
+  background: var(--fil-panel);
+  border: 1px solid var(--fil-border);
+  border-left: 2px solid #6b813e;
+  border-radius: 5px;
+  color: var(--fil-muted);
+}
+
+.lg-node[data-node-type="FiLHighResFix"] .fil-iterations-row > .fil-w-numfield {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Model Cycler */
+.lg-node[data-node-type="FiLModelCycler"] .fil-cycler-root {
+  --fil-surface-1: #202321;
+  --fil-border: #343a36;
+  --fil-surface-2: #232824;
+}
+
+.lg-node[data-node-type="FiLModelCycler"] .fil-cycler-actions-bar .fil-w-seg.active {
+  background: #354624 !important;
+  color: var(--fil-ui-accent, #b1f533) !important;
+}
+
+/* Provider Loader */
+.lg-node[data-node-type="FiLProviderLoader"] .picker-trigger-btn {
+  padding: 8px;
+  gap: 7px;
+  background: var(--fil-panel);
+  border-radius: var(--fil-radius);
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .picker-trigger-btn:hover {
+  background: var(--fil-surface-2);
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .trigger-header {
+  gap: 8px;
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .provider-badge {
+  min-width: 0;
+  color: var(--fil-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .provider-badge > .fil-icon {
+  flex: none;
+  color: var(--fil-accent);
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .provider-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .fil-provider-root .picker-trigger-btn .open-icon {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--fil-accent);
+  color: var(--fil-accent-ink);
+  font-weight: 700;
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .fil-provider-root .picker-trigger-btn {
+  background: linear-gradient(108deg, #232a21, #1a1e1b 65%);
+  gap: 12px;
+  padding: 10px;
+}
+.lg-node[data-node-type="FiLProviderLoader"] .fil-provider-root .picker-trigger-btn:hover {
+  border-color: var(--fil-accent);
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .fil-provider-root > .fil-w-toggle,
+.lg-node[data-node-type="FiLProviderLoader"] .provider-advanced {
+  padding: 6px 7px;
+  background: var(--fil-panel);
+  border: 1px solid var(--fil-border);
+  border-radius: var(--fil-radius);
+}
+
+.lg-node[data-node-type="FiLProviderLoader"] .provider-advanced {
+  display: grid;
+  gap: var(--fil-node-gap);
+}
+
+/* LoRA Prompter */
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-trigger-box {
+  padding: 7px;
+  background: var(--fil-panel);
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-trigger-header {
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-trigger-title {
+  color: var(--fil-text);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-badge {
+  background: #303e1b;
+  color: var(--fil-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] :is(.fil-lp-action-btn, .fil-lp-chip) {
+  background: var(--fil-panel-alt);
+  border-color: var(--fil-border);
+  color: var(--fil-text);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-action-btn {
+  padding: 3px 6px;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] :is(.fil-lp-action-btn, .fil-lp-chip):hover {
+  background: #303e1b;
+  border-color: var(--fil-accent);
+  color: var(--fil-text);
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-chip.is-active {
+  background: var(--fil-accent);
+  border-color: var(--fil-accent);
+  color: var(--fil-accent-ink);
+  box-shadow: none;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-chip .fil-lp-chip-mark {
+  color: var(--fil-accent);
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-chip.is-active .fil-lp-chip-mark {
+  color: var(--fil-accent-ink);
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] :is(.fil-lp-action-btn, .fil-lp-chip):focus-visible {
+  outline: 2px solid var(--fil-accent);
+  outline-offset: -2px;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-empty-triggers {
+  color: var(--fil-muted);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-prompt-container {
+  min-height: 0;
+  padding: 5px;
+  background: var(--fil-panel);
+  border: 1px solid var(--fil-border);
+  border-radius: var(--fil-radius);
+}
+
+.lg-node[data-node-type="FiLLoraPrompter"] .fil-lp-prompt-container .fil-w-textarea::placeholder {
+  color: var(--fil-muted);
+}
