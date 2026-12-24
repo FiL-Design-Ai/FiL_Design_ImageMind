@@ -456,7 +456,7 @@ range.
 Classic and Nodes 2.0 use the same FiL panels. Select the canvas mode in ComfyUI.
 
 - **Two Stage Sampler V2** (`FiLTwoStageSamplerV2`) places RAW and Turbo controls side by side. Open Advanced to resize or swap the output dimensions. In older workflows replace the original sampler with V2. Its input and output order is unchanged.
-- **Save Image** (`FiLSaveImage`) saves batches with filename tags, optional workflow metadata and a preview switch. On local Windows installations, **Folder** lets you select or create folders within the configured ComfyUI output directory. Use the viewer to inspect a result or open it in a separate tab.
+- **Save Image** (`FiLSaveImage`) saves batches with filename tags, optional workflow metadata and a preview switch. On local Windows installations, **Folder** opens a folder tree with a filter and an editable path. To save to another disk, list existing absolute folders under `save_image.roots` in `config.yaml` (see [the example](config.example.yaml)) and restart ComfyUI. Choose a destination with **Save root**. ComfyUI output remains the default. Use the viewer to inspect a result or open it in a separate tab.
 
 <details>
 <summary><b>🎲 Two Stage Sampler V2</b> — <code>FiLTwoStageSamplerV2</code> — base/refine sampling with a sigma-locked handoff</summary>
@@ -891,7 +891,7 @@ value untouched; OFF passes `None` on the wire without blocking optional downstr
 #### 🎨 FiL Design/⚡ Sampling
 - ⚡ **KSampler** (`FiLKSampler`) — сэмплер с passthrough и скриптами.
 - 🎲 **Two Stage Sampler V2** (`FiLTwoStageSamplerV2`) — отдельный узел с двумя колонками RAW и Turbo, настройкой перехода и обменом размеров в Advanced. В старых графах замени прежний Sampler на V2. Порядок входов и выходов сохранён.
-- 💾 **Save Image** (`FiLSaveImage`) — сохранение пакетов с тегами имени, настройкой метаданных и отключаемым предпросмотром. В локальной установке Windows кнопка **Folder** позволяет выбирать и создавать папки внутри выходной папки ComfyUI.
+- 💾 **Save Image** (`FiLSaveImage`) — сохранение пакетов с тегами имени, настройкой метаданных и отключаемым предпросмотром. В локальной установке Windows кнопка **Folder** открывает дерево папок с фильтром и редактируемым путём. Для сохранения на другой диск укажи существующие папки с абсолютными путями в `save_image.roots` файла `config.yaml` (см. [пример](config.example.yaml)) и перезапусти ComfyUI. Выбери папку верхнего уровня в поле **Корень**. По умолчанию используется выходная папка ComfyUI.
 - 🔬 **HighRes Fix** (`FiLHighResFix`) — скрипт двухстадийного апскейла и повторного сэмплинга.
 - 🎛️ **Noise Control** (`FiLNoiseControl`) — управление RNG и вариативный шум.
 

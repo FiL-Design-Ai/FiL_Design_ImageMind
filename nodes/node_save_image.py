@@ -18,8 +18,24 @@ from comfy_api.latest import io
 from PIL import Image
 
 from ..common.brand import CATEGORY_IMAGE
-from ..common.save_image_folder import LOCAL_ONLY, initial_folder, local_windows_client, pick_folder, selected_folder
-from ..common.save_image_storage import Frame, generation_data, read_settings, save_frame, supported_formats
+from ..common.save_image_folder import (
+    LOCAL_ONLY,
+    OUTSIDE_OUTPUT,
+    folder_view,
+    initial_folder,
+    local_windows_client,
+    pick_folder,
+    selected_folder,
+)
+from ..common.save_image_roots import DEFAULT_ROOT, save_root, save_roots
+from ..common.save_image_storage import (
+    Frame,
+    generation_data,
+    output_folder_parts,
+    read_settings,
+    save_frame,
+    supported_formats,
+)
 
 LOGGER = logging.getLogger(__name__)
 FRAMES: OrderedDict[str, Frame] = OrderedDict()
@@ -94,7 +110,7 @@ class FiLSaveImage(io.ComfyNode):
             else:
                 row = frame.result("preview")
             rows.append(row)
-        path = next((row["path"] for row in rows if row["status"] == "saved"), "")
+        path = next((row.get("file_path", row["path"]) for row in rows if row["status"] == "saved"), "")
         return io.NodeOutput(images, path, ui={"fil_results": rows})
 
 
@@ -104,6 +120,50 @@ def register_save_image_routes(routes, prefix, reject_cross_site):
     @routes.get(f"{prefix}/formats")
     async def formats_route(request):
         return web.json_response({"formats": supported_formats()})
+
+    @routes.get(f"{prefix}/roots")
+    async def roots_route(request):
+        if reject_cross_site(request):
+            return web.json_response({"error": "forbidden"}, status=403)
+        if not local_windows_client(request):
+            return web.json_response({"error": LOCAL_ONLY}, status=403)
+        return web.json_response({"roots": await asyncio.to_thread(save_roots)})
+
+    @routes.post(f"{prefix}/folders")
+    async def folders_route(request):
+        if reject_cross_site(request):
+            return web.json_response({"error": "forbidden"}, status=403)
+        if not local_windows_client(request):
+            return web.json_response({"error": LOCAL_ONLY}, status=403)
+        if request.content_type != "application/json":
+            return web.json_response({"error": "Expected JSON."}, status=415)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        folder = body.get("folder") if isinstance(body, dict) else None
+        if not isinstance(folder, str) or len(folder) > 1200:
+            return web.json_response({"error": "Expected a folder path."}, status=400)
+        initial = body.get("initial", False)
+        name = body.get("name")
+        root_id = body.get("root", DEFAULT_ROOT)
+        if not isinstance(root_id, str) or len(root_id) > 64 or not isinstance(initial, bool) or ("name" in body and (
+            not isinstance(name, str) or len(name) > 240 or initial
+        )):
+            return web.json_response({"error": "Invalid folder request."}, status=400)
+        try:
+            root = await asyncio.to_thread(save_root, root_id)
+            outside = OUTSIDE_OUTPUT if root_id == DEFAULT_ROOT else "Select a folder inside the selected save location."
+            return web.json_response(await asyncio.to_thread(
+                folder_view, root, folder, initial=initial, name=name, outside_message=outside,
+            ))
+        except FileExistsError:
+            return web.json_response({"error": "A file or folder with that name already exists."}, status=409)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError:
+            LOGGER.exception("FiL Save Image could not access the output directory")
+            return web.json_response({"error": "Could not access the output folder."}, status=500)
 
     @routes.post(f"{prefix}/pick_folder")
     async def pick_folder_route(request):
@@ -180,9 +240,16 @@ def register_save_image_routes(routes, prefix, reject_cross_site):
             frame = get_frame(body.get("token")) if isinstance(body, dict) else None
         except ValueError:
             frame = None
-        root = Path(folder_paths.get_output_directory()).resolve()
-        directory = frame.last_directory if frame else None
-        if not directory or not directory.is_dir() or not directory.resolve().is_relative_to(root):
+        location = frame.last_location if frame else None
+        if not location:
+            return web.json_response({"error": "Save this frame before opening its folder."}, status=404)
+        root_id, directory = location
+        try:
+            root = await asyncio.to_thread(save_root, root_id)
+            output_folder_parts(str(directory), root)
+            if not directory.is_dir():
+                raise ValueError
+        except (ValueError, OSError):
             return web.json_response({"error": "Save this frame before opening its folder."}, status=404)
         try:
             os.startfile(str(directory))

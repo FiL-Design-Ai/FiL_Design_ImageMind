@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .save_image_storage import TOKEN, output_folder_parts, safe_parts
+from .save_image_storage import TOKEN, output_folder_parts, reject_links, safe_parts
 
 LOCAL_ONLY = "Folder selection is available on the local Windows server."
 OUTSIDE_OUTPUT = "Select a folder inside the configured ComfyUI output directory."
@@ -237,16 +237,22 @@ def local_windows_client(request):
         return False
 
 
+def _picker_parts(folder, root, outside_message=OUTSIDE_OUTPUT):
+    folder = folder.strip()
+    if Path(folder).is_absolute():
+        return output_folder_parts(folder, root, outside_message=outside_message)
+    if folder.startswith(("/", "\\")):
+        raise ValueError(outside_message)
+    parts = safe_parts(folder.rstrip("/\\"))
+    if parts and parts[0].lower() == "output":
+        parts.pop(0)
+    return parts
+
+
 def initial_folder(folder, root):
     """Preselect the deepest existing parent of a safe current folder."""
     try:
-        folder = folder.strip()
-        if Path(folder).is_absolute():
-            parts = output_folder_parts(folder, root)
-        else:
-            parts = safe_parts(folder.rstrip("/\\"))
-            if parts and parts[0].lower() == "output":
-                parts.pop(0)
+        parts = _picker_parts(folder, root)
         start = root
         for part in parts:
             if TOKEN.search(part):
@@ -261,13 +267,41 @@ def initial_folder(folder, root):
         return root
 
 
-def selected_folder(value, root):
-    parts = output_folder_parts(value, root, outside_message=OUTSIDE_OUTPUT)
+def selected_folder(value, root, outside_message=OUTSIDE_OUTPUT):
+    parts = output_folder_parts(value, root, outside_message=outside_message)
     if not root.joinpath(*parts).is_dir():
         raise ValueError("The selected folder is no longer available.")
     if any(TOKEN.search(part) for part in parts):
         raise ValueError("Choose a folder without filename template tags in its name.")
     return "/".join(["output", *parts])
+
+
+def folder_view(root, folder, *, initial=False, name=None, outside_message=OUTSIDE_OUTPUT):
+    """Return one level of the folder tree, optionally after creating a child."""
+    if initial:
+        current = initial_folder(folder, root)
+    else:
+        current = root.joinpath(*_picker_parts(folder, root, outside_message))
+    path = selected_folder(str(current), root, outside_message)
+    if name is not None:
+        if len(safe_parts(name)) != 1 or TOKEN.search(name):
+            raise ValueError("Enter a single folder name without filename template tags.")
+        current = current / name
+        current.mkdir()
+        path = selected_folder(str(current), root, outside_message)
+
+    folders = []
+    with os.scandir(current) as entries:
+        for entry in entries:
+            if not entry.is_dir(follow_symlinks=False) or TOKEN.search(entry.name):
+                continue
+            try:
+                safe_parts(entry.name)
+                reject_links(Path(entry.path))
+            except ValueError:
+                continue
+            folders.append(entry.name)
+    return {"folder": path, "root": str(root), "folders": sorted(folders, key=str.casefold)}
 
 
 async def pick_folder(start, root):

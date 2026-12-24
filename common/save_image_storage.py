@@ -3,15 +3,15 @@
 import json
 import os
 import re
-import stat
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from threading import RLock
 
-import folder_paths
 from PIL import Image, PngImagePlugin
+
+from .save_image_roots import DEFAULT_ROOT, UNKNOWN_ROOT, reject_links, save_root
 
 try:
     import pillow_jxl  # noqa: F401, optional Pillow format registration
@@ -28,7 +28,7 @@ DEFAULTS = {
     "auto": True, "workflow": True, "txt": False, "meta": False,
     "civitai": False, "strip": False, "print": False, "lossWeb": False,
     "lossJxl": True, "subfolders": False,
-    "fmt": "PNG", "q": 95, "folder": "output", "autoDir": "",
+    "fmt": "PNG", "q": 95, "root": DEFAULT_ROOT, "folder": "output", "autoDir": "",
     "pattern": "Orbit_{seed}_{counter}", "dateStyle": "YYYY-MM-DD",
     "digits": 4, "conflict": "Next counter", "project": "Space", "model": "Flux",
     "text": "",
@@ -50,6 +50,8 @@ def read_settings(raw):
         raw = json.loads(raw)
     if not isinstance(raw, dict):
         raise ValueError("Save settings must be an object.")
+    if "root" in raw and not isinstance(raw["root"], str):
+        raise ValueError(UNKNOWN_ROOT)
     settings = DEFAULTS.copy()
     for key, default in DEFAULTS.items():
         value = raw.get(key, default)
@@ -88,17 +90,6 @@ def safe_parts(value):
 def token_text(text, fallback=""):
     """Make values intended for one path component safe for substitution."""
     return FORBIDDEN.sub("_", str(text)).strip(" .")[:140] or fallback
-
-
-def reject_links(path):
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return
-    if stat.S_ISLNK(info.st_mode) or (
-        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    ):
-        raise ValueError("Symbolic links and junctions are not allowed in save paths.")
 
 
 def safe_directory(root, parts):
@@ -213,10 +204,10 @@ class Frame:
     extra: dict | None
     generation: dict
     date: datetime = field(default_factory=datetime.now)
-    last_directory: Path | None = None
+    last_location: tuple[str, Path] | None = None
 
-    def result(self, status, path="", bytes_on_disk=None):
-        return {
+    def result(self, status, path="", bytes_on_disk=None, *, root_id=DEFAULT_ROOT, file_path=None):
+        result = {
             "token": self.token,
             "filename": self.preview.name,
             "subfolder": self.preview.parent.name,
@@ -229,6 +220,9 @@ class Frame:
             "seed": str(self.generation["seed"]) if "seed" in self.generation else None,
             "name": self.name,
         }
+        if root_id != DEFAULT_ROOT:
+            result.update(root_id=root_id, file_path=str(file_path))
+        return result
 
 
 def render_path(frame, settings, serial, *, output_root=None):
@@ -257,9 +251,11 @@ def render_path(frame, settings, serial, *, output_root=None):
         return mapped[name]
 
     folder = settings["folder"].strip()
+    root_id = settings.get("root", DEFAULT_ROOT)
     if Path(folder).is_absolute():
-        root = output_root if output_root is not None else Path(folder_paths.get_output_directory()).resolve()
-        parts = output_folder_parts(folder, root)
+        root = output_root if output_root is not None else save_root(root_id)
+        outside = None if root_id == DEFAULT_ROOT else "Select a folder inside the selected save location."
+        parts = output_folder_parts(folder, root, outside_message=outside)
     else:
         if folder.startswith(("/", "\\")):
             raise ValueError("Folder must be relative to ComfyUI output.")
@@ -333,8 +329,10 @@ def write_image(source, target, settings, embed):
 def save_frame(frame, settings, *, confirmed=False, global_disabled=False):
     if settings["fmt"] not in supported_formats():
         raise ValueError(f"{settings['fmt']} encoder is unavailable on this server.")
-    root = Path(folder_paths.get_output_directory()).resolve()
-    root.mkdir(exist_ok=True, parents=True)
+    root_id = settings.get("root", DEFAULT_ROOT)
+    root = save_root(root_id)
+    if root_id == DEFAULT_ROOT:
+        root.mkdir(exist_ok=True, parents=True)
     embed = metadata(frame, settings, global_disabled=global_disabled)
     caption = frame.caption if frame.caption else settings["text"]
     with TAKEN_LOCK:
@@ -342,6 +340,7 @@ def save_frame(frame, settings, *, confirmed=False, global_disabled=False):
             parts = render_path(frame, settings, index, output_root=root)
             path = safe_directory(root, parts[:-1]) / parts[-1]
             rel = path.relative_to(root).as_posix()
+            result_path = {"root_id": root_id, "file_path": path}
             sidecars = {}
             if settings["txt"] and caption.strip():
                 sidecars[path.with_suffix(".txt")] = caption
@@ -357,10 +356,10 @@ def save_frame(frame, settings, *, confirmed=False, global_disabled=False):
                     raise ValueError("The output path is not a regular file.")
             collision = any(target.exists() for target in targets)
             if collision and settings["conflict"] == "Skip":
-                return frame.result("skipped", rel)
+                return frame.result("skipped", rel, **result_path)
             overwrite = collision and settings["conflict"] == "Overwrite"
             if overwrite and not confirmed:
-                return frame.result("confirm", rel)
+                return frame.result("confirm", rel, **result_path)
             if collision and not overwrite:
                 continue
             with tempfile.TemporaryDirectory(prefix=".fil-save-", dir=path.parent) as temp:
@@ -375,9 +374,10 @@ def save_frame(frame, settings, *, confirmed=False, global_disabled=False):
                         reject_links(final)
                         if overwrite:
                             staged.replace(final)
+                        elif os.name == "nt":
+                            # Same-volume Windows rename fails when the target exists and also works on exFAT.
+                            staged.rename(final)
                         else:
-                            # NTFS and POSIX create the destination atomically, failing on an existing path.
-                            # Moving staged files in overwrite mode keeps all image encodes off the final names.
                             os.link(staged, final)
                         committed.append(final)
                 except OSError as error:
@@ -388,9 +388,9 @@ def save_frame(frame, settings, *, confirmed=False, global_disabled=False):
                         if settings["conflict"] == "Next counter":
                             continue
                         if settings["conflict"] == "Skip":
-                            return frame.result("skipped", rel)
-                        return frame.result("confirm", rel)
+                            return frame.result("skipped", rel, **result_path)
+                        return frame.result("confirm", rel, **result_path)
                     raise
-            frame.last_directory = path.parent
-            return frame.result("saved", rel, path.stat().st_size)
+            frame.last_location = (root_id, path.parent)
+            return frame.result("saved", rel, path.stat().st_size, **result_path)
     raise ValueError("Could not find a free output filename.")

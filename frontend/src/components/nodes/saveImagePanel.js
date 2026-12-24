@@ -3,6 +3,7 @@ import { fetchComfy, getJson, imageUrl } from "@/api/client";
 import { ROUTE_PREFIX } from "@/constants/brand";
 import { useI18n } from "@/composables/useI18n";
 import { saveImageLabel } from "./saveImageLocale.js";
+import { folderPickerMarkup, output, rootOptions, setupFolderPicker } from "./saveImageFolders.js";
 
 const saveImageApi = ROUTE_PREFIX + "/save_image/";
 
@@ -1200,6 +1201,7 @@ button:disabled {
 }
 </style><section>
 <div class="row"><label for="preset"><span data-si-text>Preset</span></label><select id="preset"><option value="Generate" data-si-option>Generate</option><option value="Dataset" data-si-option>Dataset</option><option value="Upscale" data-si-option>Upscale</option><option value="Publish" data-si-option>Publish</option></select><button class="flat" id="gear" title="Settings" data-si-attrs="title"><i>gear</i></button></div>
+<div class="row" id="saveRootRow" hidden><label for="saveRoot"><span data-si-text>Save root</span></label><select id="saveRoot"></select></div>
 <div class="row"><label for="folder"><span data-si-text>Folder</span></label><input id="folder" value="output"><button id="browse" type="button" title="Choose output folder" aria-label="Choose output folder" data-si-attrs="title aria-label"><i>folder</i></button></div>
 <div class="row"><label for="pattern"><span data-si-text>Filename</span></label><input id="pattern" value="FiL_{counter}" spellcheck=false></div>
 <div class="tags" aria-label="Filename tag order" data-si-attrs="aria-label"></div><div class="path"><i>turn</i><span id="resolved"></span></div>
@@ -1213,6 +1215,7 @@ button:disabled {
 <dialog id="ask"><form><strong id="askTitle"></strong><p id="askText"></p><input id="presetName" maxlength="48" placeholder="Preset name" data-si-attrs="placeholder"><div class="split"><button type="button" id="no"><span data-si-text>Cancel</span></button><button class="primary" id="yes"><span data-si-text>OK</span></button></div></form></dialog>
 <dialog id="logs"><div class="split"><strong><span data-si-text>Save history</span></strong><button class="flat" data-close>✕</button></div><p><span data-si-text>Current session</span></p><div id="items"></div></dialog>
 <dialog id="zoom"><img alt="Full size" data-si-attrs="alt"><button data-close><span data-si-text>Close</span></button></dialog>
+${folderPickerMarkup}
 `
 
   const $ = s => root.querySelector(s),
@@ -1235,6 +1238,40 @@ button:disabled {
   const pattern = id('pattern'),
     folder = id('folder'),
     photo = id('photo')
+  const rootSelect = id('saveRoot')
+  const recentFolders = new Map()
+  let saveRoot = output
+  let saveRoots = [{ id: output, label: output, path: '' }]
+
+  function refreshRoots() {
+    id('saveRootRow').hidden = saveRoots.length < 2 && saveRoot === output
+    rootOptions(rootSelect, saveRoots, saveRoot, l)
+  }
+
+  function rootPath(rootId) {
+    if (rootId === output) return output
+    const root = saveRoots.find(item => item.id === rootId)
+    return (root?.path || rootId).replace(/\\/g, '/').replace(/\/+$/, '')
+  }
+
+  function folderPath() {
+    const value = folder.value.trim()
+    if (saveRoot === output || /^(?:[a-z]:|[/\\])/i.test(value)) {
+      return (value || output).replace(/[/\\]+$/, '')
+    }
+    const relative = value.replace(/^output(?:[/\\]|$)/i, '').replace(/\\/g, '/').replace(/\/+$/, '')
+    return relative ? rootPath(saveRoot) + '/' + relative : rootPath(saveRoot)
+  }
+
+  function chooseRoot(next, path = recentFolders.get(next) || output) {
+    recentFolders.set(saveRoot, folder.value)
+    saveRoot = next
+    folder.value = path
+    refreshRoots()
+    update()
+  }
+
+  rootSelect.onchange = () => chooseRoot(rootSelect.value)
   root.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) e.target.closest('dialog').close()
   })
@@ -1252,7 +1289,7 @@ button:disabled {
   }
 
   function pathKey(cfg) {
-    return JSON.stringify([cfg.folder, cfg.autoDir, cfg.pattern, cfg.digits, cfg.fmt, cfg.model, cfg.project, cfg.dateStyle, cfg.subfolders])
+    return JSON.stringify([cfg.root || output, cfg.folder, cfg.autoDir, cfg.pattern, cfg.digits, cfg.fmt, cfg.model, cfg.project, cfg.dateStyle, cfg.subfolders])
   }
 
   function update() {
@@ -1269,8 +1306,10 @@ button:disabled {
       batch: pos + 1
     }
     const render = s => s.replace(/\{(\w+)\}/g, (a, b) => tokens[b] ?? a)
-    id('resolved').textContent = render((folder.value.trim() || 'output').replace(/[/\\]+$/, '') + '/' + (id('autoDir').value ? id('autoDir').value + '/' : '') + (pattern.value.trim() || 'Image')) + '.' + fmt.toLowerCase()
-    if (source?.path && source.pathKey === pathKey(settings())) id('resolved').textContent = 'output/' + source.path
+    id('resolved').textContent = render(folderPath() + '/' + (id('autoDir').value ? id('autoDir').value + '/' : '') + (pattern.value.trim() || 'Image')) + '.' + fmt.toLowerCase()
+    if (source?.path && (source.root_id || output) === saveRoot && source.pathKey === pathKey(settings())) {
+      id('resolved').textContent = rootPath(saveRoot) + '/' + source.path
+    }
     id('workflow').disabled = ['JPG', 'JXL'].includes(fmt)
     refreshWorkflowTitle()
     drawTags()
@@ -1328,6 +1367,7 @@ button:disabled {
       values: keys.map(k => id(k).value),
       flags: switches.map(b => checked(b.id)),
       visible: chips.map(b => b.getAttribute('aria-pressed')),
+      root: saveRoot,
       fmt
     }
   }
@@ -1336,6 +1376,8 @@ button:disabled {
     keys.forEach((k, i) => id(k).value = s.values[i])
     switches.forEach((b, i) => set(b.id, s.flags[i]))
     chips.forEach((b, i) => b.setAttribute('aria-pressed', s.visible[i]))
+    saveRoot = typeof s.root === 'string' && s.root ? s.root : output
+    refreshRoots()
     fmt = s.fmt;
     sync()
   }
@@ -1636,6 +1678,7 @@ button:disabled {
     }
     for (const k of [...keys, 'text']) cfg[k] = id(k).type === 'range' ? Number(id(k).value) : id(k).value
     for (const b of switches) cfg[b.id] = checked(b.id)
+    if (saveRoot !== output) cfg.root = saveRoot
     return cfg
   }
 
@@ -1653,6 +1696,9 @@ button:disabled {
     try {
       cfg = JSON.parse(widget.value) || {}
     } catch {}
+    recentFolders.clear()
+    saveRoot = typeof cfg.root === 'string' && cfg.root ? cfg.root : output
+    folder.value = output
     for (const k of [...keys, 'text'])
       if (cfg[k] != null) id(k).value = cfg[k]
     for (const b of switches)
@@ -1661,19 +1707,22 @@ button:disabled {
     chips.forEach((b, i) => b.setAttribute('aria-pressed', String(cfg.visible?.[i] !== false)))
     if (!chips.slice(3).some(b => b.getAttribute('aria-pressed') === 'true')) chips[3].setAttribute('aria-pressed', 'true')
     id('preset').selectedIndex = Math.max(0, Array.from(id('preset').options).findIndex(o => presetName(o) === cfg.preset))
+    refreshRoots()
     sync();
     ready = true;
     persist()
   }
 
   function record(f) {
+    const savedPath = f.root_id && f.root_id !== output ? rootPath(f.root_id) + '/' + f.path : f.path
     if (f.status !== 'saved') {
-      status(() => f.status === 'skipped' ? l("Skipped") + ' · ' + f.path : l("The file already exists. Click Save to replace it."));
+      status(() => f.status === 'skipped' ? l("Skipped") + ' · ' + savedPath : l("The file already exists. Click Save to replace it."));
       return
     }
     f.lastSaved = true
     historyList.unshift({
       ...f,
+      path: savedPath,
       time: new Date().toLocaleTimeString(),
       size: (f.bytes / 1024).toFixed(1) + ' KB'
     })
@@ -1681,8 +1730,8 @@ button:disabled {
     refreshHistory()
     id('last').disabled = false;
     id('last').textContent = '↗ ' + f.path.split('/').pop();
-    id('last').title = f.path
-    status(() => '✓ ' + f.path + ' · ' + historyList[0].size)
+    id('last').title = savedPath
+    status(() => '✓ ' + savedPath + ' · ' + historyList[0].size)
   }
 
   function results(items) {
@@ -1724,21 +1773,10 @@ button:disabled {
     if (!resp.ok) throw Error(data.error || 'The action failed')
     return data
   }
-  id('browse').onclick = async () => {
-    const browse = id('browse')
-    browse.disabled = true
-    try {
-      const { folder: selected } = await post('pick_folder', { folder: folder.value })
-      if (ready && typeof selected === 'string') {
-        folder.value = selected
-        update()
-      }
-    } catch (e) {
-      if (ready) info(() => l("Folder"), () => l(e.message))
-    } finally {
-      browse.disabled = false
-    }
-  }
+  const folderPicker = setupFolderPicker(root, l, payload => post('folders', payload), (selected, rootId) => {
+    if (ready) chooseRoot(rootId, selected)
+  })
+  id('browse').onclick = () => folderPicker.open(folder.value, saveRoot, saveRoots, recentFolders)
   id('open').onclick = async () => {
     try {
       await post('open', {
@@ -1756,7 +1794,7 @@ button:disabled {
       const cfg = settings()
       const result = await post('save', {
         token: frame.token,
-        settings: cfg,
+        settings: { ...cfg, root: cfg.root || output },
         confirm: false
       })
       if (result) {
@@ -2338,6 +2376,12 @@ button:disabled {
     for (const button of formats) button.disabled = !available.includes(button.textContent)
     refreshFormats()
   }).catch(() => {})
+  getJson(saveImageApi + 'roots').then(({ roots }) => {
+    if (!ready || !Array.isArray(roots) || !roots.length) return
+    saveRoots = roots
+    refreshRoots()
+    update()
+  }).catch(() => {})
   id('gallery').classList.add('empty')
   for (const k of ['save', 'copy', 'expand', 'newTab', 'open']) id(k).disabled = true
   for (const event of ['click', 'input', 'change']) root.addEventListener(event, persist)
@@ -2423,6 +2467,8 @@ button:disabled {
     if (caption?.dataset.message) caption.textContent = l(caption.dataset.message)
     paintInfo?.()
     paintAsk?.()
+    refreshRoots()
+    folderPicker.refreshLanguage()
   }
 
   let paintInfo, paintAsk, feedback, presetNotice

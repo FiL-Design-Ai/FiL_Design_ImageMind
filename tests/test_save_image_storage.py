@@ -1,6 +1,7 @@
 """Independent checks for the node's supported encoders and save paths."""
 
 import json
+import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +11,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from FiL_Design_ImageMind.common import save_image_storage as storage
+from FiL_Design_ImageMind.common.save_image_roots import folder_paths
 
 
 class SaveImageTest(unittest.TestCase):
@@ -25,7 +27,7 @@ class SaveImageTest(unittest.TestCase):
             {}, {"1": {"class_type": "Test"}}, {"workflow": {"nodes": []}},
             {"seed": 18446744073709551615, "steps": 20, "sampler": "euler"},
         )
-        output_dir = patch.object(storage.folder_paths, "get_output_directory", return_value=str(self.output))
+        output_dir = patch.object(folder_paths, "get_output_directory", return_value=str(self.output))
         output_dir.start()
         self.addCleanup(output_dir.stop)
 
@@ -89,6 +91,35 @@ class SaveImageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be inside the configured ComfyUI output"):
             self.save(folder=str(other))
         self.assertFalse(other.exists())
+
+    def test_saves_and_resolves_collisions_inside_selected_root(self):
+        archive = self.output.parent / "archive"
+        archive.mkdir()
+        with patch.dict(os.environ, FIL_SAVE_IMAGE_ROOTS=json.dumps({"Архив": str(archive)})):
+            legacy = self.save(folder="output/Финалы", pattern="test")
+            options = {"root": "Архив", "folder": "output/Финалы", "pattern": "test"}
+            external = self.save(**options)
+            self.assertEqual(legacy["path"], external["path"])
+            self.assertNotIn("file_path", legacy)
+            self.assertEqual(external["root_id"], "Архив")
+            self.assertEqual(Path(external["file_path"]), archive / external["path"])
+            self.assertTrue((archive / external["path"]).is_file())
+            self.assertTrue((self.output / legacy["path"]).is_file())
+            self.assertEqual(external["type"], "temp")
+            self.assertEqual(external["filename"], self.frame.preview.name)
+            self.assertEqual(self.frame.last_location, ("Архив", archive / "Финалы"))
+            self.assertEqual(self.save(**options, conflict="Skip")["status"], "skipped")
+            self.assertEqual(self.save(**options, conflict="Overwrite")["status"], "confirm")
+            self.assertEqual(self.save(**options)["path"], "Финалы/test_0002.png")
+            with self.assertRaisesRegex(ValueError, "inside the selected save location"):
+                self.save(root="Архив", folder=str(self.output), pattern="outside")
+            with self.assertRaisesRegex(ValueError, "not authorized"):
+                self.save(root="unknown")
+            with self.assertRaisesRegex(ValueError, "not authorized"):
+                self.save(root=str(archive))
+            with self.assertRaisesRegex(ValueError, "not authorized"):
+                self.save(root={"id": "Архив"})
+            self.assertFalse((self.output / "outside.png").exists())
 
     def test_reparse_point_rejected(self):
         outside = self.output.parent / "outside"

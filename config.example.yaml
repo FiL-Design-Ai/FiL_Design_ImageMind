@@ -256,6 +256,20 @@ image_processing:
     - "BMP"
 
 # ═══════════════════════════════════════════════════════════════
+# === FiL Save Image ===
+# The current ComfyUI output is always included and is the default.
+# Add existing directories by name. Workflows save the name, so keep it stable.
+# Each path must be absolute. Use forward slashes in Windows paths.
+# Restart ComfyUI after changing this list.
+
+save_image:
+  roots: {}
+  # Example:
+  # roots:
+  #   Archive: "F:/Comfy/Archive"
+  #   Projects: "G:/ImageMind/Projects"
+
+# ═══════════════════════════════════════════════════════════════
 # === Logging Configuration ===
 # ═══════════════════════════════════════════════════════════════
 
