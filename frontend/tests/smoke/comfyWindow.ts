@@ -61,6 +61,12 @@ export async function openBlankWorkflow(page: Page): Promise<void> {
     style.textContent = '[data-testid="toast"][data-toast-kind="warning"], [data-testid="toast"][data-toast-kind="warning"] * { pointer-events: none !important; }';
     document.head.append(style);
   });
+  // Release notes arrive asynchronously and can cover an output socket. The
+  // raw mouse drag used by smoke tests has no Playwright actionability check.
+  const releaseNotes = page.locator(".whats-new-popup-container .whats-new-popup");
+  await page.addLocatorHandler(releaseNotes, async (popup) => {
+    await popup.getByRole("button", { name: "Close", exact: true }).click();
+  });
   const templates = page.getByRole("dialog").filter({ has: page.getByTestId("template-workflows-content") });
   await page.addLocatorHandler(templates, async () => {
     await templates.getByRole("button", { name: "Close dialog" }).click();

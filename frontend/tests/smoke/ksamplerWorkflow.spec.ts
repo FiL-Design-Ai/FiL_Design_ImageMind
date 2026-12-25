@@ -45,6 +45,18 @@ test("KSampler accepts a wire at Steps on first pan from offscreen", async ({ pa
       return { x: rect.left + dx + x, y: rect.top + dy + y,
         targetX: rect.left + dx + sampler.pos[0], targetY: row.top + row.height / 2 };
     });
+    const sourceHit = await page.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y);
+      const source = window.app.graph._nodes[1] as { id: string | number };
+      const key = '[data-slot-key="' + source.id + '-out-0"]';
+      const dot = hit?.closest('[data-part="slot-dot"]');
+      const slot = hit?.closest(key) ?? dot?.querySelector(key);
+      return {
+        ready: hit === window.app.canvas!.canvas || Boolean(slot),
+        target: hit?.outerHTML.slice(0, 250),
+      };
+    }, points);
+    expect(sourceHit.ready, "Pointer at PrimitiveInt output hits " + sourceHit.target).toBe(true);
     await page.mouse.move(points.x, points.y);
     await page.mouse.down();
     await page.mouse.move(points.targetX, points.targetY, { steps: 18 });
