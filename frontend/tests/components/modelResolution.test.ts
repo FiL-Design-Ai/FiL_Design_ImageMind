@@ -47,6 +47,7 @@ describe("Model Resolution", () => {
     for (const [i, button] of wrapper.findAll(".quick button").entries()) {
       await button.trigger("click");
       expect(node.megapixels).toBe(p.quick_mp[i]);
+      expect(wrapper.get(".preview-grid-step").text()).toBe(`Grid step · ${p.multiple} px`);
       const sides = wrapper.get("output").text().split(" × ").map(Number);
       expect(sides).toHaveLength(2);
       for (const side of sides) {
@@ -55,6 +56,17 @@ describe("Model Resolution", () => {
         expect(side).toBeLessThanOrEqual(p.max_side);
       }
     }
+    wrapper.unmount();
+  });
+
+  it("updates the step under the resolution after switching models", async () => {
+    const { wrapper } = setup("minimax_h3_image");
+    const step = wrapper.get(".preview-grid-step");
+    expect(step.text()).toBe("Grid step · 32 px");
+    await wrapper.get("select").setValue("krea_2");
+    expect(step.text()).toBe("Grid step · 16 px");
+    await wrapper.get("select").setValue("sdxl");
+    expect(step.text()).toBe("Grid step · 64 px");
     wrapper.unmount();
   });
 });

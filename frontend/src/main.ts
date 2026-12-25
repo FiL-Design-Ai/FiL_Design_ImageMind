@@ -28,6 +28,7 @@ import { selfCheckNodeContracts } from "@/api/contractCheck";
 import { NODE_MODULES } from "@/nodes2/nodeRegistry";
 import "@/styles/modelCards.css";
 import { registerPanels } from "@/ui/register.js";
+import "@/composables/useNumericEscape";
 
 injectFilBrandVars();
 initStores(app);

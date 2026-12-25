@@ -6,6 +6,47 @@ test.describe("Latent Upscaler Pro on a real ComfyUI canvas", () => {
     await closeScratchWorkflow(page).catch(() => {});
   });
 
+  for (const [mode, vue] of [["Classic", false], ["Nodes 2.0", true]] as const) {
+    test(`${mode} edits Scale By without a duplicate caption`, async ({ page }) => {
+      await page.route("**/settings", async route => {
+        if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+        const response = await route.fetch();
+        await route.fulfill({ response, json: {
+          ...await response.json(), "Comfy.VueNodes.Enabled": vue,
+          "Comfy.Templates.HasOpenedLibrary": true, "FiL_Design_ImageMind.Language": "English",
+        } });
+      });
+      await page.goto("/");
+      await openBlankWorkflow(page);
+      await page.evaluate(() => {
+        const node = window.LiteGraph.createNode("FiLLatentUpscalePro") as { pos: number[] };
+        node.pos = [245, 160];
+        window.app.graph.add(node);
+        window.app.canvas?.setDirty?.(true, true);
+      });
+      await page.waitForFunction(expected => Boolean((window.LiteGraph as { vueNodesMode?: boolean }).vueNodesMode) === expected, vue);
+      const panel = page.locator(".fil-latent-scale-root");
+      const slider = panel.getByRole("slider", { name: /scale by/i });
+      await slider.press("Enter");
+      const editor = panel.getByRole("textbox", { name: /scale by/i });
+      await expect(editor).toBeFocused();
+      const caption = panel.locator(".fil-ui-preview-caption");
+      await expect(caption).toHaveText(/scale by/i);
+      await expect(caption).toBeVisible();
+      const captionBox = await caption.boundingBox();
+      const editorBox = await editor.boundingBox();
+      expect(captionBox!.x + captionBox!.width).toBeLessThanOrEqual(editorBox!.x);
+      await expect(panel.locator(".fil-w-num-inline-label")).toBeHidden();
+      await editor.fill("1,25");
+      await editor.press("Enter");
+      await expect(slider).toHaveAttribute("aria-valuetext", "1.25");
+      await slider.press("Enter");
+      await editor.fill("2.50");
+      await editor.press("Escape");
+      await expect(slider).toHaveAttribute("aria-valuetext", "1.25");
+    });
+  }
+
   test("accepts connections for every widget and exposes all sizes when Mode is linked", async ({ page }) => {
     await page.goto("/");
     await openBlankWorkflow(page);

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { FilButton, FilChipGrid, FilSegmented, FilSelect } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
+import { bindNumericEscape } from "@/composables/useNumericEscape";
 import profiles from "../../../../data/modelResolutionProfiles.json";
 import { modelResolutionSize } from "./modelResolutionSize";
 
@@ -20,6 +21,8 @@ const profile = computed(() => profiles[profileId.value]);
 const ratio = computed(() => String(state.nodeState.aspect_ratio));
 const parts = computed(() => ratio.value.split(":"));
 const megapixels = computed(() => Number(state.nodeState.megapixels));
+const mpInput = ref<HTMLInputElement | null>(null);
+const mpDraft = ref<string | null>(null);
 const unit = computed(() => t("mr_mp", "MP"));
 const quickLabel = (mp: number) => `${mp} ${unit.value}`;
 const quickSizes = computed(() => profile.value.quick_mp.map(quickLabel));
@@ -35,7 +38,11 @@ const vertical = computed(() => state.ui.vertical ?? (
 const ratios = computed(() => vertical.value ? horizontal.map(flip) : horizontal);
 const manual = computed(() => state.ui.manual ?? !ratios.value.includes(ratio.value));
 
-const size = computed(() => modelResolutionSize(profileId.value, ratio.value, megapixels.value));
+const previewMp = computed(() => {
+  const draft = Number(mpDraft.value);
+  return mpDraft.value !== null && isValidMp(draft) ? draft : megapixels.value;
+});
+const size = computed(() => modelResolutionSize(profileId.value, ratio.value, previewMp.value));
 
 function selectProfile(id: ProfileId) {
   state.nodeState.profile = id;
@@ -61,15 +68,34 @@ function changePart(index: number, event: Event) {
   state.nodeState.aspect_ratio = values.join(":");
 }
 
-function changeMp(event: Event, commit = false) {
+function isValidMp(value: number) {
+  return Number.isFinite(value) && value >= profile.value.min_mp && value <= profile.value.max_mp;
+}
+
+function commitMp(event: Event) {
   const input = event.target as HTMLInputElement;
   const next = input.valueAsNumber;
-  if (Number.isFinite(next) && next >= profile.value.min_mp && next <= profile.value.max_mp) {
+  if (isValidMp(next)) {
     state.nodeState.megapixels = next;
-  } else if (commit) {
+  } else {
     input.value = String(megapixels.value);
   }
+  mpDraft.value = null;
 }
+
+function finishMp(event: KeyboardEvent) {
+  commitMp(event);
+  (event.target as HTMLInputElement).blur();
+}
+
+watch(mpInput, (input, _previous, onCleanup) => {
+  if (!input) return;
+  onCleanup(bindNumericEscape(input, () => {
+    mpDraft.value = null;
+    input.value = String(megapixels.value);
+    input.blur();
+  }));
+});
 </script>
 
 <template>
@@ -98,17 +124,18 @@ function changeMp(event: Event, commit = false) {
     <div class="section">
       <label class="line target">
         <span>{{ t("mr_target", "Target size") }}</span>
-        <input type="number" :step="mpStep" :min="profile.min_mp" :max="profile.max_mp" :value="megapixels"
-          @input="changeMp($event)" @change="changeMp($event, true)" @keydown.enter.prevent="changeMp($event, true)" />
+        <input ref="mpInput" type="number" :step="mpStep" :min="profile.min_mp" :max="profile.max_mp"
+          :value="mpDraft ?? megapixels" @input="mpDraft = ($event.target as HTMLInputElement).value"
+          @change="commitMp" @keydown.enter.prevent="finishMp" />
         <span>{{ unit }}</span>
       </label>
       <input class="slider" type="range" :step="mpStep" :min="profile.min_mp" :max="profile.max_mp" :value="megapixels"
-        :aria-label="t('mr_slider', 'Target size slider')" @input="changeMp($event)" />
+        :aria-label="t('mr_slider', 'Target size slider')" @input="commitMp" />
       <div class="ticks" aria-hidden="true">
         <span v-for="tick in ticks" :key="tick"
           :style="{ left: `${100 * (tick - profile.min_mp) / (profile.max_mp - profile.min_mp)}%` }">{{ tick }}</span>
       </div>
-      <FilChipGrid class="quick" :columns="quickSizes.length" :model-value="quickLabel(megapixels)" :options="quickSizes"
+      <FilChipGrid class="quick" :columns="quickSizes.length" :model-value="quickLabel(previewMp)" :options="quickSizes"
         :aria-label="t('mr_quick', 'Quick sizes')" @update:model-value="state.nodeState.megapixels = Number.parseFloat($event)" />
     </div>
 
@@ -118,7 +145,10 @@ function changeMp(event: Event, commit = false) {
           <div class="frame" :style="size.frame" />
           <span>{{ ratio }}</span>
         </div>
-        <output>{{ size.width }} × {{ size.height }}</output>
+        <div class="preview-readout">
+          <output>{{ size.width }} × {{ size.height }}</output>
+          <span class="preview-grid-step">{{ t("mr_grid_step", "Grid step") }} · {{ profile.multiple }} px</span>
+        </div>
       </div>
       <p v-else-if="size?.error" class="resolution-error" role="status">{{ t("mr_ratios", "Aspect ratios") }} · {{ size.error }}</p>
       <p v-else class="resolution-error" role="status">
@@ -184,6 +214,8 @@ input:not([type="range"]) {
 }
 .frame { box-sizing: border-box; border: 2px solid var(--fil-accent); border-radius: var(--fil-radius); }
 .preview-grid span { position: absolute; max-width: 96%; overflow: hidden; text-overflow: ellipsis; font-weight: 650; font-size: 11px; }
+.preview-readout { display: grid; justify-items: center; gap: 4px; min-width: 0; padding: 6px 4px; text-align: center; }
 output { text-align: center; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.preview-grid-step { color: var(--fil-muted); font-size: 11px; }
 .resolution-error { margin: 0; padding: 8px; border: 1px solid var(--fil-danger); border-radius: var(--fil-field-radius); color: var(--fil-danger); }
 </style>

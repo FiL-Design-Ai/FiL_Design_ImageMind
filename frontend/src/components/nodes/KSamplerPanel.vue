@@ -242,7 +242,7 @@ const vaeDecodeOptions = computed(() => comboOptions("vae_decode", ["true", "tru
 
     <FilComboBox :ref="(el: unknown) => setFieldEl('sampler_name', el)"
       v-model="samplerName" class="fil-ks-choice" :options="samplerOptions" compact
-      :searchable="false" :disabled="isUnavailable('sampler_name')"
+      searchable :disabled="isUnavailable('sampler_name')"
       :label="panelLabel(t('ksp_sampler', '🎲 Sampler'))"
       :title="linkedTip('sampler_name', t('ks_sampler', 'Sampling algorithm.'))" />
     <FilComboBox :ref="(el: unknown) => setFieldEl('scheduler', el)"

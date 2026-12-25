@@ -1259,6 +1259,7 @@
   "mr_slider": "Target size slider",
   "mr_quick": "Quick sizes",
   "mr_mp": "MP",
+  "mr_grid_step": "Grid step",
   "mr_side_limits": "Allowed side length",
   "mr_invalid": "Enter two positive integers for the aspect ratio.",
   "save_image_settings": "Settings",

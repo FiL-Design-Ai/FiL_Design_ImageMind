@@ -133,6 +133,25 @@ describe("FilNumberInput keyboard", () => {
     expect(input.element.value).toBe("512");
   });
 
+  it("cancels the draft before a host capture listener can blur the field", async () => {
+    const { wrapper, input } = attachedField({ modelValue: 512 });
+    const hostEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") input.element.blur();
+    };
+    document.addEventListener("keydown", hostEscape, true);
+    try {
+      input.element.focus();
+      await input.setValue("777");
+      await input.trigger("keydown", { key: "Escape" });
+      expect(document.activeElement).not.toBe(input.element);
+      expect(input.element.value).toBe("512");
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    } finally {
+      document.removeEventListener("keydown", hostEscape, true);
+      wrapper.unmount();
+    }
+  });
+
   it("commits on blur, not only on Enter", async () => {
     const { wrapper, input } = field({ modelValue: 512, max: 4096 });
     await input.trigger("focus");

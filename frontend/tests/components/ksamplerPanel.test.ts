@@ -147,7 +147,7 @@ describe("KSamplerPanel.vue", () => {
     wrapper.unmount();
   });
 
-  it("uses the compact sampler list with keyboard selection in the modern panel", async () => {
+  it("opens a searchable compact sampler list with keyboard selection in the modern panel", async () => {
     const node = nodeWithSamplers(["euler", "dpmpp_2m"]);
     const state = makeState({ node, nodeState: { sampler_name: "euler" } });
     const wrapper = mount(KSamplerPanel, { props: { state: state as never } });
@@ -155,12 +155,14 @@ describe("KSamplerPanel.vue", () => {
     await trigger.trigger("keydown", { key: "Enter" });
     const popup = document.body.querySelector(".fil-combo-panel.is-compact");
     expect(popup).not.toBeNull();
-    expect(popup!.querySelector(".fil-combo-search")).toBeNull();
+    const search = popup!.querySelector<HTMLInputElement>(".fil-combo-search");
+    expect(search).not.toBeNull();
     const selected = popup!.querySelector('[aria-selected="true"]');
     expect(selected?.querySelector(".fil-combo-option-label")?.textContent?.trim()).toBe("euler");
     expect(selected?.querySelector('[aria-hidden="true"]')?.textContent).toBe("✓");
-    await trigger.trigger("keydown", { key: "ArrowDown" });
-    await trigger.trigger("keydown", { key: "Enter" });
+    search!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    search!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await nextTick();
     expect(state.nodeState.sampler_name).toBe("dpmpp_2m");
     wrapper.unmount();
   });

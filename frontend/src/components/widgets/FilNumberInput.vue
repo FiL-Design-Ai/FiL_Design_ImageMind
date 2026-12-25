@@ -15,6 +15,7 @@ const tr = usePanelText();
 import { computed, nextTick, ref, watch } from "vue";
 import { drawSeed } from "@/nodes2/util";
 import { startPointerDrag } from "@/composables/useBrowserRect";
+import { bindNumericEscape } from "@/composables/useNumericEscape";
 
 const props = withDefaults(
   defineProps<{
@@ -69,8 +70,11 @@ watch(committed, (v) => {
   if (!focused.value) text.value = formatNum(v);
 });
 
-let focused = ref(false);
-let pending: string | null = null;
+const focused = ref(false);
+
+watch(inputEl, (input, _previous, onCleanup) => {
+  if (input) onCleanup(bindNumericEscape(input, cancelEdit));
+}, { flush: "post" });
 
 function formatNum(v: number): string {
   return Number.isFinite(v) ? String(v) : "";
@@ -107,7 +111,8 @@ function safeEval(expr: string): number | null {
   // string is both what gets validated and what gets evaluated. Validating one
   // string and evaluating another is how `2^10` used to return 8: the check saw
   // `2**10` and passed, then `new Function` received the original `2^10`.
-  const cleaned = raw.replace(/\^/g, "**");
+  const expression = stepDecimals() > 0 ? raw.replace(/(\d),(?=\d)/g, "$1.") : raw;
+  const cleaned = expression.replace(/\^/g, "**");
   // Digits, spaces, + - * / ( ) . only — no identifiers, so nothing in scope is
   // reachable from here.
   if (!/^[0-9+\-*/(). ]+$/.test(cleaned)) return null;
@@ -138,14 +143,24 @@ function commit(parsed: number | null) {
 function onFocus() {
   focused.value = true;
   editing.value = true;
-  pending = text.value;
 }
 
 function onBlur() {
+  const shouldCommit = focused.value;
   focused.value = false;
   editing.value = false;
-  commit(safeEval(text.value));
-  pending = null;
+  if (shouldCommit) commit(safeEval(text.value));
+}
+
+function cancelEdit() {
+  focused.value = false;
+  editing.value = false;
+  text.value = formatNum(committed.value);
+  const input = inputEl.value;
+  if (input) {
+    input.value = text.value;
+    input.blur();
+  }
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -155,8 +170,7 @@ function onKeydown(e: KeyboardEvent) {
     (e.target as HTMLInputElement).blur();
   } else if (e.key === "Escape") {
     e.preventDefault();
-    if (pending !== null) text.value = pending;
-    (e.target as HTMLInputElement).blur();
+    cancelEdit();
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
     bump(e.shiftKey ? 10 : 1);
@@ -235,7 +249,7 @@ function onScrubPointerDown(e: PointerEvent) {
           v-model="text"
           type="text"
           class="fil-w-num"
-          inputmode="numeric"
+          :inputmode="stepDecimals() > 0 ? 'decimal' : 'numeric'"
           :disabled="disabled"
           :min="min ?? undefined"
           :max="max ?? undefined"
@@ -302,7 +316,7 @@ function onScrubPointerDown(e: PointerEvent) {
  * grid-column: 2 there collided with a sibling input already occupying
  * that column, silently bumping it onto a second row misaligned from its
  * own label. Scope the placement to the labeled variant only. */
-.fil-w-numfield:not(.no-label) .fil-w-num-wrap {
+.fil-w-numfield:not(.no-label, [data-fil-ui-preview-jelly]) .fil-w-num-wrap {
   grid-column: 2;
 }
 /* Inline-label variant: no label column left to reserve, so the field owns
@@ -310,7 +324,7 @@ function onScrubPointerDown(e: PointerEvent) {
 .fil-w-numfield.inline-label {
   grid-template-columns: minmax(0, 1fr);
 }
-.fil-w-numfield.inline-label .fil-w-num-wrap {
+.fil-w-numfield.inline-label:not([data-fil-ui-preview-jelly]) .fil-w-num-wrap {
   grid-column: 1;
 }
 .fil-w-num-inline-label {

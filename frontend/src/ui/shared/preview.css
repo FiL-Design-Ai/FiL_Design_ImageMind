@@ -323,6 +323,9 @@
 
   > .fil-w-numfield-label, > .fil-w-num-wrap { display: none; }
   &[data-fil-ui-preview-exact] > .fil-w-num-wrap { display: flex; grid-column: 2; grid-row: 1; }
+  /* The caption in column 1 also labels the exact editor. Leave the input's
+     full width available for the value instead of drawing a second caption. */
+  &[data-fil-ui-preview-exact] .fil-w-num-inline-label { display: none; }
   &[data-fil-ui-preview-exact] > .fil-ui-preview-jelly { display: none; }
 }
 

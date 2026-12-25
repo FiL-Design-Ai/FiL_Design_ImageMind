@@ -1,6 +1,7 @@
 import { randomSeed } from "@/nodes2/util";
 import { watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
+import { bindNumericEscape } from "@/composables/useNumericEscape";
 import { inputConnected, inputLinkId } from "@/nodes2/graphAccess";
 import { attachPreviewControls } from "./preview-controls.js";
 
@@ -150,6 +151,7 @@ export function attachTwoStage(node, host, controller) {
   const fields = [...panel.querySelectorAll("[data-field]")];
   const modes = [...panel.querySelectorAll("[data-mode]")];
   const stages = [...panel.querySelectorAll(".stage")];
+  const seed = one('[data-field="seed"]');
   const dice = one(".fil-new-fixed-seed");
   const seedMode = one("[data-seed-mode]");
   const percent = one(".pct");
@@ -216,7 +218,6 @@ export function attachTwoStage(node, host, controller) {
       if (field.type === "checkbox") field.checked = Boolean(value);
       else if (document.activeElement !== field && field.value !== String(value)) field.value = value;
     }
-    const seed = one('[data-field="seed"]');
     if (seed.disabled) seed.value = label("Connected");
     for (const button of panel.querySelectorAll("[data-delta]")) button.disabled = seed.disabled;
     const mode = read("control_after_generate") ?? "fixed";
@@ -271,6 +272,10 @@ export function attachTwoStage(node, host, controller) {
     }
     refresh();
   }
+  const unbindSeedEscape = bindNumericEscape(seed, () => {
+    seed.value = String(read("seed"));
+    seed.blur();
+  });
   panel.addEventListener("input", e => {
     const f = e.target;
     if (f.disabled || !f.dataset.field || f.type !== "range" && !f.matches(".fil-w-num")) return;
@@ -280,6 +285,7 @@ export function attachTwoStage(node, host, controller) {
     const f = e.target;
     const key = f.dataset.field;
     if (f.disabled || !key) return;
+    if (f === seed && f.value === String(read(key))) return;
     if (f.type === "checkbox") write(key,f.checked);
     else if (f.tagName === "SELECT") write(key,f.value);
     else {
@@ -371,5 +377,5 @@ export function attachTwoStage(node, host, controller) {
     if (signature !== previous) { previous = signature; refresh(); }
   }
   sync();
-  return {sync, dispose() { stopLanguageWatch(); resize.disconnect(); detach?.(); panel.remove(); }};
+  return {sync, dispose() { unbindSeedEscape(); stopLanguageWatch(); resize.disconnect(); detach?.(); panel.remove(); }};
 }
