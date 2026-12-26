@@ -118,12 +118,16 @@ for (const vue of [false, true]) {
   }
 
   test(`${ui}: HighRes Fix previews each local model field and keeps its selection`, async ({ page }, testInfo) => {
+    // Keep the expanded Advanced section on the canvas in both renderers.
+    await page.setViewportSize({ width: 1280, height: 1050 });
     await openNode(page, vue, "FiLHighResFix");
     try {
       const panel = page.locator(".fil-hrf-root");
       await panel.getByRole("button", { name: /advanced/i }).click();
       const controlNetSwitch = panel.locator(".fil-w-segmented").filter({ hasText: /Use ControlNet/ });
-      await controlNetSwitch.getByRole("button", { name: /ON/ }).click();
+      const enableControlNet = controlNetSwitch.getByRole("button", { name: /ON/ });
+      await expect(enableControlNet).toBeInViewport();
+      await enableControlNet.click();
       for (const [mode, label] of Object.values(modelFields)) {
         const trigger = panel.getByRole("button", { name: label });
         await trigger.click();
