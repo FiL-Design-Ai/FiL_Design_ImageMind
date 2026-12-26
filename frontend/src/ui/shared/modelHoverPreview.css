@@ -1,0 +1,23 @@
+.fil-combo-hover-preview {
+  position: fixed;
+  z-index: 10002;
+  box-sizing: border-box;
+  background: var(--fil-panel, #18181b);
+  border: 1px solid var(--fil-accent, #a855f7);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  animation: fil-model-hover-in 0.15s ease-out;
+}
+
+.fil-combo-hover-img {
+  width: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+@keyframes fil-model-hover-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}

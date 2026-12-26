@@ -1,5 +1,6 @@
 import { watchEffect } from "vue";
 import { usePanelText } from "@/composables/usePanelText";
+import { createModelHoverPreview } from "@/ui/shared/modelHoverPreview";
 import { api } from "/scripts/api.js";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -57,6 +58,8 @@ export function mountLoraCatalog(panel, {
   const selected = new Set();
   const expanded = new Set();
   const foldedSearch = new Set();
+  const preview = createModelHoverPreview();
+  signal.addEventListener("abort", preview.hide, { once: true });
   const search = document.createElement("input");
   search.type = "search";
   const toggleFolders = catalogButton(tr("Open all", "Раскрыть всё"), "fil-lora-quiet");
@@ -68,6 +71,7 @@ export function mountLoraCatalog(panel, {
   const list = document.createElement("div");
   list.className = "fil-lora-catalog-list fil-combo-list";
   list.tabIndex = 0;
+  list.addEventListener("scroll", preview.hide);
   const status = document.createElement("div");
   status.className = "fil-lora-catalog-status";
   status.setAttribute("role", "status");
@@ -117,6 +121,8 @@ export function mountLoraCatalog(panel, {
     const row = document.createElement("div");
     row.className = "fil-lora-catalog-row fil-combo-option";
     row.style.setProperty("--depth", level);
+    row.addEventListener("mouseenter", () => preview.show(source, name, row, panel));
+    row.addEventListener("mouseleave", preview.hide);
     const inStack = isInStack(name);
     const label = catalogButton(loraFileLabel(name), "fil-lora-file-label");
     label.title = name;
@@ -147,6 +153,7 @@ export function mountLoraCatalog(panel, {
 
   function render(focusFolder) {
     if (!tree) return;
+    preview.hide();
     const query = search.value.trim().toLowerCase();
     const matches = name => loraPath(name).toLowerCase().includes(query);
     const shownPaths = [];

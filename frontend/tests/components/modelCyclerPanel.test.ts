@@ -17,6 +17,7 @@ import { reactive, nextTick } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ModelCyclerPanel from "@/components/nodes/ModelCyclerPanel.vue";
+import { mockModelHoverImage } from "../fakes/modelHoverImage";
 
 // The panel asks the backend for the installed models on mount; this test is
 // about the list the user built, not about the folder scan.
@@ -80,18 +81,22 @@ describe("ModelCyclerPanel.vue", () => {
 
   it("previews the selected model by hovering over its closed picker", async () => {
     const list = "modelA.safetensors";
-    const wrapper = mount(ModelCyclerPanel, { props: { state: makeState(makeNode(list), list) as never } });
+    const wrapper = mount(ModelCyclerPanel, {
+      attachTo: document.body, props: { state: makeState(makeNode(list), list) as never },
+    });
+    const image = mockModelHoverImage();
     try {
       await nextTick();
       const trigger = wrapper.get(".fil-cycler-row .fil-combo-trigger");
       await trigger.trigger("mouseenter");
-      const preview = document.querySelector(".fil-combo-hover-img");
       expect(trigger.attributes("aria-expanded")).toBe("false");
-      expect(preview?.getAttribute("src")).toContain("/model_preview/checkpoints?path=modelA.safetensors");
+      await vi.waitFor(() => expect(document.querySelector(".fil-combo-hover-img")?.getAttribute("src"))
+        .toContain("/model_preview/checkpoints?path=modelA.safetensors"));
       await trigger.trigger("mouseleave");
       expect(document.querySelector(".fil-combo-hover-img")).toBeNull();
     } finally {
       wrapper.unmount();
+      image.mockRestore();
     }
   });
 

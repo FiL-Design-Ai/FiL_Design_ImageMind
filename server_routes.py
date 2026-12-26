@@ -136,6 +136,49 @@ PREVIEW_CONTENT_TYPES = {
 }
 
 
+def _find_preview_sidecar(base_no_ext: str) -> str | None:
+    import os
+
+    for extension in PREVIEW_EXTENSIONS:
+        candidate = base_no_ext + extension
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _find_category_preview(mode: str, rel_path: str) -> str | None:
+    """Find a sidecar inside the requested category without inspecting the model."""
+    from pathlib import Path, PureWindowsPath
+
+    import folder_paths
+
+    relative = PureWindowsPath(rel_path)
+    if relative.anchor or ".." in relative.parts:
+        return None
+
+    _ensure_extra_model_paths()
+    directories, extensions = folder_paths.folder_names_and_paths.get(mode, ([], set()))
+    if extensions and relative.suffix.lower() not in extensions:
+        return None
+    try:
+        full_path = folder_paths.get_full_path(mode, relative.as_posix())
+        if not full_path:
+            return None
+        model = Path(full_path)
+        resolved_model = model.resolve()
+        roots = [Path(directory).resolve() for directory in directories if directory]
+        if not any(resolved_model.is_relative_to(root) for root in roots):
+            return None
+        preview = _find_preview_sidecar(str(model.with_suffix("")))
+        if preview:
+            resolved = Path(preview).resolve()
+            if any(resolved.is_relative_to(root) for root in roots):
+                return preview
+    except (OSError, ValueError, RuntimeError):
+        return None
+    return None
+
+
 def _inspect_model_file(mode: str, rel_path: str, fetch_remote: bool = False) -> dict:
     import datetime
     import json
@@ -252,12 +295,7 @@ def _inspect_model_file(mode: str, rel_path: str, fetch_remote: bool = False) ->
     # order matters as much as the list: a `.preview.*` file is the one somebody
     # chose, while a bare `.png` beside a model is as likely to be a sample the
     # user dropped there.
-    preview_path = None
-    for ext in PREVIEW_EXTENSIONS:
-        candidate = base_no_ext + ext
-        if os.path.isfile(candidate):
-            preview_path = candidate
-            break
+    preview_path = _find_preview_sidecar(base_no_ext)
 
     meta_json_data: dict = {}
     meta_json_path = None
@@ -905,8 +943,11 @@ def register_routes():
         rel_path = request.query.get("path", "")
         if not rel_path:
             return web.Response(status=404)
-        info = await asyncio.to_thread(_inspect_model_file, mode, rel_path)
-        preview_file = info.get("preview_path")
+        if mode in {"controlnet", "upscale_models"}:
+            preview_file = await asyncio.to_thread(_find_category_preview, mode, rel_path)
+        else:
+            info = await asyncio.to_thread(_inspect_model_file, mode, rel_path)
+            preview_file = info.get("preview_path")
         if not preview_file or not os.path.isfile(preview_file):
             return web.Response(status=404)
         suffix = os.path.splitext(preview_file)[1].lower()

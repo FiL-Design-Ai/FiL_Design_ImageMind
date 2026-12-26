@@ -13,6 +13,7 @@ import { reactive, nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import LoraLoaderPanel from "@/components/nodes/LoraLoaderPanel.vue";
+import { mockModelHoverImage } from "../fakes/modelHoverImage";
 
 import { DEFAULTS } from "@/ui/lora/settings.js";
 vi.mock("@/ui/jelly/jelly-sally-motion.js", () => ({createSallyJellyMotion:()=>({setValue(){}, destroy(){}})}));
@@ -71,7 +72,8 @@ describe("LoraLoaderPanel.vue", () => {
     const list = `${name}:1.00:1.00`;
     const state = makeState(makeNode(list), list);
     state.ui.loraPreferences = {...DEFAULTS, view:"list",zoom:"hover"};
-    const wrapper = mount(LoraLoaderPanel, {props:{state:state as never}});
+    const wrapper = mount(LoraLoaderPanel, { attachTo: document.body, props: { state: state as never } });
+    const image = mockModelHoverImage();
 
     try {
       await nextTick();
@@ -79,14 +81,14 @@ describe("LoraLoaderPanel.vue", () => {
       const trigger = wrapper.get(".fil-cycler-select-wrap .fil-combo-trigger");
       await trigger.trigger("mouseenter");
       expect(trigger.attributes("aria-expanded")).toBe("false");
-      const preview = document.querySelector(".fil-combo-hover-img");
-      expect(preview?.getAttribute("src")).toBe(
+      await vi.waitFor(() => expect(document.querySelector(".fil-combo-hover-img")?.getAttribute("src")).toBe(
         `/fil_design_imagemind/model_preview/loras?path=${encodeURIComponent(name)}`,
-      );
+      ));
       await trigger.trigger("mouseleave");
       expect(document.querySelector(".fil-combo-hover-img")).toBeNull();
     } finally {
       wrapper.unmount();
+      image.mockRestore();
     }
   });
 

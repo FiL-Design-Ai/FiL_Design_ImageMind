@@ -221,6 +221,52 @@ def test_model_sizes_only_stats_the_requested_local_models(handlers, monkeypatch
     ]
 
 
+@pytest.mark.parametrize("mode,other_mode", [
+    ("controlnet", "upscale_models"),
+    ("upscale_models", "controlnet"),
+])
+def test_hires_model_preview_is_local_and_category_scoped(handlers, monkeypatch, tmp_path, mode, other_mode):
+    import folder_paths
+    from aiohttp.web import FileResponse
+
+    import FiL_Design_ImageMind.server_routes as routes
+
+    model_dir = tmp_path / mode
+    nested = model_dir / "nested"
+    other_dir = tmp_path / other_mode
+    nested.mkdir(parents=True)
+    other_dir.mkdir()
+    (nested / "model.safetensors").write_bytes(b"model")
+    (nested / "model.preview.webp").write_bytes(b"chosen preview")
+    (nested / "model.png").write_bytes(b"fallback preview")
+    (model_dir / "no-preview.safetensors").write_bytes(b"model")
+    (other_dir / "other.safetensors").write_bytes(b"model")
+    (other_dir / "other.preview.webp").write_bytes(b"other preview")
+    monkeypatch.setattr(folder_paths, "folder_names_and_paths", {
+        mode: ([str(model_dir)], {".safetensors"}),
+        other_mode: ([str(other_dir)], {".safetensors"}),
+    })
+    monkeypatch.setattr(routes, "_ensure_extra_model_paths", lambda: None)
+
+    def fail_inspection(*_args):
+        pytest.fail("A thumbnail request must not run the model inspector for these categories")
+
+    monkeypatch.setattr(routes, "_inspect_model_file", fail_inspection)
+
+    def preview(path):
+        request = _Request(query={"path": path, "fetch": "1"})
+        request.match_info = {"mode": mode}
+        return asyncio.run(handlers["model_preview"](request))
+
+    chosen = preview(r"nested\model.safetensors")
+    assert isinstance(chosen, FileResponse)
+    assert chosen.headers["Content-Type"] == "image/webp"
+    assert preview("no-preview.safetensors").status == 404
+    assert preview("other.safetensors").status == 404
+    assert preview(f"../{other_mode}/other.safetensors").status == 404
+    assert preview(str(other_dir / "other.safetensors")).status == 404
+
+
 def test_sort_models_sorts_by_name(handlers):
     """The case the old test only pretended to cover."""
     response = asyncio.run(handlers["sort_models"](_Request({

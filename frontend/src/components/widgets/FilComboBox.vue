@@ -13,13 +13,14 @@ const panelOption = useOptionText();
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import FilIcon from "@/components/widgets/FilIcon.vue";
 import type { IconName } from "@/composables/icons";
-import { ROUTE_PREFIX } from "@/constants/brand";
+import { createModelHoverPreview } from "@/ui/shared/modelHoverPreview";
 
 export interface FilComboOption {
   value: string;
   label?: string;
   icon?: IconName;
   badge?: string;
+  preview?: boolean;
 }
 
 const props = withDefaults(
@@ -28,6 +29,7 @@ const props = withDefaults(
     searchable?: boolean;
     /** Match the width and density of an inline parameter rather than a model browser. */
     compact?: boolean;
+    inlineLabel?: boolean;
     placeholder?: string;
     disabled?: boolean;
     label?: string;
@@ -60,40 +62,22 @@ const panelRef = ref<HTMLElement | null>(null);
 const searchRef = ref<HTMLInputElement | null>(null);
 const panelStyle = ref<Record<string, string>>({});
 
-const hoverPreviewValue = ref<string | null>(null);
-const hoverPreviewFailed = ref(false);
-const hoverPreviewStyle = ref<Record<string, string>>({});
+const { show: showPreview, hide: hideHoverPreview } = createModelHoverPreview();
 
-function showHoverPreview(value: string, anchor: HTMLElement) {
-  if (!props.previewMode || !value) {
-    hideHoverPreview();
-    return;
+function showHoverPreview(value: string, anchor: HTMLElement, option?: FilComboOption) {
+  if (props.previewMode && value && option?.preview !== false) {
+    showPreview(props.previewMode, value, anchor, panelRef.value ?? anchor);
   }
-  hoverPreviewValue.value = value;
-  hoverPreviewFailed.value = false;
-  const rect = anchor.getBoundingClientRect();
-  const viewportW = window.innerWidth;
-  const openLeft = rect.right + 160 + 16 > viewportW;
-  hoverPreviewStyle.value = {
-    top: `${Math.max(10, Math.min(rect.top, window.innerHeight - 230))}px`,
-    ...(openLeft
-      ? { right: `${viewportW - rect.left + 8}px` }
-      : { left: `${rect.right + 8}px` }),
-  };
-}
-
-function hideHoverPreview() {
-  hoverPreviewValue.value = null;
 }
 
 function onOptionMouseEnter(option: FilComboOption, index: number, event: MouseEvent) {
   activeIndex.value = index;
-  if (event.currentTarget instanceof HTMLElement) showHoverPreview(option.value, event.currentTarget);
+  if (event.currentTarget instanceof HTMLElement) showHoverPreview(option.value, event.currentTarget, option);
 }
 
 function onTriggerMouseEnter() {
   if (props.previewSelectedOnHover && !open.value && !props.disabled && triggerRef.value) {
-    showHoverPreview(modelValue.value, triggerRef.value);
+    showHoverPreview(modelValue.value, triggerRef.value, selected.value);
   }
 }
 
@@ -363,7 +347,10 @@ function onPanelKeydown(e: KeyboardEvent) {
   }
 }
 
-watch(query, () => { activeIndex.value = 0; });
+watch(query, () => {
+  activeIndex.value = 0;
+  hideHoverPreview();
+});
 function scrollActiveOption() {
   if (!props.compact || !open.value) return;
   panelRef.value?.querySelector(".fil-combo-option.active")?.scrollIntoView?.({ block: "nearest" });
@@ -378,6 +365,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  hideHoverPreview();
   window.removeEventListener("resize", onWindowChange);
   window.removeEventListener("scroll", onWindowChange, true);
   document.removeEventListener("mousedown", onDocMouseDown, true);
@@ -392,13 +380,14 @@ defineExpose({
 
 <template>
   <div class="fil-combo" :class="{ 'is-disabled': disabled }" :title="title">
-    <label v-if="label" class="fil-combo-label">{{ label }}</label>
+    <label v-if="label && !inlineLabel" class="fil-combo-label">{{ label }}</label>
     <button
       ref="triggerRef"
       type="button"
       class="fil-combo-trigger"
       :class="{ open, disabled }"
       :disabled="disabled"
+      :aria-label="inlineLabel ? label : undefined"
       :aria-expanded="open"
       aria-haspopup="listbox"
       @click="toggle"
@@ -407,6 +396,7 @@ defineExpose({
       @mouseleave="hideHoverPreview"
       @wheel.passive="hideHoverPreview"
     >
+      <span v-if="label && inlineLabel" class="fil-combo-inline-label">{{ label }}</span>
       <FilIcon v-if="selected?.icon" :name="selected.icon" :size="16" />
       <span
         class="fil-combo-trigger-label"
@@ -446,7 +436,7 @@ defineExpose({
               </button>
             </template>
           </div>
-          <div class="fil-combo-list" @wheel.stop>
+          <div class="fil-combo-list" @wheel.stop @scroll="hideHoverPreview">
             <button
               v-for="(entry, i) in entries"
               :key="entry.kind + (entry.option?.value ?? entry.path ?? entry.label)"
@@ -477,20 +467,6 @@ defineExpose({
           </div>
         </div>
       </Transition>
-      <!-- Hover Image Preview Popup -->
-      <div
-        v-if="previewMode && hoverPreviewValue && !hoverPreviewFailed"
-        class="fil-combo-hover-preview"
-        :style="hoverPreviewStyle"
-      >
-        <img
-          :key="hoverPreviewValue"
-          :src="`${ROUTE_PREFIX}/model_preview/${previewMode}?path=${encodeURIComponent(hoverPreviewValue)}`"
-          class="fil-combo-hover-img"
-          alt="Model Preview"
-          @error="hoverPreviewFailed = true"
-        />
-      </div>
     </Teleport>
   </div>
 </template>
@@ -506,8 +482,7 @@ defineExpose({
   opacity: 0.5;
   pointer-events: none;
 }
-.fil-combo-label {
-  flex: 0 0 var(--fil-label-col);
+.fil-combo-label, .fil-combo-inline-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -516,6 +491,8 @@ defineExpose({
   color: var(--fil-muted);
   font-family: var(--fil-font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
 }
+.fil-combo-label { flex: 0 0 var(--fil-label-col); }
+.fil-combo-inline-label { flex: 0 1 auto; }
 .fil-combo-trigger {
   flex: 1;
   min-width: 0;
@@ -619,32 +596,4 @@ defineExpose({
 }
 .fil-combo-empty { padding: 10px; text-align: center; color: var(--fil-muted); font-size: 12px; }
 
-.fil-combo-hover-preview {
-  position: fixed;
-  z-index: 10002;
-  width: 160px;
-  max-height: 220px;
-  background: var(--fil-panel, #18181b);
-  border: 1px solid var(--fil-accent, #a855f7);
-  border-radius: 6px;
-  overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: fil-fade-in 0.15s ease-out;
-}
-
-.fil-combo-hover-img {
-  width: 100%;
-  max-height: 220px;
-  object-fit: contain;
-  display: block;
-}
-
-@keyframes fil-fade-in {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
-}
 </style>

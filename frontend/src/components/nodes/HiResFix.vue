@@ -3,7 +3,7 @@
  * Latent/pixel/controlnet fields show/hide reactively — this replaces the
  * widgethider.js behaviour of the original efficiency-nodes node. */
 import { computed, onMounted, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
-import { FilSlider, FilNumberInput, FilSelect, FilSegmented, FilSeedRow, FilSection } from "@/components/widgets";
+import { FilComboBox, FilSlider, FilNumberInput, FilSelect, FilSegmented, FilSeedRow, FilSection } from "@/components/widgets";
 import { useI18n } from "@/composables/useI18n";
 import { toast } from "@/stores/toastStore";
 import { clampSeed, findFilWidget, randomSeed } from "@/nodes2/util";
@@ -83,10 +83,14 @@ const controlNetName = stringField("control_net_name", "");
 const strength = numberField("strength", 1.0);
 const preprocessor = stringField("preprocessor", "none");
 
-const ckptOptions = computed(() => comboOptions("hires_ckpt_name", ["(use same)"]));
+function modelOptions(name: string, fallback: string) {
+  return computed(() => comboOptions(name, [fallback]).map(value => ({ value, preview: value !== fallback })));
+}
+
+const ckptOptions = modelOptions("hires_ckpt_name", "(use same)");
 const latentMethods = ["nearest-exact", "bilinear", "area", "bicubic", "bislerp"];
-const pixelOptions = computed(() => comboOptions("pixel_upscaler", ["(none)"]));
-const controlNetOptions = computed(() => comboOptions("control_net_name", ["(none)"]));
+const pixelOptions = modelOptions("pixel_upscaler", "(none)");
+const controlNetOptions = modelOptions("control_net_name", "(none)");
 const preprocessorOptions = computed(() => comboOptions("preprocessor", ["none", "canny"]));
 
 const autoUpscale = computed(() => upscaleType.value === "auto");
@@ -303,9 +307,10 @@ watch(seedLinked, (linked) => {
     </template>
 
     <template v-if="showPixel">
-      <FilSelect :options="pixelOptions" :model-value="pixelUpscaler" inline-label
+      <FilComboBox v-model="pixelUpscaler" :options="pixelOptions" inline-label compact searchable
+        preview-mode="upscale_models" preview-selected-on-hover
         :label="t('lbl_pixel_up', '🖼️ Pixel upscaler')" :title="t('hrf_pixel_up', 'Pixel upscale model (from upscale_models).')"
-        @update:model-value="(v: string) => (pixelUpscaler = v)" />
+      />
     </template>
 
     <FilSlider :ref="(el: unknown) => setFieldEl('upscale_by', el)"
@@ -380,17 +385,19 @@ watch(seedLinked, (linked) => {
         @update:model-value="(v: boolean) => setCollapsed('advanced', v)"
       />
       <template v-if="!isCollapsed('advanced')">
-        <FilSelect :options="ckptOptions" :model-value="hiresCkpt" inline-label
+        <FilComboBox v-model="hiresCkpt" :options="ckptOptions" inline-label compact searchable
+          preview-mode="checkpoints" preview-selected-on-hover
           :label="t('lbl_hires_ckpt', '📦 Hires checkpoint')" :title="t('hrf_ckpt', 'Checkpoint for the hires pass. (use same) reuses the base model.')"
-          @update:model-value="(v: string) => (hiresCkpt = v)" />
+        />
         <FilSegmented :options="['ON', 'OFF']" :option-labels="{ ON: '🕹️ ON', OFF: 'OFF' }" :model-value="useControlnet"
           :label="t('lbl_use_cn', '🕹️ Use ControlNet')"
           :title="t('hrf_use_cn', 'Guide the hires pass with a ControlNet. Tile ControlNets work without a preprocessor.')"
           @update:model-value="(v) => (useControlnet = v as 'ON' | 'OFF')" />
         <template v-if="useControlnet === 'ON'">
-          <FilSelect :options="controlNetOptions" :model-value="controlNetName" inline-label
+          <FilComboBox v-model="controlNetName" :options="controlNetOptions" inline-label compact searchable
+            preview-mode="controlnet" preview-selected-on-hover
             :label="t('lbl_cn_name', '🧩 ControlNet model')" :title="t('hrf_cn_name', 'ControlNet model to apply.')"
-            @update:model-value="(v: string) => (controlNetName = v)" />
+          />
           <FilSlider :model-value="strength" :min="0" :max="10" :step="0.01" :label="t('lbl_cn_strength', '💪 Strength')" inline-label
             :title="t('hrf_cn_strength', 'ControlNet strength.')" @update:model-value="(v: number) => (strength = v)" />
           <FilSegmented :options="preprocessorOptions" :option-labels="{ none: '🚫 none', canny: '🪞 canny' }"
